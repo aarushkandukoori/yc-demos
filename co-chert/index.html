@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluewire: a toy iMessage agent loop</title>
+<style>
+:root{--bg:#0c0e13;--panel:#131720;--panel2:#191e29;--line:#242a37;--text:#e8eaf0;--muted:#8c94a6;--teal:#6ee7b7;--sky:#7cb4ff;--amber:#ffc06b;--rose:#ff7a8a;--me:#2b7bf3;--them:#e8e9ee;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid var(--line)}
+.mark{width:32px;height:32px;border-radius:10px;background:conic-gradient(from 210deg,var(--me),var(--teal),var(--me));display:grid;place-items:center;flex:none}
+.mark i{width:16px;height:12px;background:var(--bg);border-radius:7px 7px 7px 2px}
+h1{font-size:17px;margin:0}
+header p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.badge{margin-left:auto;font:12px var(--mono);color:var(--teal);border:1px solid var(--line);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.badge.fail{color:var(--rose)}
+.intro{max-width:1440px;margin:14px auto 0;padding:0 24px;color:var(--muted)}
+.intro b{color:var(--text)}
+main{display:grid;grid-template-columns:350px minmax(0,1fr) 320px;gap:16px;padding:14px 24px 8px;max-width:1440px;margin:0 auto;align-items:start}
+@media (max-width:1150px){main{grid-template-columns:350px 1fr}.wire{grid-column:1/-1;order:3}}
+@media (max-width:760px){main{grid-template-columns:1fr}header{flex-wrap:wrap}.badge{margin-left:0}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+.card>h2{margin:0;padding:11px 14px;border-bottom:1px solid var(--line);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:10px}
+.card>h2 span{margin-left:auto;text-transform:none;letter-spacing:0;font-size:12px}
+button.link{background:none;border:0;color:var(--sky);cursor:pointer;font:inherit;font-size:12px;padding:0;margin-left:10px}
+.legend i{font-style:normal;margin-left:10px}.li{color:var(--teal)}.lo{color:var(--sky)}.ls{color:var(--muted)}
+/* phone */
+.phone{position:relative;margin:14px;border-radius:30px;background:#fff;color:#111;overflow:hidden;border:6px solid #2a303c;display:flex;flex-direction:column;height:560px}
+.ph-head{display:flex;flex-direction:column;align-items:center;padding:12px 10px 8px;background:#f6f6f8;border-bottom:1px solid #e3e3e8}
+.avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(160deg,#9aa3b5,#646d80);color:#fff;display:grid;place-items:center;font-weight:600}
+.ph-head b{font-size:13px;margin-top:4px}
+.ph-head small{color:#8a8a91;font-size:11px}
+.thread{flex:1;min-height:0;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:3px}
+.stamp{align-self:center;color:#8a8a91;font-size:11px;margin:8px 0 4px}
+.b{max-width:78%;padding:7px 12px;border-radius:18px;font-size:14px;line-height:1.3;position:relative;overflow-wrap:anywhere;animation:pop .18s ease-out}
+.b.me{align-self:flex-end;background:var(--me);color:#fff;border-bottom-right-radius:5px}
+.b.them{align-self:flex-start;background:var(--them);color:#111;border-bottom-left-radius:5px;cursor:pointer}
+.b.them:hover{filter:brightness(.96)}
+.b.gap{margin-top:14px}
+.tb{position:absolute;top:-13px;font-size:13px;background:#fff;border:1px solid #dcdce2;border-radius:999px;padding:1px 5px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.b.me .tb{left:-14px}.b.them .tb{right:-14px}
+.receipt{align-self:flex-end;font-size:11px;color:#8a8a91;margin:1px 4px 4px}
+.typing{align-self:flex-start;background:var(--them);border-radius:18px;padding:10px 13px;display:flex;gap:4px;margin-top:4px}
+.typing i{width:7px;height:7px;border-radius:50%;background:#9a9aa2;animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-2px)}}
+@keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+.composer{display:flex;gap:8px;padding:8px 10px 12px;border-top:1px solid #ececf0}
+.composer input{flex:1;min-width:0;border:1px solid #d6d6dc;border-radius:18px;padding:8px 12px;font:inherit;outline:none}
+.composer input:focus{border-color:var(--me)}
+.composer button{width:34px;height:34px;border-radius:50%;border:0;background:var(--me);color:#fff;font-size:17px;cursor:pointer;flex:none}
+.picker{position:absolute;display:flex;gap:2px;background:#fff;border:1px solid #dcdce2;border-radius:999px;padding:4px 6px;box-shadow:0 6px 18px rgba(0,0,0,.18);z-index:5}
+.picker[hidden]{display:none}
+.picker button{border:0;background:none;font-size:17px;cursor:pointer;border-radius:50%;width:30px;height:30px;padding:0}
+.picker button:hover{background:#f0f0f4}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 14px}
+.chip{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:999px;padding:5px 10px;font-family:inherit;font-size:12.5px;cursor:pointer}
+.chip:hover{border-color:#3a4254}
+.chip.burst{border-color:rgba(110,231,183,.55);color:var(--teal)}
+/* wire log */
+.log{height:640px;overflow-y:auto;padding:4px 0;font:12.5px/1.45 var(--mono)}
+.ev{padding:7px 14px;border-bottom:1px solid rgba(255,255,255,.04)}
+.ev .row{display:flex;gap:8px;align-items:baseline}
+.ev .t{color:#5d6577;min-width:58px}
+.ev .d{width:14px;text-align:center;flex:none}
+.ev.in .d{color:var(--teal)}.ev.out .d{color:var(--sky)}.ev.st .d,.ev.st .w{color:var(--muted)}
+.ev.warn .d,.ev.warn .w{color:var(--amber)}.ev.bad .d{color:var(--rose)}
+.ev .w{flex:1;min-width:0;overflow-wrap:anywhere}
+.ev .w em{color:var(--teal);font-style:normal}
+.code{font-size:11px;padding:1px 6px;border-radius:6px;background:#173528;color:var(--teal)}
+.code.e{background:#3d1f26;color:var(--rose)}
+.ev .sub{color:var(--muted);margin:2px 0 0 80px;overflow-wrap:anywhere}
+.ev details{margin:3px 0 0 80px}
+.ev summary{color:#6f7890;cursor:pointer;font-size:11.5px}
+.ev pre{margin:4px 0 0;padding:8px 10px;background:#0b0d12;border:1px solid var(--line);border-radius:8px;color:#c9cfdb;white-space:pre-wrap;word-break:break-all;font-size:11.5px}
+.ok{color:var(--teal)}.no{color:var(--rose)}
+/* agent panel */
+.ctl{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ctl label{display:flex;justify-content:space-between;align-items:center;font-size:13px;gap:8px}
+.ctl output{font:12px var(--mono);color:var(--teal)}
+input[type=range]{width:100%;accent-color:var(--teal);margin:0}
+.hint{margin:0;color:var(--muted);font-size:12px}
+.ctl label.tg{justify-content:flex-start;color:#cfd4de;cursor:pointer}
+.tg input{accent-color:var(--teal);margin:0}
+.meter{position:relative;height:26px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+.meter div{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,rgba(110,231,183,.12),rgba(110,231,183,.42))}
+.meter span{position:relative;display:block;text-align:center;font:12px/24px var(--mono);color:#cfd4de}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:7px 10px;font-family:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.btn:hover{border-color:#3a4254}
+.btn.armed{border-color:var(--rose);color:var(--rose)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats div{background:var(--panel);padding:9px 8px}
+.stats b{display:block;font:600 18px var(--mono)}
+.stats small{color:var(--muted);font-size:11px}
+.hist{padding:10px 14px 4px}
+.hist p{margin:0 0 6px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.hist ol{margin:0;padding-left:18px;font-size:12.5px;color:#cfd4de}
+.hist li{margin-bottom:5px}.hist li b{color:var(--teal);font-weight:600}
+.hist li.empty{list-style:none;margin-left:-18px;color:var(--muted)}
+pre.src{margin:6px 0 0;padding:12px 14px;font:11.5px/1.55 var(--mono);color:#aeb6c6;overflow-x:auto;border-top:1px solid var(--line)}
+pre.src .c{color:#5f687b}pre.src .k{color:var(--sky)}pre.src .s{color:var(--amber)}
+footer{max-width:1440px;margin:0 auto;padding:10px 24px 26px;color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark" aria-hidden="true"><i></i></div>
+  <div>
+    <h1>Bluewire</h1>
+    <p>A toy agent loop for blue-bubble threads: inbound webhook, agent turn, reply through a messaging API.</p>
+  </div>
+  <span class="badge" id="selftest">HMAC self-test...</span>
+</header>
+<p class="intro"><b>Try it:</b> set the reply window to <b>0 ms</b> and press the first burst chip, then set it to <b>2000 ms</b> and press it again. Every bubble becomes a signed webhook (real HMAC-SHA256, computed in this page) and the agent answers through a toy API. Tap a gray bubble to send a tapback. Everything runs locally on synthetic data.</p>
+<main>
+  <section class="card">
+    <h2>Customer phone <span><button class="link" id="reset" type="button">reset</button></span></h2>
+    <div class="phone" id="phone">
+      <div class="ph-head"><div class="avatar">JB</div><b>Juniper Bikes</b><small>+1 (415) 555-0142 · agent line</small></div>
+      <div class="thread" id="thread" aria-live="polite"></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <input id="msg" placeholder="Text Juniper Bikes" aria-label="Message">
+        <button aria-label="Send">↑</button>
+      </form>
+    </div>
+    <div class="chips" id="chips"></div>
+  </section>
+  <section class="card wire">
+    <h2>Wire <span class="legend"><i class="li">→ webhook to you</i><i class="lo">← your API call</i><i class="ls">• agent state</i><button class="link" id="clear" type="button">clear</button></span></h2>
+    <div class="log" id="log"></div>
+  </section>
+  <section class="card">
+    <h2>Your agent server</h2>
+    <div class="ctl">
+      <label for="win">Reply window <output id="winOut"></output></label>
+      <input type="range" id="win" min="0" max="4000" step="250" value="2000">
+      <p class="hint">Wait for the chat to go quiet before replying; each new bubble resets the clock. 0 ms is the naive handler: one agent turn per webhook.</p>
+      <div class="meter"><div id="fill"></div><span id="meterTxt">idle</span></div>
+      <label for="lat">Model latency <output id="latOut"></output></label>
+      <input type="range" id="lat" min="300" max="3000" step="100" value="1100">
+      <label class="tg"><input type="checkbox" id="optTyping" checked> Typing indicator while the model runs</label>
+      <label class="tg"><input type="checkbox" id="optRead" checked> Mark read on receipt</label>
+      <label class="tg"><input type="checkbox" id="optTap" checked> Answer a bare "thanks" with a tapback</label>
+      <label class="tg"><input type="checkbox" id="optPeer"> Hypothetical: agent sees the customer typing</label>
+      <button class="btn" id="tamper" type="button">Corrupt the next webhook signature</button>
+    </div>
+    <div class="stats">
+      <div><b id="sIn">0</b><small>bubbles in</small></div>
+      <div><b id="sTurns">0</b><small>agent turns</small></div>
+      <div><b id="sOut">0</b><small>texts out</small></div>
+      <div><b id="sRej">0</b><small>sigs failed</small></div>
+    </div>
+    <div class="hist"><p>Burst history</p><ol id="hist"><li class="empty">No bursts yet.</li></ol></div>
+<pre class="src"><span class="c">// the handler this page simulates, in miniature</span>
+app.post(<span class="s">"/hooks/imessage"</span>, (req, res) =&gt; {
+  <span class="k">if</span> (!verify(req.headers, req.rawBody, SECRET))
+    <span class="k">return</span> res.sendStatus(<span class="s">401</span>);
+  res.sendStatus(<span class="s">200</span>);       <span class="c">// ack now, think later</span>
+  <span class="k">const</span> { chat, message } = req.body.data;
+  buffers.get(chat.id).push(message);
+  debounce(chat.id, WINDOW_MS, runTurn);
+});
+<span class="c">// SECRET = "YOUR_WEBHOOK_SECRET", API key "YOUR_API_KEY"</span></pre>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Chert. Not affiliated with Chert. All names, numbers and messages are synthetic, and nothing leaves this page.</footer>
+<script>
+"use strict";
+/* ---------- SHA-256 + HMAC in plain JS, so every signature on the wire is real ---------- */
+const sha256 = (() => {
+  const K = [], H = [];
+  for (let n = 2, c = 0; c < 64; n++) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }
+    if (!prime) continue;
+    if (c < 8) H[c] = (Math.pow(n, 1 / 2) * 4294967296) | 0;
+    K[c++] = (Math.pow(n, 1 / 3) * 4294967296) | 0;
+  }
+  const rotr = (x, r) => (x >>> r) | (x << (32 - r));
+  return bytes => {
+    const len = bytes.length, size = ((len + 72) >> 6) << 6;
+    const m = new Uint8Array(size), v = new DataView(m.buffer);
+    m.set(bytes); m[len] = 0x80;
+    v.setUint32(size - 8, Math.floor(len / 536870912)); v.setUint32(size - 4, (len * 8) >>> 0);
+    const h = H.slice(), w = new Int32Array(64);
+    for (let o = 0; o < size; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = v.getInt32(o + 4 * i);
+      for (let i = 16; i < 64; i++) {
+        const x = w[i - 15], y = w[i - 2];
+        w[i] = (w[i - 16] + (rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3)) + w[i - 7] + (rotr(y, 17) ^ rotr(y, 19) ^ (y >>> 10))) | 0;
+      }
+      let [a, b, c, d, e, f, g, hh] = h;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      [a, b, c, d, e, f, g, hh].forEach((x, i) => { h[i] = (h[i] + x) | 0; });
+    }
+    const out = new Uint8Array(32), ov = new DataView(out.buffer);
+    h.forEach((x, i) => ov.setInt32(4 * i, x));
+    return out;
+  };
+})();
+const enc = new TextEncoder();
+const hex = u8 => Array.from(u8, b => b.toString(16).padStart(2, "0")).join("");
+const cat = (a, b) => { const r = new Uint8Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
+function hmacHex(key, msg) {
+  let k = enc.encode(key);
+  if (k.length > 64) k = sha256(k);
+  const pad = x => { const p = new Uint8Array(64); p.set(k); return p.map(b => b ^ x); };
+  return hex(sha256(cat(pad(0x5c), sha256(cat(pad(0x36), enc.encode(msg))))));
+}
+
+/* ---------- helpers + synthetic state ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const rid = p => p + "_" + Math.random().toString(36).slice(2, 8);
+const iso = () => new Date().toISOString();
+const clock = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const ms = () => performance.now(), T0 = ms();
+const opt = id => document.getElementById(id).checked;
+const SECRET = "YOUR_WEBHOOK_SECRET";                 // placeholder, used as the toy HMAC key
+const CHAT = { id: "chat_5f1c9e", handle: "+14125550187" };
+const S = { pickup: "Thursday 5:30 PM", offer: null };  // the shop's view of this customer
+const stats = { inb: 0, turns: 0, out: 0, rej: 0 };
+const thread = $("#thread"), phone = $("#phone"), logEl = $("#log"), input = $("#msg");
+const winEl = $("#win"), latEl = $("#lat"), tamperBtn = $("#tamper");
+
+/* ---------- the phone ---------- */
+const typingEl = document.createElement("div");
+typingEl.className = "typing"; typingEl.innerHTML = "<i></i><i></i><i></i>";
+const receiptEl = document.createElement("div"); receiptEl.className = "receipt";
+const typers = new Set();
+let lastFrom = null, startedToday = false;
+const scrollDown = () => { thread.scrollTop = thread.scrollHeight; };
+const place = el => thread.insertBefore(el, typingEl.isConnected ? typingEl : null);
+function stamp(text) { const s = document.createElement("div"); s.className = "stamp"; s.textContent = text; place(s); lastFrom = null; }
+function addBubble(from, text, id = rid("msg")) {
+  const el = document.createElement("div");
+  el.className = `b ${from === "me" ? "me" : "them"}${lastFrom && lastFrom !== from ? " gap" : ""}`;
+  el.textContent = text;
+  const m = { id, from, text, el };
+  place(el);
+  if (from === "me") { el.after(receiptEl); receiptEl.textContent = "Delivered"; receiptEl.dataset.id = id; }
+  else { receiptEl.remove(); el.title = "Tap to react"; el.addEventListener("click", ev => openPicker(m, ev)); }
+  lastFrom = from; scrollDown();
+  return m;
+}
+function markRead(m) { if (receiptEl.isConnected && receiptEl.dataset.id === m.id) receiptEl.textContent = "Read " + clock(); }
+function setTyping(id, on) {
+  if (on) typers.add(id); else typers.delete(id);
+  if (typers.size && !typingEl.isConnected) { thread.append(typingEl); scrollDown(); }
+  if (!typers.size) typingEl.remove();
+}
+function tapback(m, emoji) {
+  let t = m.el.querySelector(".tb");
+  if (!t) { t = document.createElement("span"); t.className = "tb"; m.el.append(t); }
+  t.textContent = emoji;
+}
+const KINDS = [["love", "❤️"], ["like", "👍"], ["dislike", "👎"], ["laugh", "😂"], ["emphasize", "‼️"], ["question", "❓"]];
+const picker = document.createElement("div"); picker.className = "picker"; picker.hidden = true; phone.append(picker);
+function openPicker(m, ev) {
+  ev.stopPropagation();
+  picker.replaceChildren(...KINDS.map(([kind, emo]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = emo; b.title = kind;
+    b.addEventListener("click", e => { e.stopPropagation(); picker.hidden = true; tapback(m, emo); customerReact(m, kind); });
+    return b;
+  }));
+  const p = phone.getBoundingClientRect(), r = m.el.getBoundingClientRect();
+  picker.style.left = Math.max(8, Math.min(p.width - 230, r.left - p.left)) + "px";
+  picker.style.top = Math.max(8, r.top - p.top - 46) + "px";
+  picker.hidden = false;
+}
+document.addEventListener("click", () => { picker.hidden = true; });
+
+/* ---------- the wire: signed webhooks in, API calls out ---------- */
+function log(cls, dir, html, o = {}) {
+  const ev = document.createElement("div"); ev.className = "ev " + cls;
+  ev.innerHTML = `<div class="row"><span class="t">+${((ms() - T0) / 1000).toFixed(2)}s</span><span class="d">${dir}</span><span class="w">${html}</span>` +
+    (o.code ? `<span class="code${o.code >= 400 ? " e" : ""}">${o.code}</span>` : "") + "</div>" + (o.sub ? `<div class="sub">${o.sub}</div>` : "");
+  if (o.detail) { const d = document.createElement("details"); d.innerHTML = "<summary>headers + body</summary><pre></pre>"; d.querySelector("pre").textContent = o.detail; ev.append(d); }
+  logEl.append(ev);
+  while (logEl.children.length > 160) logEl.firstElementChild.remove();
+  logEl.scrollTop = logEl.scrollHeight;
+}
+let tamper = false;
+function armTamper(on) {
+  tamper = on; tamperBtn.classList.toggle("armed", on);
+  tamperBtn.textContent = on ? "Armed: the next webhook fails its check" : "Corrupt the next webhook signature";
+}
+function webhook(type, data, onOk) {
+  const body = JSON.stringify({ event_id: rid("evt"), event_type: type, created_at: iso(), data });
+  const t = Math.floor(Date.now() / 1000);
+  let v1 = hmacHex(SECRET, `${t}.${body}`);                // what the platform signs
+  if (tamper) { v1 = (v1[0] === "0" ? "1" : "0") + v1.slice(1); armTamper(false); }
+  const want = hmacHex(SECRET, `${t}.${body}`);            // what your server recomputes
+  const ok = want === v1;
+  log(ok ? "in" : "in bad", "→", `POST /hooks/imessage <em>${type}</em>`, {
+    code: ok ? 200 : 401,
+    sub: ok ? `<span class="ok">sig ✓</span> v1=${v1.slice(0, 16)}... matches HMAC(secret, t + "." + body)`
+            : `<span class="no">sig ✗</span> got ${v1.slice(0, 12)}..., expected ${want.slice(0, 12)}...; dropped before the agent saw it`,
+    detail: `POST /hooks/imessage\nContent-Type: application/json\nX-Webhook-Event: ${type}\nX-Webhook-Signature: t=${t},v1=${v1}\n\n${JSON.stringify(JSON.parse(body), null, 2)}`
+  });
+  if (ok) { if (onOk) onOk(); } else { stats.rej++; renderStats(); }
+}
+function api(method, path, body, code, effect) {
+  setTimeout(() => {
+    const res = (effect && effect()) || { ok: true };
+    log("out", "←", `${method} ${path}`, { code, detail: `${method} ${path}\nAuthorization: Bearer YOUR_API_KEY` +
+      (body ? `\nContent-Type: application/json\n\n${JSON.stringify(body, null, 2)}` : "") + `\n\n${code} ${JSON.stringify(res)}` });
+  }, 70 + Math.random() * 110);
+}
+
+/* ---------- your server: coalesce bursts, then run one agent turn ---------- */
+let buffer = [], timer = null, tStart = 0, tDur = 1, holding = false, lastKey = 0, turnSeq = 0, sending = 0;
+const inflight = new Map();
+function customerSend(text) {
+  text = text.trim(); if (!text) return;
+  if (!startedToday) { stamp("Today " + clock()); startedToday = true; }
+  const m = addBubble("me", text);
+  stats.inb++; renderStats(); burstBubble();
+  setTimeout(() => webhook("message.received", {
+    chat: { id: CHAT.id, is_group: false, handles: [CHAT.handle] },
+    message: { id: m.id, parts: [{ type: "text", value: text }], sent_at: iso(), delivered_at: iso(), read_at: null }
+  }, () => onInbound(m)), 120);
+}
+function onInbound(m) {
+  if (opt("optRead")) api("POST", `/v1/chats/${CHAT.id}/mark-read`, null, 200, () => { markRead(m); });
+  const win = +winEl.value;
+  if (win === 0) return startTurn([m]);
+  for (const turn of inflight.values()) {               // a bubble that lands mid-generation voids the draft
+    if (turn.fixed) continue;                           // tapback replies are not part of the burst
+    turn.cancelled = true; inflight.delete(turn.id); setTyping(turn.id, false);
+    buffer = turn.msgs.concat(buffer);
+    log("st warn", "•", `turn #${turn.id} draft discarded: a newer bubble landed while the model ran`);
+  }
+  buffer.push(m); holding = false;
+  log("st", "•", `buffer holds ${buffer.length} bubble${buffer.length > 1 ? "s" : ""}; reply clock reset to ${win} ms`);
+  arm(win);
+}
+function arm(d) { clearTimeout(timer); tStart = ms(); tDur = d; timer = setTimeout(fire, d); }
+function fire() {
+  timer = null;
+  if (opt("optPeer") && input.value.trim() && ms() - lastKey < 2000) {
+    if (!holding) log("st", "•", "customer is typing (hypothetical signal), so the reply waits");
+    holding = true; return arm(500);
+  }
+  holding = false;
+  const msgs = buffer; buffer = [];
+  if (msgs.length) startTurn(msgs);
+}
+function startTurn(msgs, fixed) {
+  const turn = { id: ++turnSeq, msgs, fixed, cancelled: false };
+  inflight.set(turn.id, turn); stats.turns++; renderStats();
+  log("st", "•", `turn #${turn.id}: model reads ${fixed ? esc(fixed.why) : msgs.map(m => `"${esc(m.text)}"`).join(" + ")}`);
+  if (opt("optTyping")) api("POST", `/v1/chats/${CHAT.id}/typing`, null, 200, () => { if (inflight.has(turn.id)) setTyping(turn.id, true); });
+  setTimeout(() => finish(turn), +latEl.value * (0.85 + Math.random() * 0.3));
+}
+function finish(turn) {
+  if (turn.cancelled) return;
+  inflight.delete(turn.id);                              // committed: later bubbles start a new turn
+  const { reply, react } = turn.fixed ? { reply: turn.fixed.reply } : think(turn.msgs.map(m => m.text).join("\n"));
+  if (react) {                                           // heart the bubble that said thanks
+    const target = turn.msgs.find(m => THANKS.test(m.text.toLowerCase())) || turn.msgs[turn.msgs.length - 1];
+    api("POST", `/v1/messages/${target.id}/react`, { type: react }, 200, () => { tapback(target, "❤️"); });
+  }
+  if (!reply) { setTyping(turn.id, false); log("st", "•", `turn #${turn.id}: nothing to add, so a tapback instead of a text`); return burstCheck(); }
+  const id = rid("msg");
+  sending++;
+  api("POST", `/v1/chats/${CHAT.id}/messages`, { message: { parts: [{ type: "text", value: reply }] } }, 202, () => {
+    sending--; setTyping(turn.id, false); addBubble("agent", reply, id); stats.out++; renderStats(); burstReply();
+    setTimeout(() => webhook("message.sent", { chat_id: CHAT.id, message_id: id }), 260);
+    return { status: "queued", message_id: id };
+  });
+}
+function customerReact(m, kind) {
+  webhook("reaction.added", { chat_id: CHAT.id, message_id: m.id, kind }, () => {
+    const clip = m.text.length > 36 ? m.text.slice(0, 36) + "..." : m.text;
+    if (kind === "question") startTurn([], { why: `a "question" tapback on "${clip}"`, reply: "Happy to explain. Want the mechanic to call you instead?" });
+    else if (kind === "dislike") startTurn([], { why: `a "dislike" tapback on "${clip}"`, reply: "Sorry about that. Want me to loop in someone from the shop?" });
+    else log("st", "•", `"${kind}" tapback noted; no reply needed`);
+  });
+}
+
+/* ---------- the agent's "model": a tiny intent matcher over the whole burst ---------- */
+const DAYS = [["Monday", /\bmon(day)?\b/], ["Tuesday", /\btue(s|sday)?\b/], ["Wednesday", /\bwed(nesday)?\b/], ["Thursday", /\bthu(r|rs|rsday)?\b/],
+  ["Friday", /\bfri(day)?\b/], ["Saturday", /\bsat(urday)?\b/], ["Sunday", /\bsun(day)?\b/], ["tomorrow", /\btomorrow\b/]];
+const SLOTS = { Monday: ["11:00 AM", "5:00 PM"], Tuesday: ["12:30 PM", "5:30 PM"], Wednesday: ["11:30 AM", "4:00 PM"], Thursday: ["3:30 PM", "5:30 PM"],
+  Friday: ["12:00 PM", "5:00 PM"], Saturday: ["10:00 AM", "1:30 PM"], tomorrow: ["11:00 AM", "4:30 PM"] };
+const THANKS = /\b(thanks|thank you|thx|ty|appreciate it|perfect|awesome)\b/;
+function pickSlot(t, slots) {
+  if (/\b(first|earlier|morning|either|any|whichever)\b/.test(t)) return slots[0];
+  if (/\b(second|later|afternoon|evening)\b/.test(t)) return slots[1];
+  return slots.find(s => new RegExp("\\b" + s.split(":")[0] + "(\\b|:|\\s*[ap]m)").test(t)) || null;
+}
+function think(raw) {
+  const t = raw.toLowerCase(), has = re => re.test(t), out = [];
+  const greet = has(/\b(hey|hi|hello|yo|hiya|morning)\b/);
+  const thanks = has(THANKS);
+  const day = (DAYS.find(([, re]) => re.test(t)) || [])[0];
+  let booked = false;
+  if (S.offer) {
+    const pick = pickSlot(t, S.offer.slots);
+    if (pick) { S.pickup = `${S.offer.day} ${pick}`; S.offer = null; booked = true; out.push(`Done, your pick-up is now ${S.pickup}. I'll text you when the bike is on the hook.`); }
+  }
+  if (!booked && (has(/\b(move|resched\w*|change|push|switch|instead|different (day|time))\b/) || (day && has(/\b(pick[ -]?up|pick it up|come in|grab it|swing by)\b/)))) {
+    const d = day === "Sunday" || !day ? "Saturday" : day, [a, b] = SLOTS[d];
+    S.offer = { day: d, slots: [a, b] };
+    out.push(day === "Sunday" ? `We're closed Sundays, but Saturday I have ${a} or ${b}. Either work?`
+      : day ? `Sure, ${d} I have ${a} or ${b} for pick-up. Which works?` : `Sure. The next open day is Saturday: ${a} or ${b}. Which works?`);
+  }
+  if (has(/\b(ready|status|done|finished|update)\b/)) out.push(`It's on the stand now and should be ready by Thursday 3 PM, ahead of your ${S.pickup} pick-up.`);
+  if (has(/how much|\bcost|\bprice|\bquote|\btotal|\bbill\b|\$/)) out.push("The tune-up is $85 plus $24 for the new chain, so $109. You pay at pick-up.");
+  if (has(/\b(open|hours|close|closing)\b/)) out.push("We're open 10 to 6 on weekdays and 9 to 4 on Saturday.");
+  if (!out.length) {
+    if (thanks) return opt("optTap") ? { reply: "", react: "love" } : { reply: "Anytime!" };
+    if (greet) out.push("Hi Maya! What can I help with?");
+    else if (has(/\b(quick q|question|one thing|q)\b/)) out.push("Sure, go ahead.");
+    else if (S.offer) out.push(`Which works better, ${S.offer.slots[0]} or ${S.offer.slots[1]}?`);
+    else out.push("I can check on the repair, move your pick-up, or go over the bill. What do you need?");
+  } else if (greet) out[0] = "Hey Maya! " + out[0];
+  return { reply: out.join(" "), react: thanks && opt("optTap") ? "love" : null };
+}
+
+/* ---------- burst bookkeeping: how many replies did one burst cost? ---------- */
+let burst = null, burstTimer = null;
+const hist = [];
+function burstBubble() {
+  if (burst && burst.win !== +winEl.value) closeBurst();  // a new window setting starts a new row
+  if (!burst) burst = { n: 0, r: 0, last: 0, lastReply: 0, win: +winEl.value };
+  burst.n++; burst.last = ms(); burstCheck();
+}
+function burstReply() { if (burst) { burst.r++; burst.lastReply = ms(); } burstCheck(); }
+function closeBurst() {
+  const b = burst; burst = null;
+  if (!b) return;
+  hist.unshift(`<b>${b.win} ms</b> window: ${b.n} bubble${b.n > 1 ? "s" : ""} → ${b.r} repl${b.r === 1 ? "y" : "ies"}` +
+    (b.r ? `, the last ${(Math.max(0, b.lastReply - b.last) / 1000).toFixed(1)} s after the final bubble` : ""));
+  $("#hist").innerHTML = hist.slice(0, 5).map(h => `<li>${h}</li>`).join("");
+}
+function burstCheck() {
+  clearTimeout(burstTimer);
+  burstTimer = setTimeout(() => {
+    if (!burst) return;
+    if (buffer.length || timer || inflight.size || typers.size || sending) return burstCheck();
+    closeBurst();
+  }, 2000);
+}
+function renderStats() {
+  $("#sIn").textContent = stats.inb; $("#sTurns").textContent = stats.turns;
+  $("#sOut").textContent = stats.out; $("#sRej").textContent = stats.rej;
+}
+
+/* ---------- controls, chips, live meter ---------- */
+const fill = $("#fill"), meterTxt = $("#meterTxt");
+(function meter() {
+  if (timer) {
+    const left = Math.max(0, tDur - (ms() - tStart));
+    fill.style.width = (holding ? 100 : 100 * (1 - left / tDur)) + "%";
+    meterTxt.textContent = holding ? "customer typing, holding" : `holding ${buffer.length} bubble${buffer.length === 1 ? "" : "s"} · reply in ${(left / 1000).toFixed(1)} s`;
+  } else if (inflight.size) { fill.style.width = "100%"; meterTxt.textContent = `model running (${inflight.size} turn${inflight.size > 1 ? "s" : ""})`; }
+  else { fill.style.width = "0"; meterTxt.textContent = "idle"; }
+  requestAnimationFrame(meter);
+})();
+const showWin = () => { $("#winOut").textContent = winEl.value === "0" ? "0 ms (naive)" : winEl.value + " ms"; };
+const showLat = () => { $("#latOut").textContent = latEl.value + " ms"; };
+winEl.addEventListener("input", showWin); latEl.addEventListener("input", showLat);
+tamperBtn.addEventListener("click", () => armTamper(!tamper));
+$("#composer").addEventListener("submit", e => { e.preventDefault(); const v = input.value; input.value = ""; customerSend(v); });
+input.addEventListener("input", () => { lastKey = ms(); });
+$("#clear").addEventListener("click", () => { logEl.innerHTML = ""; });
+$("#reset").addEventListener("click", () => location.reload());
+const CHIPS = [
+  ["Burst: hey · quick q · move pick-up to sat", ["hey", "quick q", "can i move my pick-up to sat?"]],
+  ["is it ready yet?", ["is it ready yet?"]],
+  ["how much will it be?", ["how much will it be?"]],
+  ["10am works", ["10am works"]],
+  ["Burst: thanks · what time do you open sat", ["thanks!!", "oh wait what time do you open sat"]],
+  ["thanks!", ["thanks!"]]
+];
+const GAPS = [0, 700, 1600];
+for (const [label, lines] of CHIPS) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "chip" + (lines.length > 1 ? " burst" : ""); b.textContent = label;
+  b.addEventListener("click", () => lines.forEach((l, i) => setTimeout(() => customerSend(l), GAPS[i] ?? i * 800)));
+  $("#chips").append(b);
+}
+
+/* ---------- boot ---------- */
+const RFC4231_2 = ["5bdcc146bf60754e", "6a042426089575c7", "5a003f089d273983", "9dec58b964ec3843"].join("");
+const selfOk = hmacHex("Jefe", "what do ya want for nothing?") === RFC4231_2;
+$("#selftest").textContent = selfOk ? "HMAC-SHA256 self-test ✓ (RFC 4231 case 2)" : "HMAC self-test failed";
+$("#selftest").classList.toggle("fail", !selfOk);
+stamp("Yesterday 4:12 PM");
+addBubble("agent", "Hi Maya, it's Juniper Bikes. Your blue commuter is checked in for a tune-up and a new chain, and pick-up is set for Thursday 5:30 PM. Text this number anytime.", "msg_seed01");
+showWin(); showLat(); renderStats();
+log("st", "•", `toy server listening on POST /hooks/imessage for ${CHAT.id}; press a chip or type on the phone`);
+</script>
+</body>
+</html>

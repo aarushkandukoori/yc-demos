@@ -1,7 +1,8 @@
 # yc-demos
 
 Mini-demos built by **[Aarush Kandukoori](https://aarushkandukoori.com)** — one
-small, original interactive demo per YC S26 company I've reached out to, each
+small, original interactive demo per early-stage startup I've reached out to
+(YC S26 first, then other early-stage startups), each
 inspired by that company's public product and docs and linked from the email I
 sent them.
 

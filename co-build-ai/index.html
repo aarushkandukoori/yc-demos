@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shardsmith: compose a training set from head-camera footage</title>
+<meta name="description" content="A toy dataset composer for egocentric labor video. Synthetic data, computed in the browser.">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f3f1ea;--panel:#fffdf7;--ink:#1c2128;--muted:#5f6873;--line:#dcd6c8;--track:#e9e4d7;--chip:#eee8da;
+  --act:#0f766e;--hand:#c2410c;--keep:#15803d;--warn:#b45309;--bad:#b42318;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#13161a;--panel:#1b1f25;--ink:#e7e5df;--muted:#9aa3ae;--line:#2d333b;--track:#272c33;--chip:#242930;
+  --act:#2dd4bf;--hand:#fb923c;--keep:#4ade80;--warn:#fbbf24;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:1200px;margin:0 auto;padding:0 20px}
+header{padding-top:28px}
+h1{font-size:27px;margin:0;letter-spacing:-.02em}
+h1 span{color:var(--muted);font-weight:500;font-size:18px}
+.lede{max-width:860px;color:var(--muted);margin:8px 0 10px}
+.ka{color:var(--act)}.kh{color:var(--hand)}
+.pool{font:12.5px/1.6 var(--mono);color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 16px}
+.pool b{color:var(--ink);font-weight:600}
+main{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
+@media (max-width:920px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 12px}
+.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0}
+fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}
+legend{font-weight:600;padding:0;margin-bottom:6px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:4px}
+output{font:13px var(--mono);white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--act);margin:2px 0 6px}
+select{font:inherit;width:100%;margin-top:4px;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.sectors{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:13.5px}
+.chk{display:flex;gap:6px;align-items:center;cursor:pointer}
+.chk input{accent-color:var(--act)}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{position:relative;flex:1;display:flex;cursor:pointer;border-left:1px solid var(--line)}
+.seg label:first-child{border-left:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{flex:1;text-align:center;font-size:13px;padding:6px 4px}
+.seg input:checked+span{background:var(--ink);color:var(--panel)}
+.seg input:focus-visible+span{outline:2px solid var(--act);outline-offset:-3px}
+.hint{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--bg)}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .v{font:600 21px/1.25 var(--mono)}
+.tile .s{font-size:12px;color:var(--muted)}
+.tile.warn .v{color:var(--warn)}.tile.bad .v{color:var(--bad)}
+.insight{margin:12px 0 0;padding:10px 12px;border-left:3px solid var(--warn);background:var(--bg);border-radius:0 8px 8px 0;font-size:14px}
+.bars{display:grid;gap:7px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;font-size:13px}
+.bar.head{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.bar.off{opacity:.45}
+.track{position:relative;height:22px;background:var(--track);border-radius:6px;overflow:hidden}
+.track i{position:absolute;left:0;top:0;bottom:0;background:var(--act);border-radius:6px}
+.track i.mid{background:var(--warn)}.track i.lo{background:var(--bad)}.track i.share{background:var(--muted)}
+.track b{position:absolute;top:2px;bottom:2px;width:3px;margin-left:-1px;background:var(--hand);border-radius:2px;z-index:1}
+.track em{position:absolute;right:4px;top:3px;padding:0 5px;border-radius:4px;background:var(--panel);font:11.5px/16px var(--mono);font-style:normal}
+@media (max-width:560px){.bar{grid-template-columns:minmax(0,1fr)}}
+.insbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.insbar h2{margin:0}
+.mono{font:12.5px var(--mono)}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+canvas{display:block;width:100%;height:180px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:12px;height:10px;margin-right:5px;border-radius:2px;vertical-align:-1px}
+.legend .a::before{height:3px;background:var(--act);vertical-align:3px}.legend .h::before{height:3px;background:var(--hand);vertical-align:3px}
+.legend .k::before{background:color-mix(in srgb,var(--keep) 30%,transparent)}
+.legend .p::before{background:color-mix(in srgb,var(--muted) 20%,transparent)}
+.legend .x::before{background:repeating-linear-gradient(135deg,var(--muted) 0 1px,transparent 1px 5px);opacity:.7}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+td{font-family:var(--mono);font-size:12.5px}
+.link{background:none;border:0;padding:0;color:var(--act);text-decoration:underline;font:inherit;cursor:pointer}
+details.how summary{cursor:pointer;font-weight:600}
+details.how ol{margin:10px 0 0;padding-left:20px;color:var(--muted);font-size:13.5px}
+footer{padding:26px 20px 36px;color:var(--muted);font-size:13px}
+footer p{margin:2px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Shardsmith <span>/ a toy dataset composer for head-camera labor video</span></h1>
+  <p class="lede">Pick an hours target and two quality gates. The composer scores every 15-second window of a synthetic
+    head-camera fleet on <b class="ka">active manipulation</b> and <b class="kh">hand visibility</b>, gates the footage
+    per clip or per window, fills the order, and shows what the gates did to the mix. Everything here is synthetic and
+    computed in your browser.</p>
+  <div class="pool" id="pool"></div>
+</header>
+
+<main>
+  <section class="card" aria-labelledby="ordH">
+    <h2 id="ordH">Order</h2>
+    <div class="presets" role="group" aria-label="Presets">
+      <button type="button" data-preset="strict">Strict quality</button>
+      <button type="button" data-preset="guard">Guard diversity</button>
+      <button type="button" data-preset="raw">No gates</button>
+    </div>
+    <fieldset>
+      <div class="row"><label for="target">Hours target</label><output id="targetO" for="target"></output></div>
+      <input type="range" id="target" min="10" max="300" step="10" value="120">
+    </fieldset>
+    <fieldset>
+      <legend>Quality gates</legend>
+      <div class="row"><label for="minAct">Active manipulation, at least</label><output id="minActO" for="minAct"></output></div>
+      <input type="range" id="minAct" min="0" max="99" value="85">
+      <div class="row"><label for="minHand">Hands visible, at least</label><output id="minHandO" for="minHand"></output></div>
+      <input type="range" id="minHand" min="0" max="99" value="90">
+    </fieldset>
+    <fieldset>
+      <legend>Apply the gates to each</legend>
+      <div class="seg">
+        <label><input type="radio" name="unit" value="clip" checked><span>Whole clip</span></label>
+        <label><input type="radio" name="unit" value="window"><span>15-s window</span></label>
+      </div>
+      <p class="hint" id="unitHint"></p>
+    </fieldset>
+    <fieldset>
+      <legend>Fill the order</legend>
+      <div class="seg">
+        <label><input type="radio" name="fill" value="best" checked><span>Best first</span></label>
+        <label><input type="radio" name="fill" value="random"><span>Random</span></label>
+        <label><input type="radio" name="fill" value="equal"><span>Equal sectors</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <div class="row"><label for="cap">Max share per worker</label><output id="capO" for="cap"></output></div>
+      <input type="range" id="cap" min="1" max="21" value="21">
+    </fieldset>
+    <fieldset>
+      <legend>Sectors</legend>
+      <div class="sectors" id="sectors"></div>
+    </fieldset>
+    <fieldset>
+      <label for="res">Delivery resolution</label>
+      <select id="res">
+        <option value="1.64">1920×1080, about 1.64 GB/h</option>
+        <option value="0.25">456×256, about 0.25 GB/h</option>
+      </select>
+    </fieldset>
+    <button type="button" id="reseed">Generate a new synthetic pool</button>
+  </section>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="resH">
+      <h2 id="resH">What the order gets</h2>
+      <div class="tiles" id="tiles"></div>
+      <p class="insight" id="insight" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="secH">
+      <h2 id="secH">What the gates did, by sector</h2>
+      <div class="bars" id="bars"></div>
+    </section>
+
+    <section class="card" aria-labelledby="insH">
+      <div class="insbar">
+        <h2 id="insH">Clip inspector</h2>
+        <div class="btns">
+          <button type="button" data-pick="kept">A clip in the order</button>
+          <button type="button" data-pick="mixed">A partly cut clip</button>
+          <button type="button" data-pick="cut">A clip the gates cut</button>
+        </div>
+      </div>
+      <div class="mono" id="insTitle"></div>
+      <canvas id="ins" role="img" aria-label="Per-window timeline of the selected clip"></canvas>
+      <div class="legend">
+        <span class="a">active manipulation</span><span class="h">hands visible</span>
+        <span class="k">in the order</span><span class="p">passes the gates, not needed</span><span class="x">cut: misses a gate, or a run under 30 s</span>
+      </div>
+      <p class="hint" id="insNote">Dashed lines are your gates. Drag a slider and watch this clip.</p>
+    </section>
+
+    <section class="card" aria-labelledby="manH">
+      <div class="insbar"><h2 id="manH">Manifest</h2><button type="button" id="dl">Download manifest (.jsonl)</button></div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Clip</th><th>Span</th><th>Hands</th><th>Active</th><th>Sector</th></tr></thead>
+          <tbody id="man"></tbody>
+        </table>
+      </div>
+      <p class="hint" id="manHint"></p>
+    </section>
+
+    <details class="card how">
+      <summary>How the composer works</summary>
+      <ol>
+        <li><b>Pool.</b> A seeded generator builds 28 sites in 8 sectors. Each worker has their own idle habits and camera
+          framing (a camera worn high loses the hands). Each clip is a run of 15-second windows, and each window is either
+          working or idle: walking, driving, waiting.</li>
+        <li><b>Scores.</b> Every window carries the share of its 450 frames with a hand in view and the share showing active
+          manipulation, the way a frame-level labeler would report them.</li>
+        <li><b>Gate.</b> Per clip: a clip passes when its averages clear both bars. Per window: every window must clear them,
+          and runs of 30 s or more become segments.</li>
+        <li><b>Fill.</b> Rank what passed (best first by active × hands, random, or best first inside equal sector quotas),
+          skip anything that would push a worker past the cap, stop at the target.</li>
+        <li><b>Measure.</b> Duration-weighted scores, mix drift (the share of the order that would have to move to match
+          the pool's sector mix), worker concentration and storage at the chosen resolution.</li>
+      </ol>
+    </details>
+  </div>
+</main>
+
+<footer>
+  <p>Independent demo built by Aarush Kandukoori, inspired by Build AI. Not affiliated with Build AI.</p>
+  <p>All sites, workers, clips and scores are synthetic and generated in your browser. The page makes no network requests.</p>
+</footer>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const WIN = 15;     // seconds per scored window (450 frames at 30 fps)
+const MIN_RUN = 2;  // shortest kept segment in window mode: 2 windows = 30 s
+const SECTORS = [
+  {id: 'garment_sewing',       name: 'Garment sewing',       sites: 4, idle: .04, run: 2,   two: .86},
+  {id: 'electronics_assembly', name: 'Electronics assembly', sites: 4, idle: .05, run: 2,   two: .80},
+  {id: 'food_processing',      name: 'Food processing',      sites: 4, idle: .08, run: 2,   two: .76},
+  {id: 'recycling_sort',       name: 'Recycling sort',       sites: 3, idle: .10, run: 2,   two: .62},
+  {id: 'metal_finishing',      name: 'Metal finishing',      sites: 3, idle: .12, run: 2.5, two: .70},
+  {id: 'woodworking',          name: 'Woodworking',          sites: 3, idle: .15, run: 2.5, two: .66},
+  {id: 'warehouse_picking',    name: 'Warehouse picking',    sites: 4, idle: .30, run: 3,   two: .50},
+  {id: 'field_farming',        name: 'Field farming',        sites: 3, idle: .36, run: 4,   two: .44},
+];
+const PRESETS = {
+  strict: {minAct: 95, minHand: 97, unit: 'clip',   fill: 'best',   cap: 21},
+  guard:  {minAct: 85, minHand: 90, unit: 'window', fill: 'equal',  cap: 3},
+  raw:    {minAct: 0,  minHand: 0,  unit: 'clip',   fill: 'random', cap: 21},
+};
+
+// ---------- helpers ----------
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const pct = (x, d = 0) => (x * 100).toFixed(d) + '%';
+const pad = (n, k) => String(n).padStart(k, '0');
+const mmss = s => Math.floor(s / 60) + ':' + pad(Math.round(s % 60), 2);
+const fmtH = h => h >= 100 ? h.toFixed(0) : h.toFixed(1);
+const fmtGB = gb => gb >= 1000 ? (gb / 1000).toFixed(2) + ' TB' : gb.toFixed(gb >= 100 ? 0 : 1) + ' GB';
+const rgba = (hex, a) => { const n = parseInt(hex.replace('#', ''), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+function mulberry32(a) {
+  return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function hash(n) { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return ((n ^ n >>> 16) >>> 0) / 4294967296; }
+function gauss(r) { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+const clipPath = c => `site${pad(c.site, 2)}/worker${pad(c.worker, 3)}/clip${pad(c.idx, 3)}.mp4`;
+
+let P, seed = 7, last = null, insClip = null, insKind = '', picks = 0, queued = false;
+const enabled = new Set(SECTORS.map((_, i) => i));
+
+// ---------- 1. a synthetic fleet: sites -> workers -> clips -> 15-s windows ----------
+function buildPool(sd) {
+  const r = mulberry32(sd), clips = [], workers = [], act = [], hand = [], two = [];
+  let site = 0;
+  SECTORS.forEach((S, si) => {
+    for (let k = 0; k < S.sites; k++) {
+      site++;
+      const nW = 8 + Math.floor(r() * 7);
+      for (let w = 0; w < nW; w++) {
+        const id = workers.length + 1;
+        const tilt = 0.13 * r() ** 3;                                     // camera worn high: hands leave the frame
+        const f = clamp(S.idle * Math.exp(0.45 * gauss(r)), 0.01, 0.7);  // this worker's idle share
+        const pEnd = 1 / S.run, pStart = f * pEnd / (1 - f);             // two-state Markov chain: working / idle
+        workers.push({id, site, sector: si});
+        const nC = 12 + Math.floor(50 * r() ** 2);
+        for (let c = 0; c < nC; c++) {
+          const n = clamp(Math.round(12 * Math.exp(0.38 * gauss(r))), 4, 32);  // windows; median 12 = 3:00
+          const w0 = act.length;
+          let idle = r() < f;
+          for (let i = 0; i < n; i++) {
+            if (i) idle = idle ? r() >= pEnd : r() < pStart;
+            const h = idle ? clamp(0.55 - tilt + 0.15 * gauss(r), 0.05, 1) : clamp(0.985 - tilt + 0.02 * gauss(r), 0.3, 1);
+            act.push(idle ? clamp(0.18 + 0.12 * gauss(r), 0, 0.6) : clamp(0.955 + 0.035 * gauss(r), 0.55, 1));
+            hand.push(h);
+            two.push(clamp((idle ? 0.15 : S.two - tilt) + 0.08 * gauss(r), 0, h));
+          }
+          clips.push({site, worker: id, idx: c + 1, sector: si, w0, n});
+        }
+      }
+    }
+  });
+  const secHours = SECTORS.map(() => 0);
+  for (const c of clips) secHours[c.sector] += c.n * WIN / 3600;
+  return {clips, workers, sites: site, secHours, act: Float32Array.from(act), hand: Float32Array.from(hand),
+          two: Float32Array.from(two), state: new Uint8Array(act.length)};
+}
+
+// ---------- 2. gate: whole clips, or 15-s windows merged into runs ----------
+function buildUnits(g) {
+  const {act, hand, two, clips} = P, out = [];
+  const add = (c, s, n, sa, sh, st) => out.push({c, s, n, h: n * WIN / 3600, act: sa / n, hand: sh / n, two: st / n,
+    q: sa * sh / (n * n), key: hash((c.w0 + s) * 31 + seed)});
+  for (const c of clips) {
+    if (g.unit === 'clip') {
+      let sa = 0, sh = 0, st = 0;
+      for (let j = c.w0; j < c.w0 + c.n; j++) { sa += act[j]; sh += hand[j]; st += two[j]; }
+      if (sa / c.n >= g.minAct && sh / c.n >= g.minHand) add(c, 0, c.n, sa, sh, st);
+      continue;
+    }
+    let s = -1, sa = 0, sh = 0, st = 0;
+    for (let i = 0; i <= c.n; i++) {
+      const j = c.w0 + i, ok = i < c.n && act[j] >= g.minAct && hand[j] >= g.minHand;
+      if (ok) { if (s < 0) { s = i; sa = sh = st = 0; } sa += act[j]; sh += hand[j]; st += two[j]; }
+      else if (s >= 0) { if (i - s >= MIN_RUN) add(c, s, i - s, sa, sh, st); s = -1; }
+    }
+  }
+  return out;
+}
+
+// ---------- 3. fill the order ----------
+function compose(units, o) {
+  const pool = units.filter(u => enabled.has(u.c.sector));
+  const order = o.fill === 'random' ? pool.sort((a, b) => a.key - b.key) : pool.sort((a, b) => b.q - a.q || a.key - b.key);
+  const capH = o.cap > 20 ? Infinity : o.cap / 100 * o.target;
+  const wH = new Map(), sH = SECTORS.map(() => 0), picked = [], taken = new Set();
+  let total = 0;
+  const take = u => {
+    const w = wH.get(u.c.worker) || 0;
+    if (w + u.h > capH + 1e-9) return;
+    wH.set(u.c.worker, w + u.h); sH[u.c.sector] += u.h; total += u.h; picked.push(u); taken.add(u);
+  };
+  if (o.fill === 'equal') {
+    const quota = o.target / enabled.size;
+    for (const u of order) { if (total >= o.target) break; if (sH[u.c.sector] < quota) take(u); }
+  }
+  for (const u of order) { if (total >= o.target) break; if (!taken.has(u)) take(u); }
+  return {picked, total, wH, sH};
+}
+
+// ---------- 4. measure what the order got ----------
+function measure(res, units, o) {
+  const {picked, total, wH, sH} = res, en = [...enabled], sites = new Set();
+  let a = 0, h = 0, t = 0;
+  for (const u of picked) { a += u.act * u.h; h += u.hand * u.h; t += u.two * u.h; sites.add(u.c.site); }
+  const enPool = en.reduce((x, s) => x + P.secHours[s], 0);
+  const passH = SECTORS.map(() => 0);
+  for (const u of units) passH[u.c.sector] += u.h;
+  const orderShare = sH.map(x => total ? x / total : 0);
+  const poolShare = SECTORS.map((_, s) => enabled.has(s) ? P.secHours[s] / enPool : 0);
+  let drift = 0;
+  for (const s of en) drift += Math.abs(orderShare[s] - poolShare[s]);
+  const ws = [...wH.values()].sort((x, y) => y - x), lens = picked.map(u => u.n * WIN).sort((x, y) => x - y);
+  return {
+    total, n: picked.length, workers: wH.size, sites: sites.size, sectors: sH.filter(x => x > 0).length,
+    act: total ? a / total : 0, hand: total ? h / total : 0, two: total ? t / total : 0,
+    pass: passH.map((x, s) => x / P.secHours[s]), orderShare, poolShare, drift: drift / 2, enPool,
+    passEn: en.reduce((x, s) => x + passH[s], 0), top10: ws.slice(0, 10).reduce((x, y) => x + y, 0) / (total || 1),
+    medLen: lens.length ? lens[lens.length >> 1] : 0, short: Math.max(0, o.target - total),
+  };
+}
+
+function insight(m, o) {
+  const en = [...enabled], nm = s => SECTORS[s].name, out = [];
+  if (o.minAct > 0 || o.minHand > 0) {
+    let hi = en[0], lo = en[0];
+    for (const s of en) { if (m.pass[s] > m.pass[hi]) hi = s; if (m.pass[s] < m.pass[lo]) lo = s; }
+    if (en.length > 1 && m.pass[hi] - m.pass[lo] > 0.1)
+      out.push(`These gates keep ${pct(m.pass[hi])} of ${nm(hi)} hours but only ${pct(m.pass[lo])} of ${nm(lo)}.`);
+    if (o.unit === 'clip' && m.yWin - m.yClip > 0.1)
+      out.push(`Gating each 15-s window instead would pass ${pct(m.yWin)} of pool hours, not ${pct(m.yClip)}.`);
+  }
+  if (m.total > 0 && m.drift > 0.05) {
+    let ov = en[0];
+    for (const s of en) if (m.orderShare[s] - m.poolShare[s] > m.orderShare[ov] - m.poolShare[ov]) ov = s;
+    out.push(`${nm(ov)} fills ${pct(m.orderShare[ov])} of the order but is ${pct(m.poolShare[ov])} of the pool.`);
+  }
+  if (m.top10 > 0.25) out.push(`Ten workers supply ${pct(m.top10)} of the hours${o.cap > 20 ? '; a worker cap spreads that out' : ''}.`);
+  if (m.short > 0.05) {
+    const gated = o.minAct > 0 || o.minHand > 0, tips = [];
+    if (gated) tips.push('loosen a gate');
+    if (gated && o.unit === 'clip') tips.push('gate per window');
+    if (o.cap <= 20) tips.push('raise the worker cap');
+    if (enabled.size < SECTORS.length) tips.push('add sectors');
+    out.push(`The pool cannot fill ${o.target} h with these settings: ${tips.length ? tips.join(', ') : 'lower the target'}.`);
+  }
+  return out.join(' ') || 'This order mirrors the pool: little sector drift, and no handful of workers dominates.';
+}
+
+// ---------- rendering ----------
+const tile = (k, v, s, cls = '') => `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+
+function renderPool() {
+  const hrs = P.secHours.reduce((a, b) => a + b, 0), lens = P.clips.map(c => c.n).sort((a, b) => a - b);
+  $('#pool').innerHTML = `<span>synthetic pool <b>#${seed}</b></span><span><b>${P.sites}</b> sites</span>` +
+    `<span><b>${P.workers.length}</b> workers</span><span><b>${P.clips.length.toLocaleString()}</b> clips</span>` +
+    `<span><b>${fmtH(hrs)} h</b> of head-cam video</span><span>median clip <b>${mmss(lens[lens.length >> 1] * WIN)}</b></span>` +
+    `<span><b>${P.act.length.toLocaleString()}</b> scored 15-s windows</span>`;
+}
+
+function renderTiles(m, o) {
+  const unitName = o.unit === 'clip' ? 'Clips' : 'Segments', none = !m.total, na = '-';
+  $('#tiles').innerHTML = [
+    tile('Delivered', fmtH(m.total) + ' h', m.short > 0.05 ? `short by ${fmtH(m.short)} h` : `target ${o.target} h`, m.short > 0.05 ? 'bad' : ''),
+    tile(unitName, m.n.toLocaleString(), none ? 'nothing passed' : `median ${mmss(m.medLen)} long`),
+    tile('Coverage', m.workers + ' workers', `${m.sites} sites, ${m.sectors} of ${enabled.size} sectors`),
+    tile('Hands visible', none ? na : pct(m.hand, 1), none ? 'no footage' : `two hands ${pct(m.two, 1)}`),
+    tile('Active manipulation', none ? na : pct(m.act, 1), 'duration-weighted'),
+    tile('Mix drift vs pool', none ? na : pct(m.drift), '0% = same sector mix as the pool', none ? '' : m.drift > 0.3 ? 'bad' : m.drift > 0.15 ? 'warn' : ''),
+    tile('Top 10 workers', none ? na : pct(m.top10), o.cap > 20 ? 'share of hours, no worker cap' : `share of hours, cap ${o.cap}% of target each`, !none && m.top10 > 0.3 ? 'warn' : ''),
+    tile('Storage', fmtGB(m.total * o.gbph), o.gbph > 1 ? 'at 1920×1080' : 'at 456×256'),
+    tile('Pool passing gates', pct(m.passEn / m.enPool), `${fmtH(m.passEn)} of ${fmtH(m.enPool)} h`),
+  ].join('');
+}
+
+function renderBars(m) {
+  const en = [...enabled], max = Math.max(0.01, ...en.map(s => Math.max(m.orderShare[s], m.poolShare[s]))) * 1.15;
+  let h = '<div class="bar head" aria-hidden="true"><span>Sector</span><span>Pool hours passing the gates</span><span>Share of order (tick: share of pool)</span></div>';
+  SECTORS.forEach((S, s) => {
+    const on = enabled.has(s), pr = m.pass[s];
+    h += `<div class="bar${on ? '' : ' off'}"><span>${S.name}</span>` +
+      `<div class="track"><i class="${pr < 0.35 ? 'lo' : pr < 0.6 ? 'mid' : ''}" style="width:${(pr * 100).toFixed(1)}%"></i>` +
+      `<em>${pct(pr)} of ${fmtH(P.secHours[s])} h</em></div>` +
+      `<div class="track"><i class="share" style="width:${on ? (m.orderShare[s] / max * 100).toFixed(1) : 0}%"></i>` +
+      (on ? `<b style="left:${(m.poolShare[s] / max * 100).toFixed(1)}%"></b><em>${pct(m.orderShare[s])} vs ${pct(m.poolShare[s])}</em>` : '<em>not ordered</em>') +
+      '</div></div>';
+  });
+  $('#bars').innerHTML = h;
+}
+
+function renderManifest(res) {
+  $('#man').innerHTML = res.picked.slice(0, 8).map((u, i) =>
+    `<tr><td><button type="button" class="link" data-i="${i}">${clipPath(u.c)}</button></td>` +
+    `<td>${mmss(u.s * WIN)}-${mmss((u.s + u.n) * WIN)}</td><td>${pct(u.hand)}</td><td>${pct(u.act)}</td>` +
+    `<td>${SECTORS[u.c.sector].name}</td></tr>`).join('') || '<tr><td colspan="5">Nothing passes these gates.</td></tr>';
+  $('#manHint').textContent = `Showing ${Math.min(8, res.picked.length)} of ${res.picked.length.toLocaleString()} rows in pick order. Click a clip to inspect it.`;
+}
+
+function clipStats(c) {
+  let k = 0, x = 0;
+  for (let i = 0; i < c.n; i++) { const s = P.state[c.w0 + i]; if (s === 2) k++; else if (s === 0) x++; }
+  return {k, x};
+}
+
+// kept: in the order, nothing cut. cut: mostly cut, nothing kept. mixed: both.
+// nearmiss: cut as a whole clip although most of its windows clear both gates.
+function pickClip(kind) {
+  const o = readControls(), r = mulberry32(seed * 977 + ++picks), C = P.clips, start = Math.floor(r() * C.length);
+  const good = c => { let n = 0; for (let j = c.w0; j < c.w0 + c.n; j++) if (P.act[j] >= o.minAct && P.hand[j] >= o.minHand) n++; return n; };
+  for (let j = 0; j < C.length; j++) {
+    const c = C[(start + j) % C.length];
+    if (!enabled.has(c.sector)) continue;
+    const {k, x} = clipStats(c);
+    const hit = kind === 'kept' ? k > 0 && x === 0 : kind === 'cut' ? k === 0 && x * 2 >= c.n
+      : kind === 'nearmiss' ? x === c.n && good(c) >= 0.75 * c.n : k > 0 && x > 0;
+    if (hit) { insClip = c; insKind = kind; drawInspector(); return true; }
+  }
+  $('#insNote').textContent = kind === 'mixed' && o.unit === 'clip'
+    ? 'No partly cut clips: gating whole clips is all or nothing. Switch to 15-s windows.' : 'No clip like that under these settings.';
+  return false;
+}
+
+function drawInspector() {
+  const c = insClip, cv = $('#ins');
+  if (!c) return;
+  const W = cv.clientWidth || 600, H = 180, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const x = cv.getContext('2d'), cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const L = 38, R = 10, T = 8, B = 22, pw = W - L - R, ph = H - T - B, bw = pw / c.n, Y = f => T + ph * (1 - f);
+  for (let i = 0; i < c.n; i++) {                       // background: what happened to each window
+    const st = P.state[c.w0 + i], x0 = L + i * bw;
+    if (st) { x.fillStyle = st === 2 ? rgba(v('--keep'), 0.24) : rgba(v('--muted'), 0.14); x.fillRect(x0, T, bw, ph); continue; }
+    x.save(); x.beginPath(); x.rect(x0, T, bw, ph); x.clip();
+    x.strokeStyle = rgba(v('--muted'), 0.4); x.lineWidth = 1; x.beginPath();
+    for (let k = -ph; k < bw; k += 7) { x.moveTo(x0 + k, T + ph); x.lineTo(x0 + k + ph, T); }
+    x.stroke(); x.restore();
+  }
+  x.strokeStyle = rgba(v('--muted'), 0.35); x.fillStyle = v('--muted'); x.lineWidth = 1;
+  x.font = '11px ui-monospace, Menlo, monospace'; x.textAlign = 'right'; x.textBaseline = 'middle';
+  for (const f of [0, 0.5, 1]) { x.beginPath(); x.moveTo(L, Y(f)); x.lineTo(L + pw, Y(f)); x.stroke(); x.fillText(f * 100 + '%', L - 6, Y(f)); }
+  x.textAlign = 'center'; x.textBaseline = 'top';
+  for (let s = 0; s < c.n * WIN - 20; s += 60) x.fillText(mmss(s), L + s / WIN * bw, T + ph + 6);
+  const o = readControls();
+  x.setLineDash([5, 4]); x.lineWidth = 1.5;
+  for (const [g, col] of [[o.minAct, '--act'], [o.minHand, '--hand']]) {
+    x.strokeStyle = v(col); x.beginPath(); x.moveTo(L, Y(g)); x.lineTo(L + pw, Y(g)); x.stroke();
+  }
+  x.setLineDash([]); x.lineWidth = 2;
+  for (const [arr, col] of [[P.hand, '--hand'], [P.act, '--act']]) {
+    x.strokeStyle = v(col); x.beginPath();
+    for (let i = 0; i < c.n; i++) { const y = Y(arr[c.w0 + i]); i ? x.lineTo(L + i * bw, y) : x.moveTo(L, y); x.lineTo(L + (i + 1) * bw, y); }
+    x.stroke();
+  }
+  const {k, x: cut} = clipStats(c);
+  $('#insTitle').textContent = `${clipPath(c)} · ${SECTORS[c.sector].name} · ${mmss(c.n * WIN)} · ${k} of ${c.n} windows in the order, ${cut} cut`;
+  cv.setAttribute('aria-label', `Timeline of ${clipPath(c)}: ${k} of ${c.n} windows in the order, ${cut} cut by the gates`);
+  let note = 'Dashed lines are your gates. Drag a slider and watch this clip.';
+  if (insKind === 'nearmiss' && o.unit === 'clip' && cut === c.n)
+    note = 'Cut as a whole clip, though most of its windows clear both gates. Switch the gates to 15-s windows.';
+  if (insKind === 'nearmiss' && o.unit === 'window' && cut > 0 && cut < c.n)
+    note = 'Gated per window, the same clip keeps the stretches that clear both gates and drops the rest.';
+  $('#insNote').textContent = note;
+}
+
+// ---------- wiring ----------
+function readControls() {
+  return {
+    target: +$('#target').value, minAct: +$('#minAct').value / 100, minHand: +$('#minHand').value / 100,
+    unit: $('input[name=unit]:checked').value, fill: $('input[name=fill]:checked').value,
+    cap: +$('#cap').value, gbph: +$('#res').value,
+  };
+}
+
+function update() {
+  const o = readControls();
+  $('#targetO').value = o.target + ' h';
+  $('#minActO').value = pct(o.minAct);
+  $('#minHandO').value = pct(o.minHand);
+  $('#capO').value = o.cap > 20 ? 'no cap' : o.cap + '% of the target';
+  const g = {minAct: o.minAct, minHand: o.minHand};
+  const uClip = buildUnits({...g, unit: 'clip'}), uWin = buildUnits({...g, unit: 'window'});
+  const units = o.unit === 'clip' ? uClip : uWin;
+  P.state.fill(0);
+  for (const u of units) P.state.fill(1, u.c.w0 + u.s, u.c.w0 + u.s + u.n);
+  last = compose(units, o);
+  for (const u of last.picked) P.state.fill(2, u.c.w0 + u.s, u.c.w0 + u.s + u.n);
+  const m = measure(last, units, o), passIn = us => us.reduce((t, u) => t + (enabled.has(u.c.sector) ? u.h : 0), 0);
+  m.yClip = passIn(uClip) / m.enPool; m.yWin = passIn(uWin) / m.enPool;
+  renderTiles(m, o); renderBars(m); renderManifest(last);
+  $('#insight').textContent = insight(m, o);
+  $('#unitHint').textContent = `Same gates: ${pct(m.yClip)} of pool hours pass per clip, ${pct(m.yWin)} per 15-s window.`;
+  if (insClip && enabled.has(insClip.sector)) drawInspector();
+  else pickClip(o.unit === 'clip' ? 'nearmiss' : 'mixed') || pickClip('kept') || pickClip('cut');
+}
+const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; update(); }); } };
+
+$('#sectors').innerHTML = SECTORS.map((S, i) => `<label class="chk"><input type="checkbox" data-s="${i}" checked>${S.name}</label>`).join('');
+$('#sectors').addEventListener('change', e => {
+  const s = +e.target.dataset.s;
+  if (e.target.checked) enabled.add(s); else if (enabled.size > 1) enabled.delete(s); else e.target.checked = true;
+  schedule();
+});
+document.querySelectorAll('main input:not([data-s]), main select').forEach(el => {
+  el.addEventListener('input', schedule); el.addEventListener('change', schedule);
+});
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+  const p = PRESETS[b.dataset.preset];
+  $('#minAct').value = p.minAct; $('#minHand').value = p.minHand; $('#cap').value = p.cap;
+  $(`input[name=unit][value=${p.unit}]`).checked = true;
+  $(`input[name=fill][value=${p.fill}]`).checked = true;
+  schedule();
+}));
+document.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => pickClip(b.dataset.pick)));
+$('#man').addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]');
+  if (!b || !last) return;
+  insClip = last.picked[+b.dataset.i].c; insKind = 'row'; drawInspector();
+  $('#ins').scrollIntoView({block: 'nearest', behavior: 'smooth'});
+});
+$('#dl').addEventListener('click', () => {
+  if (!last) return;
+  const rows = last.picked.map(u => JSON.stringify({
+    path: clipPath(u.c), start_s: u.s * WIN, end_s: (u.s + u.n) * WIN, sector: SECTORS[u.c.sector].id,
+    hands_visible: +u.hand.toFixed(3), two_hands: +u.two.toFixed(3), active: +u.act.toFixed(3)}));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.join('\n') + '\n'], {type: 'application/x-ndjson'}));
+  a.download = `order-pool${seed}.jsonl`; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('#reseed').addEventListener('click', () => { seed++; insClip = null; P = buildPool(seed); renderPool(); update(); });
+new ResizeObserver(() => drawInspector()).observe($('#ins'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawInspector);
+
+P = buildPool(seed);
+renderPool();
+update();
+})();
+</script>
+</body>
+</html>
