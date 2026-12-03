@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec &amp; Settle: a toy verify-before-release escrow</title>
+<style>
+:root{--bg:#f3f0e8;--card:#fffdf8;--ink:#1d1b18;--mut:#6f685d;--line:#e1dacb;--soft:#f7f4ec;
+--teal:#0c615c;--teal2:#d9eeea;--amber:#8f5600;--amber2:#fbecd0;--red:#a3261d;--red2:#fbe2dd;
+--green:#22683a;--green2:#def0e1;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+code,pre,.mono{font-family:var(--mono);font-size:12px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:12px 22px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font-weight:760;font-size:18px;letter-spacing:-.01em}
+.brand span{display:block;font-weight:450;font-size:12.5px;color:var(--mut);letter-spacing:0}
+.steps{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-left:auto;font-size:12px;color:var(--mut)}
+.steps i{font-style:normal}
+.steps i+i::before{content:'›';margin-right:8px;color:#c4bba9;font-weight:400}
+.steps i.done{color:var(--teal)}
+.steps i.on{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.tools{display:flex;gap:8px;align-items:center;color:var(--mut)}
+main{display:grid;grid-template-columns:minmax(290px,1fr) minmax(390px,1.5fr) minmax(310px,1.05fr);gap:16px;padding:16px 22px;align-items:start}
+@media (max-width:1150px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+h2{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut);margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h2 .r{margin:0 0 0 auto;text-transform:none;letter-spacing:0;font-weight:500;font-size:12px}
+.lbl{display:block;font-size:12px;font-weight:650;margin:12px 0 5px}
+.task{margin:0;font-size:15px}
+button{font:inherit;font-size:13px;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:6px 11px}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button.primary{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:650;width:100%;padding:9px;margin-top:12px}
+button.warn{border-color:var(--red);color:var(--red)}
+button.go{background:var(--green);border-color:var(--green);color:#fff}
+.chips,.seg,.row{display:flex;flex-wrap:wrap;gap:6px}
+.chips button,.seg button{padding:4px 10px;border-radius:99px;font-size:12.5px}
+.chips button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.inline{display:flex;align-items:center;gap:6px}
+input[type=number]{width:80px;font:inherit;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:#fff}
+input[type=range]{width:100%;accent-color:var(--teal)}
+.chk{display:flex;gap:7px;align-items:center;margin-top:8px;font-size:13px;cursor:pointer}
+h2 .chk{margin:0 0 0 auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink)}
+.hint{font-size:12.5px;color:var(--mut);margin:6px 0 0}
+.hint b{color:var(--ink)}
+pre.compiled{background:var(--soft);border:1px dashed var(--line);border-radius:8px;padding:9px 10px;margin:12px 0 0;white-space:pre-wrap;line-height:1.6}
+.err{color:var(--red);font-size:12.5px;margin-top:6px}
+.empty,.muted{color:var(--mut)}
+.small{font-size:12.5px}
+.rules,.try ol{margin:0;padding-left:18px;font-size:13px;display:grid;gap:5px}
+.try{background:#fbf8f1}
+.bid{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:grid;gap:4px}
+.bid.hired{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal2)}
+.bid.over{opacity:.6}
+.bid .top{display:flex;align-items:center;gap:8px}
+.bid .price{margin-left:auto;font-family:var(--mono);font-weight:700;font-size:15px}
+.stats{font-family:var(--mono);font-size:11.5px;color:var(--mut)}
+.pill{font-size:11px;padding:1px 8px;border-radius:99px;background:var(--teal2);color:var(--teal);font-weight:650}
+.pill.amber{background:var(--amber2);color:var(--amber)}
+.prog{height:6px;background:var(--soft);border-radius:9px;overflow:hidden;margin:4px 0}
+.prog div{height:100%;background:var(--teal);transition:width .08s}
+.tbl{max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #efe9dd;vertical-align:top}
+thead th{position:sticky;top:0;background:var(--soft);font-weight:650;font-size:11.5px;color:var(--mut)}
+td small{display:block;color:var(--mut);font-family:var(--mono);font-size:11px}
+tr.rbad td{background:var(--red2)}
+tr.resc td{background:var(--amber2)}
+.bad{color:var(--red)}.good{color:var(--green)}
+.checks{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.checks li{display:grid;grid-template-columns:16px 1fr auto;gap:6px;align-items:baseline;padding:5px 8px;border-radius:7px;background:var(--soft)}
+.checks li.no{background:var(--red2)}
+.checks li.new{animation:pop .25s ease}
+.checks .mark{font-weight:700}
+.checks li.ok .mark{color:var(--green)}.checks li.no .mark{color:var(--red)}
+.checks .det{font-size:11.5px;color:var(--mut);white-space:nowrap}
+@keyframes pop{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+.verdict{margin-top:10px;padding:10px 12px;border-radius:9px;font-size:13px}
+.verdict.pass{background:var(--green2);color:var(--green)}
+.verdict.fail{background:var(--red2);color:var(--red)}
+.verdict b{font-size:15px;margin-right:8px}
+.verdict small,.outcome small{display:block;margin-top:3px;color:var(--ink);font-size:12.5px}
+.actions{display:grid;gap:8px;margin-top:10px}
+.outcome{padding:10px 12px;border-radius:9px;font-size:13px}
+.outcome.released{background:var(--green2)}.outcome.refunded{background:var(--red2)}
+.bal{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed #ebe3d3;font-size:13px}
+.bal b{font-family:var(--mono)}
+.bal.lock b{color:var(--amber)}
+.inv{margin-top:8px;font-family:var(--mono);font-size:11.5px}
+.log{list-style:none;padding:0;margin:10px 0 0;max-height:230px;overflow:auto;font-size:12.5px}
+.log li{padding:4px 0;border-top:1px solid #f0eadf;display:grid;grid-template-columns:72px 1fr;gap:6px}
+.log li span{font-family:var(--mono);font-size:11px;color:var(--mut)}
+.log li.good{color:var(--green)}.log li.bad{color:var(--red)}.log li.amber{color:var(--amber)}
+table.sw th,table.sw td{text-align:center;padding:5px 4px}
+table.sw th:first-child{text-align:left}
+table.sw .cur{background:var(--teal2)}
+footer{padding:18px 22px 28px;color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Spec &amp; Settle<span>Write the acceptance test, fund the escrow, and let the verifier decide when money moves.</span></div>
+  <div class="steps" id="steps"></div>
+  <div class="tools"><span class="mono" id="clock"></span><span class="mono" id="seedOut"></span><button id="reseed" title="New registry, wallet and track records">New seed</button></div>
+</header>
+<main>
+  <section>
+    <div class="card" id="spec">
+      <h2>1 · Spec <span class="r">compiles to checks</span></h2>
+      <p class="task">Find <b id="nOut"></b> qualified sales leads for a B2B scheduling tool.</p>
+      <span class="lbl">Rows</span><div class="seg" id="nSeg"></div>
+      <span class="lbl">Target titles</span><div class="chips" id="roles"></div>
+      <span class="lbl">Company headcount</span>
+      <div class="inline"><input type="number" id="min" min="1" aria-label="Minimum headcount"> to <input type="number" id="max" min="1" aria-label="Maximum headcount"></div>
+      <span class="lbl">Regions</span><div class="chips" id="regions"></div>
+      <label class="chk"><input type="checkbox" id="dedupe"> One contact per company</label>
+      <label class="chk"><input type="checkbox" id="onDomain"> Email on the company's own domain</label>
+      <label class="lbl" for="k">Registry lookups per submission (k): <b id="kOut"></b></label>
+      <input type="range" id="k" min="0" max="20" step="1">
+      <p class="hint" id="kHint"></p>
+      <label class="lbl" for="budget">Budget</label>
+      <div class="inline">$ <input type="number" id="budget" min="5"></div>
+      <div class="err" id="specErr"></div>
+      <button class="primary" id="postBtn">Post bounty (posting is free)</button>
+      <pre class="compiled" id="compiled" aria-label="Compiled checks"></pre>
+    </div>
+    <div class="card">
+      <h2>Rules of this toy</h2>
+      <ul class="rules">
+        <li>Hiring moves the bid plus a 15% fee from the buyer's wallet into escrow.</li>
+        <li>The verifier runs every check on every row, plus registry lookups on k random rows.</li>
+        <li>Fail: nothing is paid. The agent replaces flagged rows; a third failure refunds the buyer.</li>
+        <li>Pass: a 72h review window. Approve, dispute, or let it lapse into auto-release.</li>
+        <li>Dispute: a full audit of every row. Any bad row refunds the buyer, fee included.</li>
+      </ul>
+    </div>
+  </section>
+  <section>
+    <div class="card try">
+      <h2>Try this</h2>
+      <ol>
+        <li>Drag lookups to 0, click <b>Post bounty</b>, hire <b>Mirage-7</b> and approve. Then tick <i>reveal hidden truth</i>.</li>
+        <li>Click <b>Post another bounty</b>, set lookups back to 5, post and hire Mirage-7 again: it usually fails, and the sweep shows how often it slips through.</li>
+        <li>Post again and hire <b>QuickHarvest</b>: cheap checks catch most of its mistakes, and revisions only touch flagged rows.</li>
+      </ol>
+    </div>
+    <div class="card"><h2>2 · Bids <span class="r">ranked by price ÷ (first-pass rate × no-dispute rate)</span></h2><div id="bids"></div></div>
+    <div class="card"><h2>3 · Deliverable <label class="chk"><input type="checkbox" id="truth"> reveal hidden truth</label></h2><div id="work"></div></div>
+  </section>
+  <section>
+    <div class="card"><h2>4 · Verifier</h2><div id="ver"></div><div class="actions" id="actions"></div></div>
+    <div class="card"><h2>Escrow ledger</h2><div id="ledger"></div><ol class="log" id="log"></ol></div>
+    <div class="card"><h2>Sample-size sweep <span class="r">first submission only</span></h2><div id="sweep"></div></div>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Bounty. Not affiliated with Bounty.<br>Every company, person and address here is synthetic (reserved .example domains). Nothing leaves this page.</footer>
+<script>
+'use strict';
+const FEE = 0.15, START = 50000, MAX_REV = 2, REVIEW_MIN = 72 * 60, TRIALS = 160;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const money = c => '$' + (c / 100).toFixed(2);
+const pct = x => Math.round(x * 100) + '%';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clock = m => 'T+' + Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+const ascii = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const toggle = (set, v) => set.has(v) ? set.delete(v) : set.add(v);
+function mulberry(a) {
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffle(r, a) {
+  a = a.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+/* ---------- synthetic world: a registry the verifier treats as ground truth ---------- */
+const TARGET = ['VP Sales', 'Head of Growth', 'Founder & CEO', 'RevOps Lead', 'Sales Director'];
+const OTHER = ['Software Engineer', 'Recruiter', 'Office Manager', 'Designer', 'CFO'];
+const REGIONS = ['US', 'Canada', 'UK', 'Germany', 'India'];
+const PRE = ['North', 'Bright', 'Copper', 'Lumen', 'Harbor', 'Quill', 'Tandem', 'Ever', 'Kite', 'Juniper',
+  'Orbit', 'Mosaic', 'Pine', 'Slate', 'Willow', 'Cobalt', 'Birch', 'Cinder', 'Fennel', 'Marble'];
+const SUF = ['loom', 'stack', 'works', 'field', 'grid', 'labs', 'line', 'forge', 'path', 'wave', 'yard', 'mint'];
+const FIRST = ['Ana', 'Kofi', 'Mei', 'Diego', 'Priya', 'Lars', 'Amara', 'Tomás', 'Yuki', 'Noor', 'Felix',
+  'Zara', 'Ravi', 'Inês', 'Omar', 'Hana', 'Leo', 'Sade', 'Ivan', 'Lena', 'Chidi', 'Marta'];
+const LAST = ['Okafor', 'Lindqvist', 'Tanaka', 'Alvarez', 'Mehta', 'Novak', 'Haddad', 'Brennan', 'Osei',
+  'Kowalski', 'Ferreira', 'Nakamura', 'Adeyemi', 'Duarte', 'Larsen', 'Qureshi', 'Moreau', 'Castillo'];
+const TRUTH = { ok: 'real', fab: 'fabricated', stale: 'stale title', role: 'wrong title', dup: 'same company', mail: 'personal inbox', size: 'size off' };
+let REG = [], BY_DOMAIN = new Map(), NAMES = new Set();
+
+function buildRegistry(seed) {
+  const r = mulberry(seed * 9973 + 11);
+  REG = []; NAMES = new Set();
+  while (REG.length < 140) {
+    const name = pick(r, PRE) + pick(r, SUF);
+    if (NAMES.has(name)) continue;
+    NAMES.add(name);
+    const co = { name, domain: name.toLowerCase() + '.example', size: Math.round(Math.exp(1.6 + r() * 5.2)),
+      region: r() < 0.55 ? 'US' : pick(r, REGIONS), people: [] };
+    while (co.people.length < 3) {
+      const first = pick(r, FIRST), last = pick(r, LAST);
+      if (co.people.some(p => p.first === first && p.last === last)) continue;
+      const lead = co.people.length === 0 ? r() < 0.88 : r() < 0.3;
+      co.people.push({ first, last, title: pick(r, lead ? TARGET : OTHER) });
+    }
+    REG.push(co);
+  }
+  BY_DOMAIN = new Map(REG.map(c => [c.domain, c]));
+}
+const emailOf = (first, last, domain) => ascii(first)[0] + '.' + ascii(last) + '@' + domain;
+function rowOf(co, p, truth, over) {
+  return Object.assign({ name: p.first + ' ' + p.last, title: p.title, company: co.name, domain: co.domain,
+    email: emailOf(p.first, p.last, co.domain), size: co.size, region: co.region, truth }, over);
+}
+// Ground truth: does this exact person, title and company exist in the registry?
+function lookup(x) {
+  const co = BY_DOMAIN.get(x.domain);
+  return !!co && co.name === x.company && co.size === x.size && co.region === x.region &&
+    co.people.some(p => p.first + ' ' + p.last === x.name && p.title === x.title);
+}
+
+/* ---------- agents: same interface, different habits ---------- */
+const AGENTS = [
+  { id: 'ledgerline', name: 'Ledgerline', rate: 3.1, eta: 46, blurb: 'Pulls from registries and cross-checks rows before it submits.',
+    mix: { stale: 0.01, size: 0.01 }, rec: { jobs: 212, first: 196, disputes: 2 } },
+  { id: 'quickharvest', name: 'QuickHarvest', rate: 1.5, eta: 12, blurb: 'Fast scraper with light cleanup. Cheap and quick.',
+    mix: { role: 0.07, dup: 0.05, mail: 0.05, size: 0.05, stale: 0.05 }, rec: { jobs: 540, first: 331, disputes: 19 } },
+  { id: 'mirage7', name: 'Mirage-7', rate: 0.85, eta: 5, blurb: 'Lowest price, near-instant delivery, formatting always perfect.',
+    mix: { fab: 0.22 }, rec: { jobs: 31, first: 28, disputes: 3 } },
+  { id: 'fieldnote', name: 'Fieldnote Scout', rate: 2.3, eta: 30, blurb: 'Careful researcher. Mid-priced, a bit slower.',
+    mix: { fab: 0.02, stale: 0.03, role: 0.02, dup: 0.02, mail: 0.02 }, rec: { jobs: 97, first: 81, disputes: 3 } },
+];
+const sizeOk = (sp, n) => n >= sp.min && n <= sp.max;
+function pools(sp) {
+  const all = REG.flatMap(co => co.people.map(p => ({ co, p })));
+  const place = x => sizeOk(sp, x.co.size) && sp.regions.has(x.co.region);
+  return {
+    good: all.filter(x => place(x) && sp.roles.has(x.p.title)),
+    role: all.filter(x => place(x) && !sp.roles.has(x.p.title)),
+    size: all.filter(x => !sizeOk(sp, x.co.size) && sp.regions.has(x.co.region) && sp.roles.has(x.p.title)),
+  };
+}
+// A fabricated row is built to pass every cheap check: right title, size, region, domain.
+function fabricate(r, sp, taken) {
+  let first, last, co;
+  const open = REG.filter(c => sizeOk(sp, c.size) && sp.regions.has(c.region) && !taken.has(c.domain));
+  if (open.length && r() < 0.5) co = pick(r, open);
+  else {
+    let name = '', tries = 0;
+    do { name = pick(r, PRE) + pick(r, SUF) + (tries++ > 40 ? 'ly' : ''); }
+    while ((NAMES.has(name) || taken.has(name.toLowerCase() + '.example')) && tries < 90);
+    co = { name, domain: name.toLowerCase() + '.example', people: [],
+      size: sp.min + Math.floor(r() * (sp.max - sp.min + 1)), region: pick(r, [...sp.regions]) };
+  }
+  do { first = pick(r, FIRST); last = pick(r, LAST); } while (co.people.some(p => p.first === first && p.last === last));
+  return rowOf(co, { first, last, title: pick(r, [...sp.roles]) }, 'fab');
+}
+function produce(agent, sp, r, count, taken) {
+  const P = pools(sp), good = shuffle(r, P.good), roles = [...sp.roles], out = [];
+  let gi = 0;
+  for (let i = 0; i < count; i++) {
+    let u = r(), kind = 'ok', row = null, x;
+    for (const k in agent.mix) if ((u -= agent.mix[k]) < 0) { kind = k; break; }
+    if (kind === 'fab') row = fabricate(r, sp, taken);
+    else if (kind === 'role' || kind === 'size') { // a real person who misses the spec, at a company not yet used
+      const c = P[kind].filter(y => !taken.has(y.co.domain));
+      if (c.length) { x = pick(r, c); row = rowOf(x.co, x.p, kind); }
+    }
+    else if (kind === 'dup' && out.length) {
+      const prev = pick(r, out), co = BY_DOMAIN.get(prev.domain);
+      const p = co && co.people.find(q => q.first + ' ' + q.last !== prev.name);
+      if (p) row = rowOf(co, p, 'dup');
+    }
+    if (!row) {
+      while (gi < good.length && taken.has(good[gi].co.domain)) gi++;
+      x = good[gi++];
+      if (!x) { if (!agent.mix.fab) break; row = fabricate(r, sp, taken); }
+      else if (kind === 'stale' && roles.length > 1) row = rowOf(x.co, x.p, 'stale', { title: pick(r, roles.filter(t => t !== x.p.title)) });
+      else if (kind === 'mail') row = rowOf(x.co, x.p, 'mail', { email: ascii(x.p.first) + ascii(x.p.last) + '@' + 'inbox.example' });
+      else row = rowOf(x.co, x.p, 'ok');
+    }
+    taken.add(row.domain);
+    out.push(row);
+  }
+  return out;
+}
+
+/* ---------- the spec compiles to checks; the verifier runs them ---------- */
+const REQ = ['name', 'title', 'company', 'domain', 'email', 'size', 'region'];
+function compile(sp) {
+  const C = [
+    { id: 'count', code: 'rows >= ' + sp.n },
+    { id: 'fields', code: REQ.length + ' required fields set', row: x => REQ.every(f => x[f] !== '' && x[f] != null) },
+    { id: 'title', code: 'title in {' + [...sp.roles].join(', ') + '}', row: x => sp.roles.has(x.title) },
+    { id: 'size', code: sp.min + ' <= headcount <= ' + sp.max, row: x => sizeOk(sp, x.size) },
+    { id: 'region', code: 'region in {' + [...sp.regions].join(', ') + '}', row: x => sp.regions.has(x.region) },
+  ];
+  if (sp.dedupe) C.push({ id: 'dedupe', code: 'one row per company domain' });
+  if (sp.onDomain) C.push({ id: 'domain', code: 'email ends with @company-domain', row: x => x.email.endsWith('@' + x.domain) });
+  C.push({ id: 'lookup', code: sp.k + ' random rows match registry' });
+  return C;
+}
+function evaluate(rows, sp, k, seed) {
+  const res = compile(sp).map(c => {
+    const bad = [];
+    if (c.id === 'count') return { ...c, bad, pass: rows.length >= sp.n, detail: rows.length + ' of ' + sp.n };
+    if (c.id === 'lookup') {
+      const n = Math.min(k, rows.length);
+      const picked = new Set(shuffle(mulberry(seed), rows.map((_, i) => i)).slice(0, n));
+      picked.forEach(i => { if (!lookup(rows[i])) bad.push(i); });
+      return { ...c, bad, picked, k: n, pass: !bad.length, detail: n + ' looked up, ' + bad.length + ' failed' };
+    }
+    if (c.id === 'dedupe') { const seen = new Set(); rows.forEach((x, i) => { if (seen.has(x.domain)) bad.push(i); seen.add(x.domain); }); }
+    else rows.forEach((x, i) => { if (!c.row(x)) bad.push(i); });
+    return { ...c, bad, pass: !bad.length, detail: (rows.length - bad.length) + ' of ' + rows.length + ' rows' };
+  });
+  return { res, pass: res.every(c => c.pass), flagged: new Set(res.flatMap(c => c.bad)) };
+}
+const trueBad = (rows, sp) => evaluate(rows, sp, rows.length, 1).flagged; // every check plus a full audit
+// P(a random k-of-n sample contains none of `bad` bad rows): hypergeometric, exact.
+function missProb(n, k, bad) {
+  if (bad > n - k) return 0;
+  let p = 1;
+  for (let i = 0; i < k; i++) p *= (n - bad - i) / (n - i);
+  return p;
+}
+// Largest bad-row count a clean sample cannot rule out at 95% confidence.
+function maxBad(n, k) { let b = 0; while (b < n && missProb(n, k, b + 1) >= 0.05) b++; return b; }
+
+/* ---------- state machine + escrow ledger ---------- */
+let S;
+function fresh(seed) {
+  buildRegistry(seed);
+  S = { seed, job: 0, clock: 0, lookups: 0, log: [], truth: false, busy: false, earned: {}, rec: {},
+    ledger: { buyer: START, escrow: 0, fees: 0 },
+    spec: { n: 20, roles: new Set(['VP Sales', 'Head of Growth', 'Founder & CEO', 'Sales Director']), min: 11, max: 200,
+      regions: new Set(['US', 'Canada']), dedupe: true, onDomain: true, k: 5, budget: 120 } };
+  AGENTS.forEach(a => { S.earned[a.id] = 0; S.rec[a.id] = { ...a.rec }; });
+  newJob();
+  note('Registry ready: ' + REG.length + ' synthetic companies, ' + REG.length * 3 + ' people, seed ' + seed + '.');
+  $('truth').checked = false;
+  render(); runSweep();
+}
+function newJob() {
+  S.job++;
+  Object.assign(S, { phase: 'spec', bids: [], bid: null, fee: 0, rows: [], v: null, shown: 0, rev: 0,
+    firstTry: null, disputed: false, outcome: '', progress: 0, reviewEnd: 0 });
+}
+function note(msg, kind) { S.log.unshift({ t: S.clock, msg, kind: kind || '' }); S.log.length = Math.min(S.log.length, 80); }
+function move(from, to, c) {
+  const acct = k => k.startsWith('agent:') ? [S.earned, k.slice(6)] : [S.ledger, k];
+  const [a, ka] = acct(from), [b, kb] = acct(to);
+  a[ka] -= c; b[kb] += c;
+}
+const editable = () => S.phase === 'spec' && !S.busy;
+function specError() {
+  const sp = S.spec;
+  if (!sp.roles.size) return 'Pick at least one title.';
+  if (!sp.regions.size) return 'Pick at least one region.';
+  if (!(sp.min >= 1 && sp.max >= sp.min)) return 'Headcount range is empty.';
+  if (!(sp.budget >= 5)) return 'Budget must be at least $5.';
+  return '';
+}
+function trustPrice(b) {
+  const rc = S.rec[b.agent.id];
+  return b.price / (Math.max(rc.first / rc.jobs, 0.01) * (1 - rc.disputes / rc.jobs));
+}
+
+async function post() {
+  if (!editable() || specError()) return;
+  const sp = S.spec, r = mulberry(S.seed * 31 + S.job * 7);
+  const strict = 1 + 0.05 * (sp.dedupe + sp.onDomain) + 0.03 * (TARGET.length - sp.roles.size) + 0.03 * (REGIONS.length - sp.regions.size);
+  S.phase = 'bidding'; S.busy = true;
+  note(`Bounty #${S.job} posted: ${sp.n} leads, ${compile(sp).length} checks, ${sp.k} lookups, budget $${sp.budget}.`);
+  render();
+  for (const a of shuffle(r, AGENTS)) {
+    await sleep(330);
+    S.clock += 1 + Math.floor(r() * 6);
+    const price = Math.max(5, Math.round(a.rate * sp.n * strict * (0.9 + r() * 0.2)));
+    const eta = Math.max(3, Math.round(a.eta * sp.n / 20));
+    S.bids.push({ agent: a, price: price * 100, eta });
+    note(`${a.name} bid $${price}.00, ETA ${eta} min.`);
+    render();
+  }
+  S.busy = false; render();
+}
+async function fund(id) {
+  const b = S.bids.find(x => x.agent.id === id);
+  if (!b || S.busy || S.phase !== 'bidding' || b.price > S.spec.budget * 100) return;
+  const fee = Math.round(b.price * FEE);
+  if (S.ledger.buyer < b.price + fee) { note('Wallet cannot cover that bid plus fee. "New seed" resets it.', 'bad'); render(); return; }
+  S.bid = b; S.fee = fee;
+  move('buyer', 'escrow', b.price + fee);
+  note(`Hired ${b.agent.name}. Escrow funded ${money(b.price + fee)} (bid ${money(b.price)} + fee ${money(fee)}).`, 'amber');
+  await work();
+}
+async function work() {
+  const a = S.bid.agent, sp = S.spec, r = mulberry(S.seed * 131 + S.job * 17 + S.rev * 7 + 1);
+  S.phase = 'working'; S.busy = true;
+  for (let i = 0; i <= 10; i++) { S.progress = i * 10; render(); await sleep(85); }
+  let msg;
+  if (!S.rev) {
+    S.rows = produce(a, sp, r, sp.n, new Set()); S.clock += S.bid.eta;
+    msg = `${a.name} submitted ${S.rows.length} rows` + (S.rows.length < sp.n ? ` (only found ${S.rows.length} that fit).` : '.');
+  } else { // a revision swaps out exactly the flagged rows and keeps everything else
+    const flagged = S.v.flagged, keep = S.rows.filter((_, i) => !flagged.has(i));
+    const add = produce(a, sp, r, sp.n - keep.length, new Set(keep.map(x => x.domain)));
+    const next = [];
+    let j = 0;
+    S.rows.forEach((x, i) => { if (!flagged.has(i)) next.push(x); else if (j < add.length) next.push(add[j++]); });
+    while (j < add.length) next.push(add[j++]);
+    const swapped = Math.min(add.length, flagged.size), dropped = flagged.size - swapped, extra = add.length - swapped;
+    S.rows = next; S.clock += Math.ceil(S.bid.eta / 2);
+    msg = `${a.name} resubmitted: replaced ${swapped} flagged row${swapped === 1 ? '' : 's'}` + (dropped ? `, dropped ${dropped} it could not replace` : '')
+      + (extra ? `, added ${extra} more` : '') + ', kept the rest as is.';
+  }
+  note(msg);
+  await verify(false);
+}
+async function verify(full) {
+  const sp = S.spec, k = full ? S.rows.length : sp.k;
+  S.v = { ...evaluate(S.rows, sp, k, S.seed * 977 + S.job * 101 + S.rev * 13 + (full ? 7 : 0)), full };
+  S.lookups += Math.min(k, S.rows.length);
+  S.phase = 'verify'; S.shown = 0; S.busy = true; render();
+  for (let i = 1; i <= S.v.res.length; i++) { await sleep(240); S.shown = i; render(); }
+  S.clock += full ? 30 : 2;
+  if (full) return S.v.pass ? settle('release', 'Dispute rejected: the full audit found every row valid.')
+    : settle('refund', `Dispute upheld: the full audit flagged ${S.v.flagged.size} bad rows.`);
+  const failed = S.v.res.filter(c => !c.pass).length;
+  if (S.firstTry === null) S.firstTry = S.v.pass;
+  if (S.v.pass) {
+    S.phase = 'review'; S.reviewEnd = S.clock + REVIEW_MIN;
+    note('Verifier passed. 72h review window opens; escrow releases on approval or when it lapses.', 'good');
+  } else if (S.rev < MAX_REV) {
+    S.phase = 'failed';
+    note(`Verifier failed ${failed} check${failed > 1 ? 's' : ''} (${S.v.flagged.size} rows flagged). Escrow stays locked.`, 'bad');
+  } else return settle('refund', 'Third failed check: bounty closed.');
+  S.busy = false; render();
+}
+async function revise() { if (S.busy || S.phase !== 'failed') return; S.rev++; note(`Sent back for revision ${S.rev} of ${MAX_REV}.`, 'amber'); await work(); }
+async function dispute() { if (S.busy || S.phase !== 'review') return; S.disputed = true; note('Buyer disputed. Escalating to a full audit of every row.', 'amber'); await verify(true); }
+function approve() { if (S.busy || S.phase !== 'review') return; settle('release', 'Buyer approved the delivery.'); }
+function lapse() { if (S.busy || S.phase !== 'review') return; S.clock = S.reviewEnd; settle('release', '72h passed with no dispute: auto-release.'); }
+function settle(kind, why) {
+  const b = S.bid, rc = S.rec[b.agent.id];
+  if (kind === 'release') { move('escrow', 'agent:' + b.agent.id, b.price); move('escrow', 'fees', S.fee); }
+  else move('escrow', 'buyer', b.price + S.fee);
+  rc.jobs++;
+  if (S.firstTry) rc.first++;
+  if (kind === 'refund' && S.disputed) rc.disputes++;
+  S.outcome = why + (kind === 'release' ? ` ${money(b.price)} paid to ${b.agent.name}, ${money(S.fee)} fee kept.`
+    : ` ${money(b.price + S.fee)} refunded to the buyer, fee included.`);
+  S.phase = kind === 'release' ? 'released' : 'refunded';
+  note(S.outcome, kind === 'release' ? 'good' : 'bad');
+  S.busy = false; render();
+}
+
+/* ---------- rendering ---------- */
+function kHint() {
+  const { n, k } = S.spec, fake = Math.round(n * 0.2);
+  if (k === 0) return `<b>No lookups.</b> Nothing ties a row to a real person, so a list with ${fake} fabricated rows passes every time.`;
+  if (k >= n) return `<b>Full audit.</b> Every row is looked up, so any fabricated or stale row fails the check. Costs ${n} lookups.`;
+  return `A clean sample of ${k} only rules out more than <b>${maxBad(n, k)} bad rows of ${n}</b> (95% confidence). A list with ${fake} fabricated rows still passes <b>${pct(missProb(n, k, fake))}</b> of the time.`;
+}
+function bidsHtml() {
+  if (!S.bids.length) return `<p class="empty">${S.phase === 'bidding' ? 'Waiting for bids…' : 'Post the bounty and agents bid on it.'}</p>`;
+  const ranked = S.bids.slice().sort((x, y) => trustPrice(x) - trustPrice(y));
+  return ranked.map((b, i) => {
+    const rc = S.rec[b.agent.id], over = b.price > S.spec.budget * 100, hired = S.bid === b;
+    const btn = S.phase === 'bidding'
+      ? `<button data-act="fund" data-id="${b.agent.id}" ${S.busy || over ? 'disabled' : ''}>${over ? 'Over budget' : 'Hire + fund escrow'}</button>`
+      : hired ? '<span class="pill amber">hired</span>' : '';
+    return `<div class="bid${hired ? ' hired' : ''}${over ? ' over' : ''}">
+      <div class="top"><b>${esc(b.agent.name)}</b>${i === 0 ? '<span class="pill">best value</span>' : ''}<span class="price">${money(b.price)}</span></div>
+      <div class="muted">${esc(b.agent.blurb)}</div>
+      <div class="stats">first-pass ${pct(rc.first / rc.jobs)} · ${rc.jobs} jobs · ${rc.disputes} disputes · ETA ${b.eta}m · trust-adj ${money(Math.round(trustPrice(b)))}</div>
+      <div>${btn}</div></div>`;
+  }).join('') + (S.phase !== 'bidding' ? '' : S.busy ? '<p class="empty">More bids arriving…</p>'
+    : (S.bids.every(b => b.price > S.spec.budget * 100) ? '<p class="small bad">Every bid is over budget.</p>' : '')
+      + '<button data-act="withdraw">Withdraw bounty and edit the spec</button>');
+}
+function workHtml() {
+  if (!S.bid) return '<p class="empty">Hire an agent to see its deliverable here.</p>';
+  let h = '';
+  if (S.phase === 'working') h += `<div class="prog"><div style="width:${S.progress}%"></div></div><p class="muted small">${esc(S.bid.agent.name)} is ${S.rev ? 'replacing flagged rows' : 'building the list'}… ${S.progress}%</p>`;
+  if (!S.rows.length) return h || '<p class="empty">The agent found no rows that fit this spec.</p>';
+  const v = S.phase === 'working' ? null : S.v, shown = v ? v.res.slice(0, S.shown) : [];
+  const done = !!v && S.shown >= v.res.length, truth = S.truth ? trueBad(S.rows, S.spec) : null;
+  h += `<div class="tbl"><table><thead><tr><th>#</th><th>Contact</th><th>Title</th><th>Company</th><th>Verifier</th>${truth ? '<th>Truth</th>' : ''}</tr></thead><tbody>`;
+  S.rows.forEach((x, i) => {
+    const fails = shown.filter(c => c.bad.includes(i)).map(c => c.id);
+    const looked = shown.some(c => c.picked && c.picked.has(i));
+    const st = !v ? '<span class="muted">pending</span>' : fails.length ? `<span class="bad">✗ ${fails.join(', ')}</span>`
+      : looked ? '<span class="good">✓ looked up</span>' : done ? '<span class="good">✓</span>' : '<span class="muted">…</span>';
+    const tb = !!truth && truth.has(i), escaped = tb && done && !fails.length;
+    h += `<tr class="${fails.length ? 'rbad' : escaped ? 'resc' : ''}"><td>${i + 1}</td><td>${esc(x.name)}<small>${esc(x.email)}</small></td>
+      <td>${esc(x.title)}</td><td>${esc(x.company)}<small>${x.size} people · ${esc(x.region)}</small></td><td>${st}</td>
+      ${truth ? `<td class="${tb ? 'bad' : 'good'}">${TRUTH[x.truth]}${escaped ? ' <b>(escaped)</b>' : ''}</td>` : ''}</tr>`;
+  });
+  return h + '</tbody></table></div>';
+}
+function verHtml() {
+  if (!S.v || S.phase === 'working') return '<p class="empty">Runs when the agent submits: cheap checks on every row, registry lookups on a random sample.</p>';
+  const v = S.v, done = S.shown >= v.res.length, n = S.rows.length;
+  let h = '<ul class="checks">' + v.res.slice(0, S.shown).map((c, i) => `<li class="${c.pass ? 'ok' : 'no'}${i === S.shown - 1 && !done ? ' new' : ''}">
+    <span class="mark">${c.pass ? '✓' : '✗'}</span><code>${esc(c.id === 'lookup' && v.full ? 'every row matches registry' : c.code)}</code><span class="det">${esc(c.detail)}</span></li>`).join('') + '</ul>';
+  if (!done) return h;
+  const lk = v.res[v.res.length - 1], failed = v.res.filter(c => !c.pass).map(c => c.id), f = v.flagged.size;
+  const why = failed.length ? `Failed: ${failed.join(', ')}. ${f} row${f === 1 ? '' : 's'} flagged`
+      + (lk.pass ? '.' : `; ${lk.bad.length} of ${lk.k} looked-up rows do not exist as listed.`)
+    : lk.k === 0 ? 'No lookups ran, so nothing ties these rows to real people.'
+    : lk.k >= n ? 'Every row was looked up, so none can be fake.'
+    : `Clean sample of ${lk.k}: up to ${maxBad(n, lk.k)} of ${n} rows could still be bad (95%).`;
+  h += `<div class="verdict ${v.pass ? 'pass' : 'fail'}" role="status"><b>${v.pass ? 'PASS' : 'FAIL'}</b>${v.full ? 'full audit' : v.pass ? 'escrow may release' : 'escrow stays locked'}<small>${why}</small></div>`;
+  if (S.truth && v.pass) {
+    const slipped = [...trueBad(S.rows, S.spec)].filter(i => !v.flagged.has(i)).length;
+    h += `<p class="small ${slipped ? 'bad' : 'good'}">Hidden truth: ${slipped ? slipped + ' bad rows got past this check.' : 'nothing slipped through.'}</p>`;
+  }
+  return h;
+}
+function actionsHtml() {
+  const p = S.phase;
+  if (p === 'failed') return `<button class="warn" data-act="revise">Send back for revision (${MAX_REV - S.rev} left)</button><p class="muted small">Nothing is paid on a failed check. A third failure closes the bounty and refunds the buyer.</p>`;
+  if (p === 'review') return `<p class="muted small">Review window open until ${clock(S.reviewEnd)}. Money stays in escrow until you approve, dispute, or the window lapses.</p><div class="row"><button class="go" data-act="approve">Approve + release</button><button class="warn" data-act="dispute">Dispute: full audit</button><button data-act="lapse">Skip 72h</button></div>`;
+  if (p !== 'released' && p !== 'refunded') return '';
+  const bad = p === 'released' ? trueBad(S.rows, S.spec).size : 0;
+  const t = p !== 'released' ? '' : bad ? `<small>Hidden truth: the buyer paid for ${bad} bad row${bad > 1 ? 's' : ''}. Tick "reveal hidden truth" to see them.</small>` : '<small>Hidden truth: every row was real.</small>';
+  return `<div class="outcome ${p}">${esc(S.outcome)}${t}</div><button data-act="again">Post another bounty</button>`;
+}
+function ledgerHtml() {
+  const L = S.ledger, sum = L.buyer + L.escrow + L.fees + AGENTS.reduce((s, a) => s + S.earned[a.id], 0);
+  const line = (k, c, cls) => `<div class="bal ${cls || ''}"><span>${k}</span><b>${money(c)}</b></div>`;
+  return line('Buyer wallet', L.buyer) + line('Escrow (locked)', L.escrow, L.escrow ? 'lock' : '')
+    + AGENTS.map(a => line(esc(a.name) + ' earned', S.earned[a.id])).join('') + line('Platform fees', L.fees)
+    + `<div class="inv ${sum === START ? 'good' : 'bad'}">sum of balances ${money(sum)} ${sum === START ? '✓ conserved' : '✗ leak'} · ${S.lookups} lookups run</div>`;
+}
+function syncForm() {
+  const sp = S.spec, ed = editable();
+  document.querySelectorAll('#nSeg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === sp.n));
+  document.querySelectorAll('#roles button').forEach(b => b.setAttribute('aria-pressed', sp.roles.has(b.dataset.role)));
+  document.querySelectorAll('#regions button').forEach(b => b.setAttribute('aria-pressed', sp.regions.has(b.dataset.region)));
+  for (const id of ['min', 'max', 'budget']) if (document.activeElement !== $(id)) $(id).value = sp[id];
+  $('k').max = sp.n; $('k').value = sp.k; $('dedupe').checked = sp.dedupe; $('onDomain').checked = sp.onDomain;
+  $('spec').querySelectorAll('button, input').forEach(el => { el.disabled = !ed || (el.id === 'postBtn' && !!specError()); });
+}
+function render() {
+  const step = { spec: 0, bidding: 1, working: 2, verify: 3, failed: 3, review: 4, released: 5, refunded: 5 }[S.phase];
+  $('steps').innerHTML = ['Spec', 'Bids', 'Escrow + work', 'Verify', 'Review', 'Settled']
+    .map((s, i) => `<i class="${i < step ? 'done' : i === step ? 'on' : ''}">${i + 1} ${s}</i>`).join('');
+  $('clock').textContent = clock(S.clock);
+  $('seedOut').textContent = 'seed ' + S.seed;
+  $('reseed').disabled = S.busy;
+  syncForm();
+  $('nOut').textContent = S.spec.n;
+  $('kOut').textContent = S.spec.k;
+  $('kHint').innerHTML = kHint();
+  $('compiled').textContent = compile(S.spec).map(c => (c.id === 'lookup' ? 'sample ' : 'check  ') + c.id.padEnd(7) + c.code).join('\n');
+  $('specErr').textContent = specError();
+  $('bids').innerHTML = bidsHtml();
+  $('work').innerHTML = workHtml();
+  $('ver').innerHTML = verHtml();
+  $('actions').innerHTML = actionsHtml();
+  $('ledger').innerHTML = ledgerHtml();
+  $('log').innerHTML = S.log.map(l => `<li class="${l.kind}"><span>${clock(l.t)}</span>${esc(l.msg)}</li>`).join('');
+}
+// Monte Carlo: fresh first submissions from every agent, scored at several sample sizes.
+function runSweep() {
+  if (specError()) { $('sweep').innerHTML = '<p class="empty">Fix the spec to run the sweep.</p>'; return; }
+  const sp = S.spec, n = sp.n, t0 = performance.now();
+  const ks = [...new Set([0, 3, 5, 10, n, sp.k].map(k => Math.min(k, n)))].sort((a, b) => a - b);
+  const body = AGENTS.map((a, ai) => {
+    const acc = ks.map(() => ({ pass: 0, bad: 0 }));
+    for (let t = 0; t < TRIALS; t++) {
+      const rows = produce(a, sp, mulberry(S.seed * 7919 + ai * 100003 + t * 101), n, new Set());
+      const bad = trueBad(rows, sp).size;
+      ks.forEach((k, j) => { if (evaluate(rows, sp, k, t * 31 + 5).pass) { acc[j].pass++; acc[j].bad += bad; } });
+    }
+    return `<tr><th>${esc(a.name)}</th>` + acc.map((c, j) => `<td class="${ks[j] === sp.k ? 'cur' : ''}">${pct(c.pass / TRIALS)}<small>${c.pass ? (c.bad / c.pass).toFixed(1) : '-'}</small></td>`).join('') + '</tr>';
+  }).join('');
+  $('sweep').innerHTML = `<table class="sw"><thead><tr><th>lookups k</th>${ks.map(k => `<th class="${k === sp.k ? 'cur' : ''}">${k}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
+    <p class="hint">Each cell: share of ${TRIALS} fresh lists that pass the verifier, then bad rows per passing list. Seeded, ${Math.round(performance.now() - t0)} ms.</p>`;
+}
+let sweepTimer = 0;
+function scheduleSweep() { clearTimeout(sweepTimer); sweepTimer = setTimeout(runSweep, 160); }
+
+/* ---------- wiring ---------- */
+$('nSeg').innerHTML = [10, 20, 30].map(n => `<button type="button" data-n="${n}">${n}</button>`).join('');
+$('roles').innerHTML = TARGET.map(t => `<button type="button" data-role="${esc(t)}">${esc(t)}</button>`).join('');
+$('regions').innerHTML = REGIONS.map(t => `<button type="button" data-region="${t}">${t}</button>`).join('');
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  const act = b.dataset.act, sp = S.spec;
+  if (act === 'fund') fund(b.dataset.id);
+  else if (act === 'revise') revise();
+  else if (act === 'dispute') dispute();
+  else if (act === 'approve') approve();
+  else if (act === 'lapse') lapse();
+  else if (act === 'again') { newJob(); note('New bounty. Balances and track records carry over.'); render(); }
+  else if (act === 'withdraw') { if (S.phase === 'bidding' && !S.busy) { newJob(); note('Bounty withdrawn before hiring. Nothing was charged.'); render(); } }
+  else if (b.id === 'postBtn') post();
+  else if (b.id === 'reseed') { if (!S.busy) fresh(S.seed + 1); }
+  else if (editable() && (b.dataset.n || b.dataset.role || b.dataset.region)) {
+    if (b.dataset.n) { sp.n = +b.dataset.n; sp.k = Math.min(sp.k, sp.n); }
+    else if (b.dataset.role) toggle(sp.roles, b.dataset.role);
+    else toggle(sp.regions, b.dataset.region);
+    render(); scheduleSweep();
+  }
+});
+$('spec').addEventListener('input', e => {
+  if (!editable()) return;
+  const sp = S.spec, t = e.target, v = Math.round(Number(t.value));
+  if (t.id === 'k') sp.k = v;
+  else if (t.id === 'dedupe' || t.id === 'onDomain') sp[t.id] = t.checked;
+  else if (['min', 'max', 'budget'].includes(t.id)) { if (t.value === '' || !Number.isFinite(v)) return; sp[t.id] = v; }
+  else return;
+  render(); scheduleSweep();
+});
+$('spec').addEventListener('change', () => render());
+$('truth').addEventListener('change', e => { S.truth = e.target.checked; render(); });
+fresh(7);
+</script>
+</body>
+</html>

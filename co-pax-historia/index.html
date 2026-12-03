@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branchpoint: a pocket alternate-history engine</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--paper:#f1e9d6;--card:#fbf7ee;--ink:#2a241f;--muted:#76695a;--line:#dacdb3;--accent:#8a3a2a;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.55}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 26px;padding:12px 22px;background:var(--card);border-bottom:1px solid var(--line)}
+.brand b{font-size:25px;letter-spacing:.07em;font-variant:small-caps}
+.brand small{display:block;color:var(--muted);font-style:italic}
+.yr{font-size:32px;line-height:1;font-variant-numeric:oldstyle-nums}
+.k{font:600 10.5px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.meter{margin-left:auto;display:grid;grid-template-columns:1fr auto;gap:3px 12px;align-items:center;min-width:270px}
+.meter b{font-size:22px;text-align:right}
+.bar{grid-column:1/-1;height:8px;border-radius:4px;background:#e3d6bd;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b77a3e,var(--accent));transition:width .6s ease}
+.meter small{grid-column:1/-1;color:var(--muted);font-style:italic}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 11px;font-size:13.5px}
+.btn:hover{border-color:#b9a684}
+main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);gap:16px;padding:16px 22px;max-width:1440px;margin:0 auto}
+@media (max-width:960px){main{grid-template-columns:1fr}.meter{margin-left:0}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:0 10px 22px -18px #5a4630}
+.card h3{margin:0 0 8px;font-size:16px;letter-spacing:.05em;font-variant:small-caps}
+#map{display:block;width:100%;height:auto;border-radius:8px;background:repeating-linear-gradient(0deg,#ccd9d5 0 6px,#c4d2ce 6px 7px)}
+.hex{stroke:#2a241f24;stroke-width:.6;cursor:pointer}
+.hex:hover{filter:brightness(1.07)}
+.hex.sel{filter:brightness(1.1) saturate(1.3)}
+.flash{animation:fl 1.1s ease-in-out 3}
+@keyframes fl{50%{filter:brightness(1.55)}}
+.border{fill:none;stroke:#2a241f;stroke-width:1.9;stroke-linecap:round}
+.coast{fill:none;stroke:#5b6f6b;stroke-width:1.2;stroke-linecap:round}
+.cap{fill:#fbf7ee;stroke:#2a241f;stroke-width:1.6;pointer-events:none}
+.lbl{font-family:Georgia,serif;font-weight:600;letter-spacing:.16em;fill:#2a241fdd;paint-order:stroke;stroke:#f8f2e4;stroke-width:3px;stroke-linejoin:round;text-anchor:middle;pointer-events:none}
+.war{font-size:16px;text-anchor:middle;pointer-events:none}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:13px}
+@media (prefers-reduced-motion:reduce){.flash{animation:none;filter:brightness(1.3)}.bar i{transition:none}}
+textarea{width:100%;resize:vertical;min-height:76px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fffdf8;line-height:1.4}
+.pv,.ex{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{display:inline-flex;gap:6px;align-items:baseline;font:12px/1.2 var(--mono);padding:4px 8px;border-radius:999px;border:1px solid #a9c09d;background:#edf3e7}
+.chip i{font-style:normal;color:var(--muted)}
+.chip.warn{border-color:#d8b36a;background:#fbf1dc}
+.chip.bad{border-color:#d49a8a;background:#fbebe6}
+.hint{color:var(--muted);font-style:italic;font-size:13.5px}
+.exb{font-size:12.5px;padding:4px 9px;border-radius:999px;border:1px dashed #b9a684;background:transparent}
+.exb:hover{background:#f3ead7}
+.row{display:flex;align-items:center;gap:12px}
+.go{background:var(--accent);color:#fbf7ee;border:0;border-radius:8px;padding:9px 16px;font-size:15px}
+.go:hover:not(:disabled){background:#732e20}
+.pipe{margin:10px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}
+.nm{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.nm b{font-size:17px}
+.nm small{color:var(--muted);font-style:italic}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #0003;flex:none}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 10px;margin-bottom:10px}
+.stats b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.rels{display:grid;gap:3px}
+.rel{display:grid;grid-template-columns:12px 62px 1fr 36px minmax(0,auto);gap:8px;align-items:center;background:none;border:1px solid transparent;border-radius:6px;padding:3px 6px;text-align:left;font-size:14px}
+.rel:hover,.rel.on{border-color:var(--line);background:#f6efe0}
+.rb{position:relative;height:6px;background:#e7dcc6;border-radius:3px}
+.rb::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#9c8b72}
+.rb i{position:absolute;top:0;bottom:0;border-radius:3px}
+.rel em{font:12px var(--mono);text-align:right;color:var(--muted)}
+.st{font:600 9.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:3px 5px;border-radius:4px;margin-left:3px;background:#e9e1cf}
+.st.war{background:#f3d8cf;color:#8a3a2a}.st.ally{background:#dde9d6;color:#3f6b3a}.st.trade{background:#e2e6f1;color:#44527a}.st.embargo{background:#efe0c8;color:#7a5622}
+.mini{margin:4px 0 10px;padding-left:18px;font-size:13.5px}
+.mini li{margin:2px 0}
+.log{max-height:340px;overflow:auto;padding-right:4px}
+.log section+section{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.log h4{margin:0 0 4px;font-size:15px}
+.log h4 small{font-weight:400;font-style:italic;color:var(--muted)}
+.log ul{list-style:none;margin:0;padding:0}
+.log li{padding:3px 0;font-size:14px}
+.log li.lost{color:var(--muted)}
+.ic{display:inline-block;width:20px;text-align:center;opacity:.8}
+.tag{font:600 9.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 5px;border-radius:4px;margin-left:7px;vertical-align:1px;white-space:nowrap}
+.tag.rec{background:#e4eddf;color:#3f6b3a}.tag.div{background:#f5dfd6;color:#8a3a2a}.tag.lost{background:#e9e3f2;color:#5a4a7a}
+.empty{color:var(--muted);font-style:italic;margin:0}
+.tl{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.tl button{border:1px solid var(--line);background:#fffdf8;border-radius:7px;padding:4px 8px;font-size:14px;line-height:1.1;text-align:center}
+.tl button small{display:block;font:10px var(--mono);color:var(--muted)}
+.tl button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.tl button.on small{color:#d9cdb5}
+.ln{width:10px;height:1px;background:#b9a684}
+.br{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.br button{font-size:12.5px;border:1px dashed #b9a684;background:none;border-radius:6px;padding:3px 8px}
+details.card summary{cursor:pointer;font-variant:small-caps;letter-spacing:.05em;font-size:16px}
+pre{margin:8px 0 0;max-height:340px;overflow:auto;font:11.5px/1.5 var(--mono);white-space:pre-wrap;color:#4a4036}
+pre .parse{color:#2f5d7a}pre .battle,pre .sea{color:#8a3a2a}pre .record{color:#3f6b3a;font-weight:600}pre .econ{color:#8b7f70}
+footer{padding:16px 22px 26px;text-align:center;color:var(--muted);font-size:13.5px}
+footer small{display:block;margin-top:4px;font-size:12px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);max-width:780px;width:calc(100% - 32px);padding:20px 22px}
+dialog::backdrop{background:#2a1f1499}
+dialog h2{margin:0;font-variant:small-caps;letter-spacing:.05em}
+dialog p{margin:4px 0 14px;color:var(--muted)}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.pick button{display:grid;gap:3px;text-align:left;border:1px solid var(--line);border-radius:9px;background:#fffdf8;padding:10px 12px}
+.pick button:hover{border-color:#a8946f;background:#f8f1e2}
+.pick b{display:flex;align-items:center;gap:7px}
+.pick small{color:var(--muted);font-style:italic}
+.pick .rec{font-size:12.5px;color:#5c5044;border-top:1px dashed var(--line);padding-top:5px;margin-top:3px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>Branchpoint</b><small>a pocket alternate-history engine</small></div>
+  <div><span class="k">Year</span><div class="yr" id="yr">1781</div></div>
+  <button class="btn" id="change">Change nation</button>
+  <div class="meter" title="How far your timeline has drifted from the recorded chronicle">
+    <span class="k">Divergence from the record</span><b id="dvp">0%</b>
+    <div class="bar"><i id="dvbar"></i></div><small id="dvl">Faithful to the record</small>
+  </div>
+</header>
+<main>
+  <div class="col">
+    <section class="card">
+      <svg id="map" viewBox="0 0 622 356" role="img" aria-label="Political map of the continent. Click a province to inspect its nation."></svg>
+      <div class="legend"><span>★ your nation</span><span>○ capital</span><span>⚔ active front</span><span>Flashing provinces changed hands this year</span></div>
+    </section>
+    <section class="card"><h3>Dispatches</h3><p id="status" class="k" role="status"></p><div id="log" class="log"></div></section>
+    <section class="card"><h3>Timeline</h3><div id="tl" class="tl"></div><div id="br" class="br"></div></section>
+  </div>
+  <div class="col">
+    <section class="card">
+      <h3>Your orders for <span id="oy">1781</span></h3>
+      <textarea id="orders" rows="3" maxlength="600" aria-label="Orders in plain language" placeholder="Write in plain language, e.g. Ally with Hesper against Sarova, then raise taxes."></textarea>
+      <div id="pv" class="pv"></div>
+      <div id="ex" class="ex" aria-label="Example orders"></div>
+      <div class="row"><button id="go" class="go">Advance ▸</button><span class="k">Ctrl / ⌘ + Enter</span></div>
+      <p class="pipe"><b>How a year resolves:</b> orders → parser → intents → validation → resolver with keyed dice → map diff → dispatches. A rule-based parser stands in for a language model, so every timeline is replayable: advance with blank orders from the start and the world follows the record exactly, at 0% divergence.</p>
+    </section>
+    <section class="card" id="me"></section>
+    <section class="card" id="info"></section>
+    <details class="card"><summary>Engine trace (last year)</summary><pre id="trace">No year resolved yet.</pre></details>
+  </div>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Pax Historia. Not affiliated with Pax Historia.<small>All nations, rulers, places and events here are fictional. Everything runs in this page; no network requests.</small></footer>
+<dialog id="pick" aria-labelledby="pickTitle">
+  <h2 id="pickTitle">Choose a nation, 1781</h2>
+  <p>Six fictional powers. The record shows how their history went. Your orders bend it.</p>
+  <div id="pickList" class="pick"></div>
+</dialog>
+<script>
+'use strict';
+const $ = q => document.querySelector(q);
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+const Y0 = 1781, SEED = 'branchpoint';
+
+/* ---------- the world (all fictional) ---------- */
+const NATIONS = {
+  C: {short: 'Calder', adj: 'Caldrian', gov: 'monarchy', ruler: 'Aldric IV', rebel: 'Ansel Brack', color: '#cd846f', persona: 'ambitious', army: 55, navy: 15, treasury: 40, stability: 60, calm: 56, cap: '2,3', blurb: 'a martial kingdom eyeing its restless eastern neighbor'},
+  H: {short: 'Hesper', adj: 'Hesperian', gov: 'republic', ruler: 'Imelda Varro', rebel: 'Corin Vale', color: '#a3bd8a', persona: 'mercantile', army: 30, navy: 40, treasury: 80, stability: 68, calm: 62, cap: '6,6', blurb: 'a rich merchant republic with a fleet and few soldiers'},
+  V: {short: 'Velm', adj: 'Velmish', gov: 'duchy', ruler: 'Oskar', rebel: 'Mira Hale', color: '#dccb6e', persona: 'wary', army: 28, navy: 5, treasury: 25, stability: 38, calm: 38, cap: '1,7', blurb: 'a fragile duchy where reading clubs whisper of revolution'},
+  S: {short: 'Sarova', adj: 'Sarovan', gov: 'empire', ruler: 'Teodor II', rebel: 'Petra Lun', color: '#a99fd0', persona: 'expansionist', army: 85, navy: 12, treasury: 45, stability: 52, calm: 52, cap: '2,13', blurb: 'a vast empire with the largest army on the continent'},
+  B: {short: 'Brae', adj: 'Braean', gov: 'league', ruler: 'Marta Quell', rebel: 'Tomas Reeve', color: '#d39cc4', persona: 'mercantile', army: 14, navy: 20, treasury: 65, stability: 64, calm: 60, cap: '6,12', blurb: 'wealthy free cities the Sarovan court covets'},
+  K: {short: 'Kesh', adj: 'Keshi', gov: 'thalassocracy', ruler: 'Nhal Ostra', rebel: 'Ilse Marr', color: '#74a8c7', persona: 'opportunist', army: 18, navy: 65, treasury: 55, stability: 58, calm: 56, cap: '10,1', blurb: 'an island power that rules the southern sea lanes'},
+};
+const CODES = Object.keys(NATIONS);
+const GOV = {monarchy: ['Kingdom of %', 'King'], republic: ['Republic of %', 'Consul'], duchy: ['Grand Duchy of %', 'Grand Duke'], empire: ['@ Empire', 'Emperor'], league: ['Free Cities of %', 'Syndic'], thalassocracy: ['Thalassocracy of %', 'Admiral-Regent']};
+const REL0 = [['C', 'H', 20], ['C', 'V', -15], ['C', 'S', -25], ['C', 'B', 5], ['C', 'K', -5], ['H', 'V', 5], ['H', 'S', -10], ['H', 'B', 30], ['H', 'K', -25], ['V', 'S', -20], ['S', 'B', -45], ['B', 'K', 15]];
+const MAP = [
+  '~~~CCC~VVSSSSSS~~',
+  '~~CCCCVVVSSSSSSS~',
+  '~CCCCCVVVSSSSSSS~',
+  '~~CCCCVVVVSS~SS~~',
+  '~~~CCCHVVSSSSSS~~',
+  '~~~CCHHHHSSSBB~~~',
+  '~~~~HHHHHHSBBB~~~',
+  '~~~~~HHHHH~BBB~~~',
+  '~~~~~~HHH~~~B~~~~',
+  '~KK~~~~H~~~~~~~~~',
+  'KKKK~~~~~~~~~~~~~'];
+// The recorded chronicle is not hand-written: it is what this engine produces when every nation follows these scripts.
+const CANON = [
+  {y: 1782, a: 'S', o: 'Invade Brae.', when: s => s.n.B.alive && !atWar(s, 'S', 'B') && !alliesOf(s, 'B').some(x => s.n[x].army >= 40)},
+  {y: 1783, a: 'C', o: 'Form an alliance with Hesper.', when: s => s.n.H.alive && rel(s, 'C', 'H') > 5 && !atWar(s, 'C', 'H')},
+  {y: 1784, a: 'K', o: 'Embargo Hesper over the southern sea lanes.', when: s => s.n.H.alive && rel(s, 'K', 'H') < 0},
+  {y: 1786, a: 'C', o: 'Invade Velm to restore the Grand Duke.', when: s => s.n.V.alive && s.n.V.gov === 'republic' && !enemies(s, 'C').length},
+  {y: 1788, a: 'S', o: 'Declare war on Velm.', when: s => s.n.V.alive && atWar(s, 'C', 'V') && !enemies(s, 'S').length}];
+
+/* ---------- hex geometry (pointy-top, odd rows shifted right) ---------- */
+const RAD = 20, W3 = Math.sqrt(3) * RAD, HEX = [];
+MAP.forEach((row, r) => [...row].forEach((o, c) => { if (o !== '~') HEX.push({k: r + ',' + c, r, c, o, x: 8 + W3 * (c + 0.5 + 0.5 * (r & 1)), y: 8 + RAD + 1.5 * RAD * r}); }));
+const BYK = Object.fromEntries(HEX.map(h => [h.k, h]));
+const DIRS = [[[0, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0]], [[0, 1], [1, 1], [1, 0], [0, -1], [-1, 0], [-1, 1]]]; // E SE SW W NW NE
+const nbrs = h => DIRS[h.r & 1].map(([dr, dc]) => (h.r + dr) + ',' + (h.c + dc));
+const corner = (h, i) => { const a = Math.PI / 3 * i - Math.PI / 6; return [h.x + RAD * Math.cos(a), h.y + RAD * Math.sin(a)]; };
+const cube = h => { const x = h.c - (h.r - (h.r & 1)) / 2; return [x, h.r, -x - h.r]; };
+const dist = (a, b) => { const p = cube(a), q = cube(b); return Math.max(...p.map((v, i) => Math.abs(v - q[i]))); };
+
+/* ---------- keyed dice: every roll is a hash of (year, purpose, actors) ----------
+   So an order on one side of the map never reshuffles an unrelated roll elsewhere. */
+function R(...parts) {
+  let h = 2166136261;
+  for (const ch of SEED + '|' + parts.join('|')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/* ---------- state helpers ---------- */
+const P = (a, b) => a < b ? a + '|' + b : b + '|' + a;
+const S = c => NATIONS[c].short;
+const rel = (s, a, b) => s.rel[P(a, b)] || 0;
+const addRel = (s, a, b, d) => { s.rel[P(a, b)] = Math.max(-100, Math.min(100, Math.round(rel(s, a, b) + d))); };
+const has = (arr, a, b) => arr.includes(P(a, b));
+const drop = (arr, p) => { const i = arr.indexOf(p); if (i >= 0) arr.splice(i, 1); };
+const atWar = (s, a, b) => P(a, b) in s.wars;
+const allied = (s, a, b) => has(s.allies, a, b);
+const alive = s => CODES.filter(c => s.n[c].alive);
+const enemies = (s, c) => alive(s).filter(x => x !== c && atWar(s, c, x));
+const alliesOf = (s, c) => alive(s).filter(x => x !== c && allied(s, c, x));
+const hexesOf = (s, c) => HEX.filter(h => s.owner[h.k] === c);
+const borders = (s, a, b) => HEX.some(h => s.owner[h.k] === a && nbrs(h).some(k => s.owner[k] === b));
+const fullName = (s, c) => GOV[s.n[c].gov][0].replace('%', S(c)).replace('@', NATIONS[c].adj);
+const rulerName = (s, c) => GOV[s.n[c].gov][1] + ' ' + s.n[c].ruler;
+const PL1 = ['Marrow', 'Ash', 'Fen', 'Gall', 'Hollow', 'Iron', 'Lark', 'Mist', 'Oster', 'Pike', 'Raven', 'Salt', 'Thorn', 'Wend', 'Cold', 'Elder'];
+const PL2 = ['ford', 'field', 'moor', 'bridge', 'gate', 'wick', 'haven', 'mere', 'ridge', 'crossing'];
+const place = k => PL1[Math.floor(R('p1', k) * PL1.length)] + PL2[Math.floor(R('p2', k) * PL2.length)];
+
+function initState() {
+  const n = {}, relm = {};
+  for (const c of CODES) { const d = NATIONS[c]; n[c] = {gov: d.gov, ruler: d.ruler, army: d.army, navy: d.navy, treasury: d.treasury, stability: d.stability, calm: d.calm, fort: 0, growth: 0, notoriety: 0, reformed: false, alive: true, cap: d.cap}; }
+  for (const [a, b, v] of REL0) relm[P(a, b)] = v;
+  return {year: Y0, n, rel: relm, owner: Object.fromEntries(HEX.map(h => [h.k, h.o])), wars: {}, allies: [], trade: [P('B', 'H')], embargo: [], next: [], pend: [], changed: [], human: null};
+}
+
+/* ---------- parser: plain-language orders -> structured intents ---------- */
+const VERBS = [
+  ['PEACE', /make peace|sue for peace|peace (?:with|treaty)|ceasefire|armistice|end the war|truce/, 1],
+  ['TRADE', /\btrade\b(?: (?:pact|deal|treaty|agreement))?|open (?:the |our )?(?:markets|ports)|commerce/, 1],
+  ['ALLY', /\b(?:ally|alliance|allied|join forces|defensive pact|marry|marriage)\b/, 1],
+  ['WAR', /declare war|war (?:on|against)|wage war|\battack|\binvade|\bmarch (?:on|into)|\bseize|\bconquer|\bannex|\boccupy|\bcrush/, 1],
+  ['EMBARGO', /\bembargo|\bsanction|\bblockade/, 1],
+  ['DENOUNCE', /denounce|condemn|\binsult|threaten|ultimatum/, 1],
+  ['ENVOY', /\benvoy|ambassador|embassy|diplomat|\bgifts?\b|befriend|negotiate|improve relations|flatter/, 1],
+  ['SUBVERT', /\bspy|\bspies|sabotage|subvert|destabili[sz]e|rumou?rs?|propaganda|incite|fund (?:the )?rebels|\bagents?\b/, 1],
+  ['NAVY', /\bnavy|\bfleet|warships?|frigates?|shipyards?/, 0],
+  ['ARMY', /recruit|mobili[sz]e|conscript|raise (?:an |the |new )?(?:army|armies|regiments|troops)|\blevy\b|\bdrill|muster/, 0],
+  ['FORTIFY', /fortif|fortress|\bforts?\b|\bwalls\b|garrison|dig in|\bdefen[cs]es\b/, 0],
+  ['TAX', /raise taxes|\btax(?:es)?\b|tithe|levy taxes/, 0],
+  ['INVEST', /\binvest|\broads?\b|canals?|\bmills?\b|factor(?:y|ies)|industry|infrastructure|harbou?rs?|universit|\bschools?\b/, 0],
+  ['REFORM', /\breform|constitution|parliament|elections?|free press|\bcharter|emancipat|abolish/, 0],
+  ['REPRESS', /crack down|suppress|censor|martial law|\bpurge|\barrest/, 0],
+  ['PROCLAIM', /proclaim (?:an? |the |our |myself |ourselves )?(?:new )?(empire|emperor|republic|kingdom|king)/, 0],
+].map(([id, re, req]) => ({id, re: new RegExp(re.source, 'g'), req}));
+const NEG = /(?:\b(?:not|never|no|avoid|stop|lower|cut(?: off)?|reduce|end)|\b\w+n['’]t)\s+(?:the |our |any |all )?$/;
+const ALIAS = {};
+for (const c of CODES) for (const w of [NATIONS[c].short, NATIONS[c].adj]) ALIAS[w.toLowerCase()] = c;
+function lev(a, b) {
+  const d = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const tmp = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = tmp; }
+  }
+  return d[b.length];
+}
+function mentions(str) { // nation names, demonyms and near-miss typos; "against X" marks X as the adversary, not the target
+  const out = [];
+  for (const m of str.matchAll(/[a-z]+/g)) {
+    const w = m[0]; let c = ALIAS[w], fuzzy = false;
+    if (!c && w.length >= 5) for (const a in ALIAS) if (a.length >= 5 && lev(a, w) <= (a.length >= 8 ? 2 : 1)) { c = ALIAS[a]; fuzzy = true; break; }
+    if (c) out.push({c, w, fuzzy, vs: /against (?:the )?$/.test(str.slice(Math.max(0, m.index - 13), m.index))});
+  }
+  return out;
+}
+function guess(s, me, id) { // a verb with no target: pick the most plausible one, and say so
+  const friendly = ['ALLY', 'TRADE', 'ENVOY'].includes(id);
+  const pool = alive(s).filter(x => x !== me && (id === 'PEACE' ? atWar(s, me, x) : friendly ? !atWar(s, me, x) : !allied(s, me, x)));
+  const score = x => (friendly ? -rel(s, me, x) : rel(s, me, x)) - (id === 'WAR' && borders(s, me, x) ? 500 : 0);
+  return pool.sort((a, b) => score(a) - score(b))[0] || null;
+}
+function parse(text, me, s) {
+  const out = [], notes = [], seen = new Set(); let last = [];
+  for (const sentence of String(text || '').toLowerCase().split(/[.;!?\n]+/)) {
+    const t = sentence.trim(); if (!t) continue;
+    const hits = [];
+    for (const v of VERBS) for (const m of t.matchAll(v.re)) hits.push({v, m, i: m.index, j: m.index + m[0].length, neg: t.slice(0, m.index).match(NEG)});
+    hits.sort((a, b) => a.i - b.i || b.j - a.j);
+    // drop overlaps; merge back-to-back words for one order ("invade and conquer Velm"); a reversal ("don't attack", "lower taxes") keeps its span but is skipped, never run backwards
+    const kept = []; for (const h of hits) { const p = kept.at(-1); if (!kept.some(k => h.i < k.j && k.i < h.j) && !(p && p.v.id === h.v.id && !p.neg && !h.neg)) kept.push(h); }
+    for (const h of kept) if (h.neg) notes.push(`skipped “${h.neg[0] + h.m[0]}” (negations and cuts are not modeled)`);
+    if (!kept.some(h => !h.neg)) { if (!kept.length && /[a-z]{3}/.test(t)) out.push({id: 'UNKNOWN', w: t.slice(0, 40), t: [], vs: [], conf: 0}); continue; }
+    kept.forEach((h, n) => {
+      if (h.neg) return;
+      const seg = t.slice(h.j, n + 1 < kept.length ? kept[n + 1].i : t.length);
+      let ms = mentions(seg); if (!ms.length && n === 0) ms = mentions(t.slice(0, h.i));
+      const it = {id: h.v.id, t: [], vs: [], conf: 0.92};
+      if (h.v.id === 'PROCLAIM') it.form = {emperor: 'empire', king: 'monarchy', kingdom: 'monarchy'}[h.m[1]] || h.m[1];
+      if (h.v.req) {
+        for (const x of ms) {
+          if (x.c === me) { notes.push(`ignored “${x.w}” (that is you)`); continue; }
+          const list = x.vs && it.id === 'ALLY' ? it.vs : it.t; if (!list.includes(x.c)) list.push(x.c);
+          if (x.fuzzy) it.conf = 0.78;
+        }
+        if (!it.t.length && /\b(?:them|they|their|it|its)\b/.test(seg) && last.length) { it.t = [...last]; it.conf = 0.8; it.ref = true; }
+        if (!it.t.length && s) { const g = guess(s, me, it.id); if (g) { it.t = [g]; it.conf = 0.55; it.inferred = true; } }
+        if (!it.t.length) { notes.push(`${it.id.toLowerCase()}: no one to aim it at`); return; }
+        last = it.t;
+      }
+      const key = it.id + it.t.join('');
+      if (!seen.has(key)) { seen.add(key); out.push(it); }
+    });
+  }
+  if (out.length > 4) notes.push(`${out.length - 4} order(s) over the four-a-year limit dropped`);
+  return {intents: out.slice(0, 4), notes};
+}
+const fmt = it => it.id === 'UNKNOWN' ? `?“${it.w}”` : `${it.id}${it.t.length ? '→' + it.t.map(S).join('+') : ''}${it.vs.length ? ' vs ' + it.vs.map(S).join('+') : ''}${it.form ? ':' + it.form : ''} ${Math.round(it.conf * 100)}%${it.inferred ? ' (guessed)' : ''}`;
+
+/* ---------- AI courts write orders in the same language and go through the same parser ---------- */
+const PERSONA = {
+  ambitious: (s, c, n) => n.treasury > 30 && n.army < 90 ? 'Recruit new regiments.' : 'Invest in roads and canals.',
+  mercantile: (s, c, n, o) => { const p = o.filter(x => !has(s.trade, c, x) && !has(s.embargo, c, x) && !atWar(s, c, x) && rel(s, c, x) > -10).sort((x, y) => rel(s, c, y) - rel(s, c, x))[0]; return p ? `Sign a trade pact with ${S(p)}.` : 'Invest in harbors.'; },
+  wary: () => 'Fortify the mountain passes.',
+  expansionist: (s, c, n, o) => { const v = !enemies(s, c).length && o.find(x => rel(s, c, x) < -60 && borders(s, c, x) && n.army > 1.6 * s.n[x].army); return v ? `Invade ${S(v)}.` : n.treasury > 20 && n.army < 130 ? 'Recruit new regiments.' : 'Raise taxes.'; },
+  opportunist: (s, c, n) => n.treasury > 30 ? 'Expand the fleet.' : 'Invest in harbors.',
+};
+function aiOrders(s, c) {
+  const n = s.n[c], out = [], others = alive(s).filter(x => x !== c);
+  for (const e of CANON) if (e.y === s.year && e.a === c && e.when(s)) out.push(e.o);
+  for (const e of enemies(s, c)) if (s.n[e].army > n.army * 1.5 || n.stability < 22) out.push(`Sue for peace with ${S(e)}.`);
+  if (n.treasury < 10) out.push('Raise taxes.');
+  const bully = others.filter(x => s.n[x].notoriety > 30 && rel(s, c, x) < 10 && !allied(s, c, x)).sort((x, y) => s.n[y].notoriety - s.n[x].notoriety)[0];
+  if (bully) {
+    const p = others.filter(x => x !== bully && !allied(s, c, x) && !atWar(s, c, x) && rel(s, c, x) > -10).sort((x, y) => rel(s, c, y) - rel(s, c, x))[0];
+    out.push(p ? `Form an alliance with ${S(p)} against ${S(bully)}.` : 'Fortify the frontier.');
+  }
+  if (out.length < 2) out.push(PERSONA[NATIONS[c].persona](s, c, n, others));
+  return out.slice(0, 3);
+}
+function accepts(s, t, a, it, T) {
+  const kind = it.id;
+  if (s.pend.some(o => o.a === t && o.t === a && o.kind === kind)) { T.push(`   ${S(t)} proposed this last year → accepted`); return true; }
+  if (s.human === t) { s.next.push({a, t, kind}); T.push(`   ${S(t)} is yours → offer held for next year`); return false; }
+  let score = rel(s, a, t) + 20 * (R(s.year, kind, a, t) - 0.5), need = 15;
+  if (kind === 'ALLY') { if (it.vs.some(v => rel(s, t, v) < -20)) score += 25; if (enemies(s, t).some(e => atWar(s, a, e))) score += 25; }
+  if (kind === 'TRADE') need = -15;
+  if (kind === 'PEACE') { need = -45; score += 10 * (s.year - s.wars[P(a, t)]) + (s.n[a].army > s.n[t].army * 0.8 ? 30 : 0); }
+  T.push(`   ${S(t)} weighs ${kind.toLowerCase()} from ${S(a)}: score ${Math.round(score)} vs ${need} → ${score >= need ? 'accept' : 'refuse'}`);
+  return score >= need;
+}
+
+/* ---------- resolver ---------- */
+function act(s, a, it, D, T) {
+  const n = s.n[a], you = s.human === a, Y = s.year, say = (icon, text, key) => D.push({icon, text, key});
+  T.push(`[act] ${S(a)} ${it.id}${it.t.length ? ' → ' + it.t.map(S).join(', ') : ''}`);
+  switch (it.id) {
+    case 'ARMY': { const g = 7 + Math.round(5 * R(Y, 'army', a)); n.army += g; n.treasury -= 8; n.stability -= 2; if (you) say('⚔', `${S(a)} musters ${g} new regiments.`); return; }
+    case 'NAVY': { const g = 7 + Math.round(5 * R(Y, 'navy', a)); n.navy += g; n.treasury -= 10; if (you) say('⚓', `${S(a)}'s yards launch ${g} new warships.`); return; }
+    case 'FORTIFY': if (n.fort >= 3) { T.push('   no-op: works already at level 3'); return; } n.fort++; n.treasury -= 6; if (you) say('⚑', `${S(a)} fortifies its frontier (works level ${n.fort}).`); return;
+    case 'TAX': n.treasury += 15; n.stability -= 6; if (you) say('⚖', `New taxes fill ${S(a)}'s treasury; the markets grumble.`); return;
+    case 'INVEST':
+      if (n.treasury < 12) { T.push('   rejected: treasury under 12'); if (you) say('⚖', 'The treasury is too thin to build anything this year.'); return; }
+      n.treasury -= 12; n.growth++; if (you) say('⚙', `${S(a)} breaks ground on roads and canals (+2 income a year).`); return;
+    case 'REFORM': if (n.reformed) { T.push('   no-op: already reformed'); return; } n.reformed = true; n.calm += 18; n.stability -= 4; say('✒', `The ${fullName(s, a)} grants a charter; a parliament convenes.`, 'reform:' + a); return;
+    case 'REPRESS': n.stability += 8; n.notoriety += 4; if (you) say('⚠', `${S(a)} cracks down on clubs and pamphleteers (stability +8).`); return;
+    case 'PROCLAIM': if (n.gov === it.form) { T.push('   no-op: already that form'); return; } n.gov = it.form; n.stability -= 8; say('♛', `${S(a)} proclaims itself the ${fullName(s, a)}.`, 'gov:' + a); return;
+    case 'UNKNOWN': if (you) say('?', `Your ministers could not make sense of “${it.w}” and filed it away.`); return;
+  }
+  for (const t of it.t) if (s.n[t].alive && t !== a) dip(s, a, t, it, D, T, you);
+}
+function dip(s, a, t, it, D, T, you) {
+  const p = P(a, t), A = S(a), B = S(t), Y = s.year, shown = you || s.human === t;
+  switch (it.id) {
+    case 'WAR': {
+      if (atWar(s, a, t)) { T.push('   no-op: already at war'); return; }
+      if (allied(s, a, t)) { drop(s.allies, p); s.n[a].notoriety += 10; D.push({icon: '✕', text: `${A} tears up its alliance with ${B}.`, key: 'break:' + p}); }
+      s.wars[p] = Y; drop(s.trade, p); addRel(s, a, t, -50); s.n[a].notoriety += 14;
+      D.push({icon: '⚔', text: `${A} declares war on ${B}.`, key: `war:${a}>${t}`});
+      for (const x of alliesOf(s, t)) {
+        if (x === a || atWar(s, x, a)) continue;
+        if (allied(s, x, a)) { T.push(`   ${S(x)} is allied to both sides → stays out`); continue; }
+        if (s.human === x) { addRel(s, x, t, -10); D.push({icon: '✉', text: `${B} calls on you to honor your pact against ${A}. Write “declare war on ${A}” to answer.`}); continue; }
+        s.wars[P(x, a)] = Y; drop(s.trade, P(x, a)); addRel(s, x, a, -40); T.push(`   ${S(x)} joins as ${B}'s ally`);
+        D.push({icon: '⚔', text: `${S(x)} honors its pact with ${B} and declares war on ${A}.`, key: `war:${x}>${a}`});
+      }
+      return;
+    }
+    case 'PEACE':
+      if (!atWar(s, a, t)) { T.push('   no-op: not at war'); return; }
+      if (!accepts(s, t, a, it, T)) { D.push({icon: '✉', text: s.human === t ? `${A} sues for peace. Write “make peace with ${A}” to accept.` : `${B} rejects ${A}'s peace overtures.`}); return; }
+      delete s.wars[p]; addRel(s, a, t, 20); D.push({icon: '✒', text: `Treaty of ${place(p + Y)}: ${A} and ${B} make peace.`, key: 'peace:' + p}); return;
+    case 'ALLY':
+      if (atWar(s, a, t) || allied(s, a, t)) { T.push('   no-op: at war or already allied'); return; }
+      if (!accepts(s, t, a, it, T)) { addRel(s, a, t, -3); D.push({icon: '✉', text: s.human === t ? `${A} proposes an alliance. Write “ally with ${A}” to accept.` : `${B} declines ${A}'s offer of alliance.`}); return; }
+      s.allies.push(p); addRel(s, a, t, 15); for (const v of it.vs) { addRel(s, a, v, -10); addRel(s, t, v, -5); }
+      D.push({icon: '✒', text: `${A} and ${B} sign a defensive alliance${it.vs.length ? ' aimed at ' + it.vs.map(S).join(' and ') : ''}.`, key: 'ally:' + p}); return;
+    case 'TRADE':
+      if (atWar(s, a, t) || has(s.trade, a, t)) { T.push('   no-op: at war or already trading'); return; }
+      if (!accepts(s, t, a, it, T)) { if (shown) D.push({icon: '✉', text: s.human === t ? `${A} proposes a trade pact. Write “trade with ${A}” to accept.` : `${B} declines a trade pact with ${A}.`}); return; }
+      s.trade.push(p); drop(s.embargo, p); addRel(s, a, t, 8); D.push({icon: '⚖', text: `${A} and ${B} sign a trade pact; tariffs fall.`, key: 'trade:' + p}); return;
+    case 'ENVOY': { const g = 8 + Math.round(6 * R(Y, 'envoy', a, t)); addRel(s, a, t, g); s.n[a].treasury -= 4; if (shown) D.push({icon: '✉', text: `${A} sends an envoy to ${B} bearing gifts (relations +${g}).`}); return; }
+    case 'DENOUNCE': addRel(s, a, t, -20); D.push({icon: '✕', text: `${A} publicly denounces ${B}.`}); return;
+    case 'EMBARGO': if (!has(s.embargo, a, t)) s.embargo.push(p); drop(s.trade, p); addRel(s, a, t, -15); D.push({icon: '⚓', text: `${A} embargoes ${B}; merchant ships turn back.`, key: 'embargo:' + p}); return;
+    case 'SUBVERT': {
+      const hit = 6 + Math.round(8 * R(Y, 'spy', a, t)); s.n[a].treasury -= 6; s.n[t].stability -= hit;
+      if (R(Y, 'caught', a, t) < 0.35) { addRel(s, a, t, -20); D.push({icon: '☠', text: `${B} unmasks ${A}'s agents, but unrest spreads anyway (stability −${hit}).`}); return; }
+      if (shown) D.push({icon: '☠', text: you ? `Your agents stir unrest in ${B} (stability −${hit}). No one suspects you.` : `Unrest spreads in ${B}; rumors blame foreign gold.`});
+    }
+  }
+}
+const take = (s, w, h) => { s.owner[h.k] = w; s.changed.push(h.k); s.n[w].notoriety += 2; };
+function front(s, w, l) { // the most encircled enemy province, nearest the winner's capital
+  const wc = BYK[s.n[w].cap];
+  const c = hexesOf(s, l).map(h => ({h, n: nbrs(h).filter(k => s.owner[k] === w).length})).filter(o => o.n);
+  c.sort((x, y) => y.n - x.n || dist(x.h, wc) - dist(y.h, wc) || (x.h.k < y.h.k ? -1 : 1));
+  return c.length ? c[0].h : null;
+}
+function collapse(s, w, l, capLost, D) {
+  const left = hexesOf(s, l);
+  if (!left.length || (capLost && left.length <= 6)) {
+    const nm = fullName(s, l);
+    for (const h of left) take(s, w, h);
+    s.n[l].alive = false; s.n[w].notoriety += 10;
+    for (const k of Object.keys(s.wars)) if (k.includes(l)) delete s.wars[k];
+    for (const arr of [s.allies, s.trade, s.embargo]) for (let i = arr.length - 1; i >= 0; i--) if (arr[i].includes(l)) arr.splice(i, 1);
+    D.push({icon: '☠', text: `${S(w)} annexes the ${nm}. ${S(l)} is no more.`, key: `annex:${w}<${l}`});
+  } else if (capLost) {
+    const old = BYK[s.n[l].cap];
+    s.n[l].cap = left.sort((a, b) => dist(a, old) - dist(b, old) || (a.k < b.k ? -1 : 1))[0].k;
+    delete s.wars[P(w, l)]; s.n[l].stability -= 15; addRel(s, w, l, 25);
+    D.push({icon: '✒', text: `${S(l)}'s capital falls; it signs a harsh peace with ${S(w)} and moves its court.`, key: 'peace:' + P(w, l)});
+  }
+}
+function battle(s, p, D, T) {
+  if (!(p in s.wars)) return;
+  const [a, b] = p.split('|'), Y = s.year;
+  if (!s.n[a].alive || !s.n[b].alive) return;
+  if (!borders(s, a, b)) { // no land front: the stronger fleet raids, and lands troops if it can
+    const [w, l] = s.n[a].navy >= s.n[b].navy ? [a, b] : [b, a], nw = s.n[w], nl = s.n[l];
+    nl.treasury -= 8; nl.navy = Math.round(nl.navy * 0.9);
+    const coast = nw.navy >= nl.navy * 1.5 && nw.army >= nl.army * 0.8 ? hexesOf(s, l).filter(h => nbrs(h).some(k => !BYK[k])).sort((x, y) => (x.k < y.k ? -1 : 1))[0] : null;
+    T.push(`[sea] ${S(w)} fleet ${nw.navy} vs ${S(l)} ${nl.navy} → ${coast ? 'landing' : 'raid'}`);
+    if (!coast) { D.push({icon: '⚓', text: `${S(w)}'s fleet raids ${S(l)}'s coast and shipping.`}); return; }
+    const capLost = coast.k === nl.cap; take(s, w, coast);
+    D.push({icon: '⚓', text: `${S(w)} lands troops on ${S(l)}'s coast and seizes ${place(coast.k)}.`}); collapse(s, w, l, capLost, D); return;
+  }
+  const pow = c => s.n[c].army * (0.75 + s.n[c].stability / 200) * (0.8 + 0.4 * R(Y, 'battle', p, c));
+  const pa = pow(a), pb = pow(b), [w, l] = pa >= pb ? [a, b] : [b, a], ratio = Math.max(pa, pb) / Math.max(1, Math.min(pa, pb));
+  let n = ratio < 1.15 ? 0 : Math.min(4, 1 + Math.floor((ratio - 1.15) * 2.5)) - s.n[l].fort;
+  s.n[l].army = Math.round(s.n[l].army * 0.85); s.n[w].army = Math.round(s.n[w].army * 0.95); s.n[a].stability -= 3; s.n[b].stability -= 3;
+  const won = []; while (n-- > 0) { const h = front(s, w, l); if (!h) break; take(s, w, h); won.push(h); }
+  T.push(`[battle] ${S(a)} ${pa.toFixed(1)} vs ${S(b)} ${pb.toFixed(1)} · ratio ${ratio.toFixed(2)} · ${S(l)} works ${s.n[l].fort} → ${S(w)} +${won.length} provinces`);
+  D.push({icon: '⚔', text: won.length ? `Battle of ${place(won[0].k)}: ${S(w)} defeats ${S(l)} and takes ${won.length} province${won.length > 1 ? 's' : ''}.` : `Battle of ${place(p + Y)}: a bloody stalemate between ${S(a)} and ${S(b)}.`});
+  collapse(s, w, l, won.some(h => h.k === s.n[l].cap), D);
+}
+const EVENTS = [
+  ['✦', 'A bumper harvest fills the granaries of %.', n => { n.treasury += 10; }],
+  ['☠', 'Camp fever sweeps the barracks of %.', n => { n.army = Math.round(n.army * 0.88); }],
+  ['✦', 'A comet over % is read as an omen; the pulpits thunder.', n => { n.stability -= 6; }],
+  ['⚙', 'An engineer in % patents a faster loom.', n => { n.growth += 1; }],
+  ['✦', 'Silver is struck in the hills of %.', n => { n.treasury += 15; }],
+  ['☠', 'A succession quarrel splits the court of %.', n => { n.stability -= 9; }]];
+function revolt(s, c, D) {
+  const n = s.n[c], old = fullName(s, c);
+  n.gov = n.gov === 'republic' ? 'empire' : 'republic'; n.ruler = NATIONS[c].rebel; n.stability = n.calm = 48; n.reformed = true;
+  for (const x of alive(s)) if (x !== c) addRel(s, c, x, s.n[x].gov === n.gov ? 10 : -12);
+  D.push({icon: '⚑', text: `Revolution in ${S(c)}! The ${old} falls; ${rulerName(s, c)} proclaims the ${fullName(s, c)}.`, key: 'rev:' + c});
+}
+function endTurn(s, D, T) {
+  const Y = s.year;
+  for (const c of alive(s)) {
+    const n = s.n[c];
+    if (R(Y, 'event', c) < 0.15) { const [icon, text, fx] = EVENTS[Math.floor(R(Y, 'which', c) * EVENTS.length)]; fx(n); D.push({icon, text: text.replace('%', S(c))}); }
+    const inc = hexesOf(s, c).length * 0.9 + s.trade.filter(p => p.includes(c)).length * 3 + n.growth * 2 - n.army * 0.12 - n.navy * 0.06 - s.embargo.filter(p => p.includes(c)).length * 4;
+    n.treasury = Math.round(n.treasury + inc);
+    if (n.treasury < 0) { n.stability -= 5; n.army = Math.round(n.army * 0.94); D.push({icon: '⚠', text: `Unpaid regiments desert ${S(c)}'s colors.`}); }
+    n.stability = Math.round(Math.max(0, Math.min(100, n.stability + (n.calm - n.stability) * 0.12)));
+    n.notoriety = Math.round(n.notoriety * 0.85);
+    T.push(`[econ] ${S(c)} income ${inc >= 0 ? '+' : ''}${inc.toFixed(1)} → treasury ${n.treasury}, stability ${n.stability}, army ${n.army}`);
+    if ((c === 'V' && Y >= 1785 && n.gov === 'duchy' && n.stability < 50 && !n.reformed) || n.stability < 12) revolt(s, c, D);
+  }
+  for (const c of alive(s)) if (s.n[c].notoriety > 45) for (const x of alive(s)) if (x !== c && !allied(s, c, x)) addRel(s, c, x, -4);
+}
+const PHASES = [['PEACE', 'ALLY', 'TRADE', 'ENVOY', 'DENOUNCE', 'EMBARGO', 'SUBVERT'], ['ARMY', 'NAVY', 'FORTIFY', 'TAX', 'INVEST', 'REFORM', 'REPRESS', 'PROCLAIM', 'UNKNOWN'], ['WAR']];
+function step(prev, human) { // pure: (state, orders) -> next state + dispatches + trace
+  const s = structuredClone(prev), D = [], T = [], orders = {};
+  s.human = human ? human.who : null; s.pend = s.next; s.next = []; s.changed = [];
+  for (const c of alive(s)) {
+    const you = s.human === c, text = you ? human.text : aiOrders(s, c).join(' '), p = parse(text, c, s);
+    orders[c] = p.intents;
+    T.push(`[parse] ${S(c)}${you ? ' (you)' : ' (AI)'}: “${text}”`, `   → ${p.intents.map(fmt).join(' · ') || 'nothing'}${p.notes.length ? '  [' + p.notes.join('; ') + ']' : ''}`);
+  }
+  for (const ph of PHASES) for (const c of CODES) for (const it of orders[c] || []) if (ph.includes(it.id) && s.n[c].alive) act(s, c, it, D, T);
+  for (const p of Object.keys(s.wars)) battle(s, p, D, T);
+  endTurn(s, D, T);
+  s.year++;
+  return {s, D, T};
+}
+
+/* ---------- the record: the same engine, run with nobody's orders ---------- */
+const ghost = [{s: initState(), D: null}];
+function ghostAt(i) { while (ghost.length <= i + 1) { const g = ghost[ghost.length - 1], r = step(g.s, null); g.D = r.D; ghost.push({s: r.s, D: null}); } return ghost[i]; }
+const notable = d => !!d.key && /^(war|ally|annex|rev|peace|embargo|trade|reform|gov|break)/.test(d.key);
+const involves = (key, c) => key.split(':')[1].includes(c);
+function recordFor(c, upto) { const out = []; for (let y = Y0; y < upto; y++) for (const d of ghostAt(y - Y0).D) if (notable(d) && involves(d.key, c)) out.push(`${y}: ${d.text}`); return out; }
+function divergence(s) {
+  const g = ghostAt(s.year - Y0).s, sd = (A, B) => A.filter(x => !B.includes(x)).length + B.filter(x => !A.includes(x)).length;
+  const moved = HEX.filter(h => s.owner[h.k] !== g.owner[h.k]).length;
+  const pol = sd(Object.keys(s.wars), Object.keys(g.wars)) + sd(s.allies, g.allies) + CODES.filter(c => s.n[c].gov !== g.n[c].gov || s.n[c].alive !== g.n[c].alive).length;
+  return {pct: Math.round(100 * (0.6 * Math.min(1, 3 * moved / HEX.length) + 0.4 * Math.min(1, pol / 6))), moved, pol};
+}
+function holds(s, key) { // a recorded event whose outcome is already true here (an alliance signed early) did not go missing
+  const [k, v] = key.split(':'), [a, b] = v.split(/[|<>]/), g = ghostAt(s.year - Y0).s;
+  return k === 'ally' ? allied(s, a, b) : k === 'war' ? atWar(s, a, b) : k === 'trade' || k === 'embargo' ? has(s[k], a, b)
+    : k === 'annex' ? !s.n[b].alive : k === 'reform' ? s.n[a].reformed : k === 'rev' || k === 'gov' ? s.n[a].gov === g.n[a].gov : false;
+}
+const dvLabel = p => p === 0 ? 'Faithful to the record' : p < 15 ? 'A small branch' : p < 40 ? 'A different decade' : p < 70 ? 'A different century' : 'Unrecognizable';
+
+/* ---------- UI ---------- */
+let player = null, sel = null, hist = [], branches = [];
+const cur = () => hist[hist.length - 1].s;
+function start(c) { player = sel = c; hist = [{s: initState(), D: [], T: []}]; branches = []; $('#orders').value = ''; $('#status').textContent = ''; render(); $('#orders').focus(); }
+function advance() {
+  const s0 = cur(); if (!s0.n[player].alive) return;
+  const text = $('#orders').value.trim().slice(0, 600), r = step(s0, text ? {who: player, text} : null), gd = ghostAt(s0.year - Y0).D;
+  const lk = new Set(r.D.filter(notable).map(d => d.key)), gk = new Set(gd.filter(notable).map(d => d.key));
+  for (const d of r.D) if (notable(d)) d.tag = gk.has(d.key) ? 'rec' : 'div';
+  const lost = gd.filter(d => notable(d) && !lk.has(d.key) && !holds(r.s, d.key));
+  for (const d of lost) r.D.push({icon: '✕', text: `In the record: ${d.text}`, tag: 'lost'});
+  const dv = divergence(r.s);
+  r.T.push(`[record] ${s0.year}: kept ${[...lk].filter(k => gk.has(k)).length}, missing ${lost.length}, new ${[...lk].filter(k => !gk.has(k)).length} · divergence ${dv.pct}% (${dv.moved} provinces, ${dv.pol} political differences)`);
+  hist.push({s: r.s, D: r.D, T: r.T, orders: text});
+  $('#orders').value = '';
+  render();
+  $('#status').textContent = `${s0.year} resolved · ${r.D.length} dispatches · divergence ${dv.pct}%`;
+}
+function render() {
+  const s = cur(), dv = divergence(s), alive0 = s.n[player].alive;
+  $('#yr').textContent = $('#oy').textContent = s.year;
+  $('#dvp').textContent = dv.pct + '%'; $('#dvbar').style.width = dv.pct + '%'; $('#dvl').textContent = dvLabel(dv.pct);
+  $('#go').textContent = alive0 ? `Advance to ${s.year + 1} ▸` : 'Your nation has fallen. Rewind below.';
+  $('#go').disabled = $('#orders').disabled = !alive0;
+  renderMap(s); renderMe(s); renderInfo(s); renderLog(); renderTimeline(); renderExamples(s); preview();
+  const T = hist[hist.length - 1].T;
+  $('#trace').innerHTML = T.length ? T.map(l => `<span class="${(l.match(/^\[(\w+)/) || [])[1] || ''}">${esc(l)}</span>`).join('\n') : 'No year resolved yet.';
+}
+function renderMap(s) {
+  let polys = '', border = '', coast = '', marks = '';
+  const f = v => v.toFixed(1);
+  for (const h of HEX) {
+    const o = s.owner[h.k];
+    polys += `<polygon class="hex${o === sel ? ' sel' : ''}${s.changed.includes(h.k) ? ' flash' : ''}" data-c="${o}" fill="${NATIONS[o].color}" points="${[0, 1, 2, 3, 4, 5].map(i => corner(h, i).map(f).join(',')).join(' ')}"><title>${place(h.k)}, ${esc(fullName(s, o))}</title></polygon>`;
+    nbrs(h).forEach((k, i) => {
+      const o2 = s.owner[k]; if (o2 === o || (o2 && k < h.k)) return;
+      const a = corner(h, i), b = corner(h, (i + 1) % 6), seg = `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`;
+      if (o2) border += seg; else coast += seg;
+    });
+  }
+  for (const p of Object.keys(s.wars)) { // a crossed-swords marker on the middle of each land front
+    const [a, b] = p.split('|'), mids = [];
+    for (const h of HEX) if (s.owner[h.k] === a) nbrs(h).forEach((k, i) => { if (s.owner[k] === b) { const c1 = corner(h, i), c2 = corner(h, (i + 1) % 6); mids.push([(c1[0] + c2[0]) / 2, (c1[1] + c2[1]) / 2]); } });
+    const m = mids[Math.floor(mids.length / 2)];
+    if (m) marks += `<text class="war" x="${f(m[0])}" y="${f(m[1] + 5)}">⚔</text>`;
+  }
+  for (const c of alive(s)) {
+    const hs = hexesOf(s, c), cap = BYK[s.n[c].cap];
+    const cx = hs.reduce((t, h) => t + h.x, 0) / hs.length, cy = hs.reduce((t, h) => t + h.y, 0) / hs.length;
+    marks += `<circle class="cap" cx="${f(cap.x)}" cy="${f(cap.y)}" r="4.5"/><text class="lbl" x="${f(cx)}" y="${f(cy + 4)}" font-size="${f(Math.min(15, 8 + hs.length / 4))}">${c === player ? '★ ' : ''}${S(c).toUpperCase()}</text>`;
+  }
+  $('#map').innerHTML = `<g>${polys}</g><path class="border" d="${border}"/><path class="coast" d="${coast}"/>${marks}`;
+}
+const stat = (k, v) => `<div><span class="k">${k}</span><b>${v}</b></div>`;
+function renderMe(s) {
+  const n = s.n[player];
+  const rows = CODES.filter(c => c !== player).map(c => {
+    const r = rel(s, player, c), tags = s.n[c].alive ? [atWar(s, player, c) && 'war', allied(s, player, c) && 'ally', has(s.trade, player, c) && 'trade', has(s.embargo, player, c) && 'embargo'].filter(Boolean) : ['gone'];
+    return `<button class="rel${c === sel ? ' on' : ''}" data-c="${c}" aria-label="Inspect ${S(c)}"><i class="sw" style="background:${NATIONS[c].color}"></i><span>${S(c)}</span><span class="rb"><i style="left:${r < 0 ? 50 + r / 2 : 50}%;width:${Math.abs(r) / 2}%;background:${r < 0 ? '#b5523b' : '#5d8a55'}"></i></span><em>${r > 0 ? '+' : ''}${r}</em><span>${tags.map(t => `<span class="st ${t}">${t}</span>`).join('')}</span></button>`;
+  }).join('');
+  $('#me').innerHTML = `<div class="nm"><i class="sw" style="background:${NATIONS[player].color}"></i><b>You rule the ${esc(fullName(s, player))}</b><small>${esc(rulerName(s, player))}${n.alive ? '' : ' · fallen'}</small></div>
+    <div class="stats">${stat('Provinces', hexesOf(s, player).length)}${stat('Army', n.army)}${stat('Navy', n.navy)}${stat('Treasury', n.treasury)}${stat('Stability', n.stability)}${stat('Notoriety', n.notoriety)}</div>
+    <div class="k">Relations · click to inspect</div><div class="rels">${rows}</div>`;
+}
+function renderInfo(s) {
+  const c = sel, n = s.n[c], rec = recordFor(c, 1790).slice(0, 4);
+  const mine = hist.flatMap((h, i) => i ? h.D.filter(d => notable(d) && involves(d.key, c)).map(d => `${h.s.year - 1}: ${d.text}`) : []).slice(-4);
+  const li = a => a.map(x => `<li>${esc(x)}</li>`).join('');
+  $('#info').innerHTML = `<div class="nm"><i class="sw" style="background:${NATIONS[c].color}"></i><b>${esc(fullName(s, c))}</b><small>${n.alive ? esc(rulerName(s, c)) + ', ' + NATIONS[c].blurb : 'annexed, no longer on the map'}</small></div>
+    ${n.alive ? `<div class="stats">${stat('Provinces', hexesOf(s, c).length)}${stat('Army', n.army)}${stat('Navy', n.navy)}${stat('Treasury', n.treasury)}${stat('Stability', n.stability)}${c === player ? stat('Notoriety', n.notoriety) : stat('Toward you', rel(s, player, c))}</div>` : ''}
+    <div class="k">In the record, 1781 to 1789</div><ul class="mini">${li(rec) || '<li>Nothing of note.</li>'}</ul>
+    <div class="k">In your timeline</div><ul class="mini">${li(mine) || '<li>Nothing yet.</li>'}</ul>`;
+}
+function renderLog() {
+  const names = {rec: 'as recorded', div: 'diverges', lost: 'did not happen'};
+  $('#log').innerHTML = hist.slice(1).map(h => `<section><h4>${h.s.year - 1} <small>${h.orders ? '“' + esc(h.orders.length > 80 ? h.orders.slice(0, 80) + '…' : h.orders) + '”' : 'no orders: your court followed the record'}</small></h4><ul>${h.D.map(d => `<li class="${d.tag || ''}"><span class="ic">${d.icon}</span>${esc(d.text)}${d.tag ? `<span class="tag ${d.tag}">${names[d.tag]}</span>` : ''}</li>`).join('')}</ul></section>`).reverse().join('') || '<p class="empty">Write orders, or advance with none to watch the record unfold.</p>';
+}
+function renderTimeline() {
+  $('#tl').innerHTML = hist.map((h, i) => `<button data-i="${i}" class="${i === hist.length - 1 ? 'on' : ''}" title="Rewind to ${h.s.year}">${h.s.year}<small>${divergence(h.s).pct}%</small></button>`).join('<span class="ln"></span>');
+  $('#br').innerHTML = branches.length ? '<span class="k">Abandoned branches</span>' + branches.map((b, k) => `<button data-b="${k}">↺ to ${b[b.length - 1].s.year}, ${divergence(b[b.length - 1].s).pct}% off the record</button>`).join('') : '<span class="k">Click any year to rewind. The future you abandon is kept as a branch.</span>';
+}
+function renderExamples(s) {
+  const o = alive(s).filter(x => x !== player);
+  if (!o.length) { $('#ex').innerHTML = ''; return; }
+  const byRel = [...o].sort((a, b) => rel(s, player, b) - rel(s, player, a)), friend = byRel[0], third = byRel[1] || friend;
+  const rival = [...o].sort((a, b) => (borders(s, player, b) - borders(s, player, a)) || rel(s, player, a) - rel(s, player, b))[0];
+  const ex = [`Ally with ${S(friend)} against ${S(rival)}.`, `Declare war on ${S(rival)} and fortify the frontier.`, `Send an envoy to ${S(third)}, then sign a trade pact with them.`, `Spread rumors in ${S(rival)}; raise taxes.`, 'Grant a constitution and invest in canals.', 'Proclaim an empire.'];
+  $('#ex').innerHTML = ex.map(e => `<button class="exb" type="button">${esc(e)}</button>`).join('');
+}
+function preview() {
+  const t = $('#orders').value;
+  if (!t.trim()) { $('#pv').innerHTML = '<span class="hint">Blank orders: your court follows the recorded chronicle this year.</span>'; return; }
+  const p = parse(t, player, cur());
+  $('#pv').innerHTML = p.intents.map(it => it.id === 'UNKNOWN' ? `<span class="chip bad">not understood: “${esc(it.w)}”</span>`
+    : `<span class="chip${it.inferred ? ' warn' : ''}">${it.id}${it.t.length ? ' → ' + it.t.map(S).join(', ') : ''}${it.vs.length ? ` <i>vs ${it.vs.map(S).join(', ')}</i>` : ''}${it.form ? ` <i>${it.form}</i>` : ''}<i>${it.inferred ? 'guessed target, ' : it.ref ? '“them”, ' : ''}${Math.round(it.conf * 100)}%</i></span>`).join('')
+    + p.notes.map(x => `<span class="chip warn">${esc(x)}</span>`).join('');
+}
+function openPicker() {
+  const s = ghost[0].s;
+  $('#pickList').innerHTML = CODES.map(c => `<button data-c="${c}"><b><i class="sw" style="background:${NATIONS[c].color}"></i>${esc(fullName(s, c))}</b><small>${esc(rulerName(s, c))}, ${NATIONS[c].blurb}</small><span class="rec">${recordFor(c, 1788).slice(0, 2).map(esc).join('<br>') || 'The record is quiet about it.'}</span></button>`).join('');
+  $('#pick').showModal();
+}
+const pickFrom = (e, fn) => { const b = e.target.closest('[data-c]'); if (b) fn(b.dataset.c); };
+$('#orders').addEventListener('input', preview);
+$('#orders').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); advance(); } });
+$('#go').addEventListener('click', advance);
+$('#ex').addEventListener('click', e => { const b = e.target.closest('.exb'); if (!b) return; const ta = $('#orders'); ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + b.textContent; ta.focus(); preview(); });
+$('#map').addEventListener('click', e => pickFrom(e, c => { if (player) { sel = c; render(); } }));
+$('#me').addEventListener('click', e => pickFrom(e, c => { sel = c; render(); }));
+const keepBranch = h => branches.some(b => b[h.length - 1] === h.at(-1)) ? branches : [...branches, h].slice(-6); // a prefix of a kept branch is not a new branch
+$('#tl').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b || +b.dataset.i >= hist.length - 1) return; branches = keepBranch(hist); hist = hist.slice(0, +b.dataset.i + 1); render(); });
+$('#br').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; const other = branches[+b.dataset.b]; branches = keepBranch(hist).filter(x => x !== other); hist = other; render(); });
+$('#change').addEventListener('click', openPicker);
+$('#pickList').addEventListener('click', e => pickFrom(e, c => { $('#pick').close(); start(c); }));
+$('#pick').addEventListener('close', () => { if (!player) start('C'); });
+renderMap(ghost[0].s);
+openPicker();
+</script>
+</body>
+</html>
