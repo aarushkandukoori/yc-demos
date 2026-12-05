@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preflight · a toy credit-box rule checker for CRE loan files</title>
+<style>
+:root{--bg:#f2f3ee;--panel:#fff;--ink:#15181c;--mute:#5f6672;--line:#e1e3da;--soft:#f7f8f3;--acc:#2f5bb7;--pass:#177245;--fail:#c2370f;--stale:#b25e09;--miss:#6b46c1}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+code,.ev,.ds,time,.kv b,.prm b,.closebox b{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 24px;background:#fff;border-bottom:1px solid var(--line)}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--ink);display:grid;place-items:center;flex:none}
+.top h1{font-size:17px;margin:0;letter-spacing:-.01em}
+.top p{margin:0;color:var(--mute);font-size:13px}
+.pills{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pills span{font-size:11.5px;border:1px solid var(--line);border-radius:99px;padding:3px 9px;color:var(--mute);background:var(--soft)}
+.how{display:flex;flex-wrap:wrap;gap:6px 22px;padding:9px 24px;font-size:12.5px;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line)}
+.how b{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--ink);color:#fff;font-size:10.5px;margin-right:6px}
+.grid{display:grid;grid-template-columns:268px minmax(0,1fr) 340px;gap:16px;align-items:start;max-width:1460px;margin:0 auto;padding:16px 24px}
+@media (max-width:1180px){.grid{grid-template-columns:1fr}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.panel h2{margin:0 0 10px;font-size:11px;font-weight:650;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:4px}.ph h2{margin:0}.ph .sm{margin-left:auto;text-align:right}
+.sm{font-size:11.5px;color:var(--mute)}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;font-size:12.5px;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--ink)}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.deal{display:grid;grid-template-columns:1fr auto;gap:2px 8px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:8px}
+.deal:hover{border-color:#b9bdb2}.deal.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.dn{font-weight:600}.dm{grid-column:1/-1;font-size:11.5px;color:var(--mute)}
+.dots{grid-column:1/-1;display:flex;gap:3px;margin-top:5px}
+.dots i{flex:1;height:5px;border-radius:2px;background:var(--pass)}
+.chip{align-self:start;font-size:11px;font-weight:650;border-radius:99px;padding:1px 8px}
+.chip.ok{background:#e2f3e9;color:var(--pass)}.chip.bad{background:#fcebe4;color:var(--fail)}
+.rule.fail .ico,.dots i.fail,.doc.fail .dd{background:var(--fail)}
+.rule.stale .ico,.dots i.stale,.doc.stale .dd{background:var(--stale)}
+.rule.missing .ico,.dots i.missing,.doc.missing .dd{background:var(--miss)}
+.prog{font-weight:600;margin:-4px 0 10px}
+.seg{margin-bottom:12px}
+.seg div{display:flex;margin-top:4px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:5px 0;font-size:12.5px}
+.seg button.on{background:var(--ink);color:#fff}
+.prm{display:block;margin-bottom:9px;font-size:12.5px}
+.prm span{display:flex;justify-content:space-between}.prm b{font-weight:600}
+.prm input{width:100%;margin:2px 0 0;accent-color:var(--ink)}
+.dh{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start}
+.dh h3{margin:0;font-size:20px;letter-spacing:-.015em}
+.closebox{display:flex;align-items:center;gap:6px;padding:4px;border-radius:9px}
+.closebox:hover{background:#eef3fd}
+.closebox b{font-size:13px;min-width:96px;text-align:center}
+.kv{display:flex;flex-wrap:wrap;gap:8px 26px;margin-top:12px}
+.kv div{font-size:11.5px;color:var(--mute)}.kv b{display:block;font-size:14.5px;color:var(--ink);font-weight:600}
+.meter{height:7px;border-radius:99px;background:#eceee7;margin-top:14px;overflow:hidden}
+.meter span{display:block;height:100%;background:var(--pass);transition:width .45s ease}
+.meter.bad span{background:var(--fail)}.meter.amber span{background:var(--stale)}
+.sum{margin-top:8px;font-weight:600}.sum.ok{color:var(--pass)}.sum.bad{color:var(--fail)}.sum.amber{color:var(--stale)}
+.rule{display:grid;grid-template-columns:22px minmax(0,1fr) auto 56px;gap:10px;align-items:start;padding:10px 6px;border-top:1px solid var(--line);border-radius:6px}
+.rule:first-child{border-top:0}
+.ico{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--pass);color:#fff;font:700 12px/1 system-ui,sans-serif}
+.rl{font-weight:600}.ev{font-size:11.5px;color:var(--mute);margin-top:2px;overflow-wrap:anywhere}
+.wn{font-size:12px;color:var(--stale);margin-top:3px}
+.rd{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px;max-width:160px}
+.rd code{font-size:10.5px;padding:1px 5px;border-radius:4px;background:var(--soft);border:1px solid var(--line);color:var(--mute)}
+.rd code.t{color:var(--acc);border-color:#c9d6f2;background:#eef3fd}
+.st{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-align:right;color:var(--pass);padding-top:3px}
+.rule.fail .st{color:var(--fail)}.rule.stale .st{color:var(--stale)}.rule.missing .st{color:var(--miss)}
+.rule.dep{background:#eef3fd;box-shadow:inset 3px 0 0 var(--acc)}
+.rule.flash{animation:fl 1.6s ease-out}
+@keyframes fl{0%,25%{background:#fff1bd}100%{background:transparent}}
+.rule.pending .ico{background:#cfd3cb}
+.rule.pending .ev,.rule.pending .st,.rule.pending .win,.rule.pending .wn{visibility:hidden}
+.rule.pending .rl::after{content:" checking...";font-weight:400;color:var(--mute)}
+.win{position:relative;height:6px;max-width:440px;margin:18px 0 16px;border-radius:3px;background:#f6d9cc}
+.win .in{position:absolute;top:0;bottom:0;left:0;border-radius:3px;background:#bfe3cd}
+.mk{position:absolute;top:-4px;width:2px;height:14px;margin-left:-1px;background:var(--ink)}
+.mk::after{content:attr(data-l);position:absolute;top:-15px;left:50%;transform:translateX(-50%);font:10px/1 system-ui,sans-serif;color:var(--mute);white-space:nowrap}
+.mk.c{background:var(--acc)}.mk.c::after{top:17px;color:var(--acc)}
+.mk.c.late{background:var(--fail)}.mk.c.late::after{color:var(--fail)}
+.doc{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:start;padding:7px 6px;border-top:1px solid var(--line);border-radius:6px;font-size:13px}
+.doc:first-child{border-top:0}.doc:hover,.doc:focus{background:var(--soft);outline:none}
+.dd{width:8px;height:8px;border-radius:50%;background:var(--pass);margin-top:6px}
+.doc.missing .dt{color:var(--miss)}
+.dt em{font-style:normal;font-size:10px;font-weight:700;background:var(--ink);color:#fff;border-radius:4px;padding:0 4px;margin-left:4px}
+.ds{font-size:11px;color:var(--mute);overflow-wrap:anywhere}
+.dw{font-size:10.5px;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.fuh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.msg{white-space:pre-wrap;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5}
+.act{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;font-size:12.5px}
+.desk{margin-top:12px;padding-top:10px;border-top:1px dashed #cfd2c8}
+.okc{color:var(--pass)}.amc{color:var(--stale)}
+#log{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto;font-size:12px}
+#log li{display:grid;grid-template-columns:38px 1fr;gap:6px;padding:7px 0;border-top:1px solid var(--line)}
+#log li:first-child{border-top:0}
+#log time{color:var(--mute);font-size:11px;padding-top:1px}
+#log code{font-size:11px}
+.tg{display:inline-block;font-size:10.5px;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-right:5px}
+footer{padding:14px 24px 30px;text-align:center;font-size:12.5px;color:var(--mute)}
+@media (max-width:640px){.rd{display:none}.rule{grid-template-columns:22px minmax(0,1fr) 56px}.top,.how,.grid{padding-left:12px;padding-right:12px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M4.5 12.5l4.5 4.5L19.5 6.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div><h1>Preflight</h1><p>A toy credit-box rule checker for commercial real estate loan files</p></div>
+  <div class="pills"><span>Synthetic sample data</span><span>Runs entirely in your browser</span><button class="btn" data-act="reset">Reset</button></div>
+</header>
+<div class="how"><span><b>1</b>Pick a file</span><span><b>2</b>Hover a document to see which rules read it</span><span><b>3</b>Slip the close date or drag a credit-box slider</span><span><b>4</b>Play the borrower: only rules that read the new file re-run</span></div>
+<main class="grid">
+  <div class="col">
+    <section class="panel"><h2>Pipeline</h2><div id="pipe"></div></section>
+    <section class="panel"><h2>Credit box</h2><div id="box"></div></section>
+  </div>
+  <div class="col">
+    <section class="panel" id="head"></section>
+    <section class="panel"><div class="ph"><h2>Rule check</h2><span class="sm" id="lastRun"></span><button class="btn" data-act="run">Run full check</button></div><div id="rules"></div></section>
+  </div>
+  <div class="col">
+    <section class="panel"><h2>Documents in file</h2><div id="docs"></div><p class="sm" style="margin:8px 0 0">Hover a document (or the close date): the rules that read it light up.</p></section>
+    <section class="panel"><h2>Next actions</h2><div id="fu"></div></section>
+    <section class="panel"><h2>Audit trail</h2><ol id="log"></ol></section>
+  </div>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Corlen. Not affiliated with Corlen. Every borrower, property and number here is synthetic, and nothing leaves your browser.</footer>
+<script>
+'use strict';
+const DAY = 864e5, D = (y, m, d) => Date.UTC(y, m - 1, d), TODAY = D(2026, 12, 7);
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+const money = n => '$' + Math.round(n).toLocaleString('en-US');
+const fmtD = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
+const short = t => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+const age = (a, b) => Math.round((b - a) / DAY);
+const fms = ms => ms < 0.1 ? 'under 0.1 ms' : ms.toFixed(1) + ' ms';
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const ICON = {pass: '✓', fail: '✕', stale: '!', missing: '?'};
+const S = {anchor: 'close', sel: 'wharf', log: [], clock: 9 * 60, snap: null, last: null};
+
+// Credit-box settings a lender can edit. Each rule declares which settings it uses.
+const PARAMS = {
+  maxLTV: {label: 'Max loan-to-value', min: 60, max: 85, step: 1, f: v => v + '%'},
+  maxLTC: {label: 'Max loan-to-cost', min: 70, max: 95, step: 1, f: v => v + '%'},
+  maxARV: {label: 'Max loan-to-ARV', min: 55, max: 80, step: 1, f: v => v + '%'},
+  minDSCR: {label: 'Min DSCR', min: 1, max: 1.5, step: 0.05, f: v => v.toFixed(2) + 'x'},
+  minFICO: {label: 'Min guarantor FICO', min: 620, max: 780, step: 5, f: v => String(v)},
+  minLiq: {label: 'Liquidity, % of loan', min: 0, max: 25, step: 1, f: v => v + '%'},
+  reserveMo: {label: 'Reserves, months of PITIA', min: 0, max: 12, step: 1, f: v => v + ' mo'},
+  minExp: {label: 'Completed projects, 36 mo', min: 0, max: 6, step: 1, f: v => String(v)},
+  apprDays: {label: 'Appraisal max age', min: 30, max: 180, step: 5, f: v => v + ' d'},
+  creditDays: {label: 'Credit report max age', min: 30, max: 120, step: 5, f: v => v + ' d'},
+  bankDays: {label: 'Bank statement max age', min: 30, max: 90, step: 5, f: v => v + ' d'},
+  rentDays: {label: 'Rent roll max age', min: 30, max: 90, step: 5, f: v => v + ' d'},
+  gsDays: {label: 'Good standing max age', min: 10, max: 60, step: 5, f: v => v + ' d'},
+};
+const PROGRAMS = {
+  bridge: {name: 'Value-add bridge, 18-month', short: 'Bridge',
+    p: {maxLTC: 85, maxARV: 70, minFICO: 680, minLiq: 10, minExp: 2, apprDays: 120, creditDays: 90, bankDays: 60, gsDays: 30},
+    rules: ['ltc', 'arv', 'fico', 'liq', 'exp', 'entity', 'ins', 'f_appr', 'f_credit', 'f_bank', 'f_gs']},
+  dscr: {name: 'DSCR rental, 30-year', short: 'DSCR',
+    p: {maxLTV: 75, minDSCR: 1.2, minFICO: 700, reserveMo: 6, apprDays: 120, creditDays: 90, rentDays: 60},
+    rules: ['ltv', 'dscr', 'fico', 'reserves', 'leases', 'entity', 'ins', 'f_appr', 'f_credit', 'f_rent']},
+};
+// Who fixes a document when a rule flags it: the borrower (goes in the follow-up) or the desk.
+const DOCS = {
+  app: {name: 'Loan application', who: 'desk', act: 'Update application'},
+  appraisal: {name: 'Appraisal', who: 'desk', act: 'Order recert of value'},
+  credit: {name: 'Credit report', who: 'desk', act: 'Re-pull credit'},
+  bank: {name: 'Bank statement', who: 'borrower', noun: 'a bank statement'},
+  track: {name: 'Track record', who: 'borrower', noun: 'a schedule of completed projects'},
+  entity: {name: 'Entity docs + good standing', who: 'desk', act: 'Pull good standing'},
+  title: {name: 'Title commitment', who: 'desk', act: 'Request title update'},
+  insurance: {name: 'Insurance binder', who: 'borrower', noun: 'an insurance binder'},
+  rentroll: {name: 'Rent roll', who: 'borrower', noun: 'an updated rent roll'},
+  leases: {name: 'Signed leases', who: 'borrower', noun: 'signed leases for every occupied unit'},
+};
+
+const pmt = (L, rate) => { const r = rate / 1200; return L * r / (1 - Math.pow(1 + r, -360)); };
+const pitia = (d, L) => { const a = d.docs.app.f; return pmt(L, a.rate) + (a.taxes + a.premium) / 12; };
+const inPlace = d => d.docs.rentroll.f.units.reduce((s, u) => s + (u.leased ? u.rent : 0), 0);
+const norm = s => s.toLowerCase().replace(/[.,]/g, '').replace(/\bst\b/g, 'street').replace(/\s+/g, ' ').trim();
+
+// A freshness rule: the document must not be older than the limit, measured to the target close (or to today).
+function fresh(doc, param, label) {
+  return {label, reads: [doc, 'close'], uses: [param], fresh: doc, run(d, p) {
+    const x = d.docs[doc], lim = p[param], toClose = S.anchor === 'close', at = toClose ? d.close : TODAY;
+    const a = age(x.date, at), until = x.date + lim * DAY;
+    const ev = `dated ${short(x.date)} · ${a} d old ${toClose ? 'at close' : 'today'} · max ${lim} d`;
+    if (a <= lim) return {s: 'pass', ev, until, warn: !toClose && until < d.close ? `Ages out ${short(until)}, ${age(until, d.close)} d before the ${short(d.close)} close` : ''};
+    // If even a copy dated today would be too old at close, no button can fix it until the cutoff date.
+    const cut = at - lim * DAY, k = DOCS[doc];
+    return {s: 'stale', ev, until, fix: {doc, wait: cut > TODAY ? cut : 0, ask: k.who === 'borrower'
+      ? `${cap(k.noun)} dated ${fmtD(cut)} or later (the one on file is from ${fmtD(x.date)}).`
+      : `On file from ${fmtD(x.date)}; needs ${fmtD(cut)} or later.`}};
+  }};
+}
+
+// Every rule lists the documents it reads. That list is the dependency graph behind incremental re-checks.
+const RULES = {
+  ltv: {label: 'Loan-to-value', reads: ['app', 'appraisal'], uses: ['maxLTV'], loan: 1, size: 1, run(d, p, L) {
+    const v = Math.min(d.docs.app.f.price, d.docs.appraisal.f.asIs), x = L / v * 100;
+    return {s: x <= p.maxLTV + 1e-9 ? 'pass' : 'fail', ev: `${money(L)} / ${money(v)} (lesser of price, as-is value) = ${x.toFixed(1)}% · max ${p.maxLTV}%`};
+  }},
+  ltc: {label: 'Loan-to-cost', reads: ['app'], uses: ['maxLTC'], loan: 1, size: 1, run(d, p, L) {
+    const a = d.docs.app.f, c = a.price + a.rehab, x = L / c * 100;
+    return {s: x <= p.maxLTC + 1e-9 ? 'pass' : 'fail', ev: `${money(L)} / ${money(c)} price + rehab = ${x.toFixed(1)}% · max ${p.maxLTC}%`};
+  }},
+  arv: {label: 'Loan-to-ARV', reads: ['app', 'appraisal'], uses: ['maxARV'], loan: 1, size: 1, run(d, p, L) {
+    const v = d.docs.appraisal.f.arv, x = L / v * 100;
+    return {s: x <= p.maxARV + 1e-9 ? 'pass' : 'fail', ev: `${money(L)} / ${money(v)} after-repair value = ${x.toFixed(1)}% · max ${p.maxARV}%`};
+  }},
+  dscr: {label: 'Debt service coverage', reads: ['app', 'rentroll'], uses: ['minDSCR'], loan: 1, size: 1, run(d, p, L) {
+    const rent = inPlace(d), m = pitia(d, L), x = rent / m;
+    return {s: x >= p.minDSCR - 1e-9 ? 'pass' : 'fail', ev: `${money(rent)} in-place rent / ${money(m)} PITIA = ${x.toFixed(2)}x · min ${p.minDSCR.toFixed(2)}x`};
+  }},
+  fico: {label: 'Guarantor credit score', reads: ['credit'], uses: ['minFICO'], run(d, p) {
+    const f = d.docs.credit.f.fico, ok = f >= p.minFICO;
+    return {s: ok ? 'pass' : 'fail', ev: `FICO ${f} · min ${p.minFICO}`, desk: ok ? '' : 'Below the box: needs an exception or a stronger guarantor'};
+  }},
+  liq: {label: 'Verified liquidity', reads: ['bank', 'app'], uses: ['minLiq'], loan: 1, run(d, p, L) {
+    const b = d.docs.bank.f.bal, need = L * p.minLiq / 100, ev = `${money(b)} verified · needs ${money(need)} (${p.minLiq}% of loan)`;
+    return b >= need ? {s: 'pass', ev} : {s: 'fail', ev, fix: {doc: 'bank', need, ask: `Statements showing at least ${money(need)} in liquid funds (we have ${money(b)} verified).`}};
+  }},
+  reserves: {label: 'Reserves', reads: ['bank', 'app'], uses: ['reserveMo'], loan: 1, run(d, p, L) {
+    const b = d.docs.bank.f.bal, m = pitia(d, L), need = m * p.reserveMo, ev = `${money(b)} = ${(b / m).toFixed(1)} months of ${money(m)} PITIA · min ${p.reserveMo}`;
+    return b >= need ? {s: 'pass', ev} : {s: 'fail', ev, fix: {doc: 'bank', need, ask: `Statements showing at least ${money(need)} in reserves, ${p.reserveMo} months of payments (we have ${money(b)}).`}};
+  }},
+  exp: {label: 'Sponsor experience', reads: ['track'], uses: ['minExp'], run(d, p) {
+    const n = d.docs.track.f.done, ok = n >= p.minExp;
+    return {s: ok ? 'pass' : 'fail', ev: `${n} completed projects in 36 months · min ${p.minExp}`, desk: ok ? '' : 'Short on experience: exception or an experienced co-guarantor'};
+  }},
+  leases: {label: 'Lease for every occupied unit', reads: ['rentroll', 'leases'], uses: [], run(d) {
+    const occ = d.docs.rentroll.f.units.filter(u => u.leased).map(u => u.u), have = d.docs.leases.f.units, gap = occ.filter(u => !have.includes(u));
+    return gap.length
+      ? {s: 'missing', ev: `${occ.length} occupied units on the rent roll · leases on file for ${have.join(', ')}`, fix: {doc: 'leases', ask: `The signed lease for unit ${gap.join(', ')}.`}}
+      : {s: 'pass', ev: `Leases on file for all ${occ.length} occupied units`};
+  }},
+  ins: {label: 'Insurance in force past close', win: 'insurance binder', reads: ['insurance', 'close'], uses: [], run(d) {
+    const t = d.docs.insurance.f.thru, need = d.close + 30 * DAY, ev = `in force through ${fmtD(t)} · needs ${fmtD(need)} or later`;
+    return t >= need ? {s: 'pass', ev, until: t - 30 * DAY} : {s: 'fail', ev, fix: {doc: 'insurance', ask: `An insurance binder in force through at least ${fmtD(need)}.`}};
+  }},
+  entity: {label: 'Borrower name matches across docs', reads: ['app', 'entity', 'title', 'insurance'], opt: ['title', 'insurance'], uses: [], run(d) {
+    const want = d.docs.app.f.entity, src = [['entity', 'name'], ['title', 'vesting'], ['insurance', 'insured']].filter(([k]) => d.docs[k]);
+    const bad = src.find(([k, f]) => norm(d.docs[k].f[f]) !== norm(want)), pend = ['title', 'insurance'].filter(k => !d.docs[k]);
+    if (bad) {
+      const [k, f] = bad, got = d.docs[k].f[f];
+      return {s: 'fail', ev: `${DOCS[k].name} names "${got}" · application says "${want}"`, fix: {doc: k, ask: `A corrected ${DOCS[k].name.toLowerCase()} naming ${want} (the one we got names ${got}).`}};
+    }
+    return {s: 'pass', ev: `"${want}" matches on ${src.length + 1} docs` + (pend.length ? ` · ${pend.map(k => DOCS[k].name.toLowerCase()).join(', ')} pending` : '')};
+  }},
+  f_appr: fresh('appraisal', 'apprDays', 'Appraisal age'),
+  f_credit: fresh('credit', 'creditDays', 'Credit report age'),
+  f_bank: fresh('bank', 'bankDays', 'Bank statement age'),
+  f_rent: fresh('rentroll', 'rentDays', 'Rent roll age'),
+  f_gs: fresh('entity', 'gsDays', 'Good standing age'),
+};
+
+// Synthetic files. "replies" are what the borrower sends back when you play the borrower.
+const DEALS = [
+  {id: 'wharf', name: 'Wharf Row mixed-use', short: 'Wharf Row', where: '3 retail + 6 apartments · Port Ellery, ME (sample)', prog: 'bridge', borrower: 'Ken Adeyemi', close: D(2026, 12, 22),
+    docs: {
+      app: {file: 'application.pdf', date: D(2026, 10, 14), f: {loan: 1720000, price: 1850000, rehab: 420000, entity: 'Wharf Row Holdings LLC'}},
+      appraisal: {file: 'appraisal_asis_arv.pdf', date: D(2026, 10, 20), f: {asIs: 1900000, arv: 2650000}},
+      credit: {file: 'credit_adeyemi.pdf', date: D(2026, 9, 28), f: {fico: 712}},
+      bank: {file: 'stmt_2026-09.pdf', date: D(2026, 10, 2), f: {bal: 236000}},
+      track: {file: 'track_record.xlsx', date: D(2026, 10, 14), f: {done: 3}},
+      entity: {file: 'oa_good_standing.pdf', date: D(2026, 11, 30), f: {name: 'Wharf Row Holdings, LLC'}},
+      title: {file: 'title_commitment.pdf', date: D(2026, 11, 12), f: {vesting: 'Wharf Row Holdings, L.L.C.'}},
+      insurance: null,
+    },
+    replies: {
+      bank: [{file: 'stmt_2026-11.pdf', date: D(2026, 12, 1), f: {bal: 241500}}],
+      insurance: [{file: 'binder_v1.pdf', date: D(2026, 12, 7), f: {insured: 'Wharf Row Partners LLC', thru: D(2027, 3, 1)}},
+        {file: 'binder_v2.pdf', date: D(2026, 12, 7), f: {insured: 'Wharf Row Holdings LLC', thru: D(2027, 3, 1)}}],
+    }},
+  {id: 'larkspur', name: 'Larkspur Court fourplex', short: 'Larkspur Ct', where: '4 units, 1 vacant · Larkin Falls, OH (sample)', prog: 'dscr', borrower: 'Dana Okafor', close: D(2026, 12, 30),
+    docs: {
+      app: {file: 'application.pdf', date: D(2026, 10, 28), f: {loan: 405000, price: 540000, rate: 7.25, taxes: 6240, premium: 2520, entity: 'Larkspur Rentals LLC'}},
+      appraisal: {file: 'appraisal.pdf', date: D(2026, 11, 5), f: {asIs: 532000}},
+      credit: {file: 'credit_okafor.pdf', date: D(2026, 11, 10), f: {fico: 731}},
+      bank: {file: 'stmt_checking_10.pdf', date: D(2026, 11, 18), f: {bal: 18400}},
+      rentroll: {file: 'rent_roll.xlsx', date: D(2026, 11, 2), f: {units: [
+        {u: '1A', rent: 1450, leased: true}, {u: '1B', rent: 1450, leased: true}, {u: '2A', rent: 1395, leased: true}, {u: '2B', rent: 1425, leased: false}]}},
+      leases: {file: 'leases_1A_1B.pdf', date: D(2026, 11, 2), f: {units: ['1A', '1B']}},
+      entity: {file: 'oa_larkspur.pdf', date: D(2026, 11, 20), f: {name: 'Larkspur Rentals, L.L.C.'}},
+      title: {file: 'title_commitment.pdf', date: D(2026, 11, 19), f: {vesting: 'Larkspur Rentals LLC'}},
+      insurance: {file: 'binder.pdf', date: D(2026, 11, 21), f: {insured: 'Larkspur Rentals LLC', thru: D(2027, 12, 15)}},
+    },
+    replies: {
+      bank: [{file: 'stmt_savings_11.pdf', date: D(2026, 12, 3), f: {bal: 24900}}],
+      leases: [{file: 'lease_2A.pdf', date: D(2026, 12, 7), f: {units: ['1A', '1B', '2A']}}],
+    }},
+  {id: 'cedar', name: 'Cedar Bend self-storage', short: 'Cedar Bend', where: '412 units · Cedar Bend, TX (sample)', prog: 'bridge', borrower: 'Sam Whitlock', close: D(2026, 12, 18),
+    docs: {
+      app: {file: 'application.pdf', date: D(2026, 10, 2), f: {loan: 2400000, price: 2900000, rehab: 300000, entity: 'Cedar Bend Storage Partners LLC'}},
+      appraisal: {file: 'appraisal.pdf', date: D(2026, 11, 1), f: {asIs: 3050000, arv: 3700000}},
+      credit: {file: 'credit_whitlock.pdf', date: D(2026, 9, 22), f: {fico: 745}},
+      bank: {file: 'stmt_2026-11.pdf', date: D(2026, 11, 25), f: {bal: 410000}},
+      track: {file: 'track_record.xlsx', date: D(2026, 10, 2), f: {done: 5}},
+      entity: {file: 'oa_good_standing.pdf', date: D(2026, 12, 1), f: {name: 'Cedar Bend Storage Partners LLC'}},
+      title: {file: 'title_commitment.pdf', date: D(2026, 11, 20), f: {vesting: 'Cedar Bend Storage Partners, LLC'}},
+      insurance: {file: 'binder.pdf', date: D(2026, 11, 22), f: {insured: 'Cedar Bend Storage Partners LLC', thru: D(2027, 11, 30)}},
+    },
+    replies: {}},
+];
+
+// ---- engine ----
+const cur = () => DEALS.find(d => d.id === S.sel);
+const ruleIds = d => PROGRAMS[d.prog].rules;
+const readers = (d, k) => ruleIds(d).filter(id => RULES[id].reads.includes(k));
+const who = r => r.fix && DOCS[r.fix.doc].who === 'borrower' ? 'borrower' : 'desk';
+const flipText = f => f.length ? ' · ' + f.join('; ') : ' · no status changes';
+
+function needAsk(d, k) {
+  if (k === 'insurance') return `An insurance binder naming ${d.docs.app.f.entity} as insured, in force through at least ${fmtD(d.close + 30 * DAY)}.`;
+  return DOCS[k].who === 'borrower' ? cap(DOCS[k].noun) + '.' : 'Not in the file yet.';
+}
+function runRule(id, d, L) {
+  const r = RULES[id], miss = r.reads.filter(k => k !== 'close' && !d.docs[k] && !(r.opt || []).includes(k));
+  if (miss.length) return {s: 'missing', ev: `${miss.map(k => DOCS[k].name).join(', ')}: not in file`, fix: {doc: miss[0], ask: needAsk(d, miss[0])}};
+  return r.run(d, PROGRAMS[d.prog].p, L ?? d.docs.app.f.loan);
+}
+// Re-run only the given rules; report which ones changed status.
+function check(d, ids) {
+  const t0 = performance.now(), flips = [];
+  for (const id of ids) {
+    const was = d.res[id] && d.res[id].s, r = runRule(id, d);
+    d.res[id] = r;
+    if (was && was !== r.s) flips.push(`${RULES[id].label}: ${was} → ${r.s}`);
+  }
+  return {ms: performance.now() - t0, flips};
+}
+function summary(d) {
+  const ids = ruleIds(d), open = ids.filter(id => d.res[id].s !== 'pass');
+  let until = Infinity, by = null;
+  // Ready-until = the earliest date-bound rule (document ages, insurance term) that would stop passing.
+  for (const id of ids) { const r = d.res[id]; if (r.s === 'pass' && r.until && r.until < until) { until = r.until; by = id; } }
+  return {ids, open, pass: ids.length - open.length, until, by, warns: ids.filter(id => d.res[id].warn)};
+}
+// Largest loan (in $1k steps) that passes every sizing rule: binary search, since each is monotone in loan size.
+function maxLoan(d) {
+  const ids = ruleIds(d).filter(id => RULES[id].size), ok = L => ids.every(id => runRule(id, d, L).s === 'pass');
+  if (!ok(0)) return 0;
+  let lo = 0, hi = Math.ceil(d.docs.app.f.loan / 1000);
+  while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (ok(m * 1000)) lo = m; else hi = m - 1; }
+  return lo * 1000;
+}
+function nextVersion(d, k) {
+  const q = d.replies[k];
+  if (q && q.length) return q.shift();
+  const old = d.docs[k], f = old ? {...old.f} : {};
+  if (k === 'insurance') Object.assign(f, {insured: d.docs.app.f.entity, thru: Math.max(f.thru || 0, d.close + 365 * DAY)});
+  if (k === 'title') f.vesting = d.docs.app.f.entity;
+  if (k === 'leases') f.units = d.docs.rentroll.f.units.filter(u => u.leased).map(u => u.u);
+  if (k === 'bank') { // the borrower adds an account that covers the largest open shortfall
+    const need = Math.max(0, ...ruleIds(d).map(id => d.res[id]).filter(r => r.s !== 'pass' && r.fix && r.fix.doc === 'bank' && r.fix.need).map(r => r.fix.need));
+    f.bal = Math.max(f.bal || 0, Math.ceil(need / 1000) * 1000);
+  }
+  return {file: `${k}_${new Date(TODAY).toISOString().slice(0, 10)}.pdf`, date: TODAY, f};
+}
+function log(tag, html) {
+  S.clock += 2 + S.log.length % 5;
+  const t = `${String(Math.floor(S.clock / 60)).padStart(2, '0')}:${String(S.clock % 60).padStart(2, '0')}`;
+  S.log.unshift({t, tag, html});
+  if (S.log.length > 80) S.log.length = 80;
+}
+
+// ---- actions ----
+function receive(d, k) {
+  const v = nextVersion(d, k), prev = d.docs[k];
+  d.docs[k] = {...v, v: prev ? (prev.v || 1) + 1 : 1};
+  const ids = readers(d, k), {ms, flips} = check(d, ids);
+  S.last = {n: ids.length, of: ruleIds(d).length, ms, why: `${DOCS[k].name.toLowerCase()} arrived`};
+  log(d.short, `${DOCS[k].who === 'borrower' ? 'Borrower sent' : 'Desk added'} ${DOCS[k].name.toLowerCase()} <code>${esc(v.file)}</code> · re-checked on arrival: ${ids.length} of ${ruleIds(d).length} rules in ${fms(ms)}${flipText(flips)}`);
+  render(ids);
+}
+function moveClose(d, n) {
+  const was = d.close;
+  if (was + n * DAY <= TODAY) return;
+  d.close = was + n * DAY;
+  const ids = readers(d, 'close'), {ms, flips} = check(d, ids);
+  S.last = {n: ids.length, of: ruleIds(d).length, ms, why: 'close date moved'};
+  log(d.short, `Target close ${short(was)} → ${short(d.close)} · re-ran ${ids.length} date rules in ${fms(ms)}${flipText(flips)}`);
+  render(ids);
+}
+function resize(d) {
+  const L = maxLoan(d), was = d.docs.app.f.loan;
+  if (!L || L >= was) return;
+  d.docs.app.f.loan = L;
+  const ids = ruleIds(d).filter(id => RULES[id].loan), {ms, flips} = check(d, ids);
+  S.last = {n: ids.length, of: ruleIds(d).length, ms, why: 'loan resized'};
+  log(d.short, `Desk resized the loan ${money(was)} → ${money(L)}, the largest amount inside the box · re-ran the ${ids.length} rules that read the loan amount in ${fms(ms)}${flipText(flips)}`);
+  render(ids);
+}
+function sendFU(d) {
+  const lines = asks(d).flatMap(x => x.asks), unsent = lines.filter(a => !d.sent.has(a));
+  if (!unsent.length) return;
+  lines.forEach(a => d.sent.add(a));
+  log(d.short, `Follow-up sent to ${esc(d.borrower)} (simulated) · ${unsent.length} new item${unsent.length > 1 ? 's' : ''}`);
+  render();
+}
+function runAll() {
+  const d = cur(), ids = ruleIds(d), {ms} = check(d, ids), s = summary(d);
+  S.last = {n: ids.length, of: ids.length, ms, why: 'full check'};
+  log(d.short, `Full check · ${ids.length} rules in ${fms(ms)} · ${s.open.length ? s.open.length + ' open' : 'clear'}`);
+  render();
+  document.querySelectorAll('#rules .rule').forEach((el, i) => { el.classList.add('pending'); setTimeout(() => el.classList.remove('pending'), 120 + i * 70); });
+}
+function setAnchor(v) {
+  if (S.anchor === v) return;
+  S.anchor = v;
+  let ms = 0, n = 0; const flips = [];
+  for (const x of DEALS) {
+    const ids = ruleIds(x).filter(id => RULES[id].fresh), r = check(x, ids);
+    ms += r.ms; n += ids.length; flips.push(...r.flips.map(f => `${x.short} · ${f}`));
+  }
+  const mine = ruleIds(cur()).filter(id => RULES[id].fresh);
+  S.last = {n: mine.length, of: ruleIds(cur()).length, ms, why: 'age anchor changed'};
+  log('Settings', `Document age now measured to ${v === 'close' ? 'the target close' : 'today'} · re-ran ${n} date rules across ${DEALS.length} files in ${fms(ms)}${flipText(flips)}`);
+  renderBox(); render(mine);
+}
+function paramInput(el) {
+  const prog = cur().prog, pr = PROGRAMS[prog], k = el.dataset.param, v = +el.value;
+  if (!S.snap || S.snap.k !== k || S.snap.prog !== prog) S.snap = {k, prog, from: pr.p[k], res: Object.fromEntries(DEALS.map(x => [x.id, Object.fromEntries(Object.entries(x.res).map(([i, r]) => [i, r.s]))]))};
+  pr.p[k] = v;
+  $('#pv-' + k).textContent = PARAMS[k].f(v);
+  const ids = pr.rules.filter(id => RULES[id].uses.includes(k));
+  let ms = 0;
+  for (const x of DEALS) if (x.prog === prog) ms += check(x, ids).ms;
+  S.last = {n: ids.length, of: pr.rules.length, ms, why: `every ${pr.short} file`};
+  render(ids);
+}
+function paramCommit(el) {
+  const k = el.dataset.param, prog = cur().prog, pr = PROGRAMS[prog];
+  if (!S.snap || S.snap.k !== k || S.snap.prog !== prog) return;
+  const {from, res} = S.snap; S.snap = null;
+  if (from === pr.p[k]) return;
+  const ids = pr.rules.filter(id => RULES[id].uses.includes(k)), files = DEALS.filter(x => x.prog === prog), flips = [];
+  for (const x of files) for (const id of ids) if (res[x.id][id] !== x.res[id].s) flips.push(`${x.short} · ${RULES[id].label}: ${res[x.id][id]} → ${x.res[id].s}`);
+  log('Credit box', `${pr.short} · ${PARAMS[k].label} ${PARAMS[k].f(from)} → ${PARAMS[k].f(pr.p[k])} · re-checked ${files.length} files, ${ids.length} rule${ids.length > 1 ? 's' : ''} each${flipText(flips)}`);
+  render(ids);
+}
+
+// ---- rendering ----
+function asks(d) {
+  const g = new Map();
+  for (const id of ruleIds(d)) {
+    const r = d.res[id];
+    if (r.s === 'pass' || who(r) !== 'borrower') continue;
+    const e = g.get(r.fix.doc) || {doc: r.fix.doc, asks: [], wait: 0};
+    if (!e.asks.includes(r.fix.ask)) e.asks.push(r.fix.ask);
+    e.wait = Math.max(e.wait, r.fix.wait || 0);
+    g.set(r.fix.doc, e);
+  }
+  return [...g.values()];
+}
+function docState(d, k) {
+  if (!d.docs[k]) return 'missing';
+  let st = 'pass';
+  for (const id of ruleIds(d)) { const r = d.res[id]; if (r.s !== 'pass' && r.fix && r.fix.doc === k) st = r.s; }
+  return st;
+}
+function bar(d, id) {
+  const r = d.res[id], x0 = d.docs[RULES[id].fresh];
+  if (!x0 || !r.until) return '';
+  const t0 = x0.date, span = Math.max(r.until, d.close, TODAY) + 8 * DAY - t0;
+  const pos = t => Math.max(0, Math.min(100, (t - t0) / span * 100)).toFixed(1) + '%';
+  return `<div class="win" aria-hidden="true"><span class="in" style="width:${pos(r.until)}"></span><i class="mk" style="left:${pos(TODAY)}" data-l="today"></i><i class="mk c${d.close > r.until ? ' late' : ''}" style="left:${pos(d.close)}" data-l="close"></i></div>`;
+}
+function renderPipe() {
+  $('#pipe').innerHTML = DEALS.map(d => {
+    const s = summary(d);
+    return `<button class="deal${d.id === S.sel ? ' on' : ''}" data-act="sel" data-id="${d.id}"><span class="dn">${esc(d.name)}</span>`
+      + `<span class="chip ${s.open.length ? 'bad' : 'ok'}">${s.open.length ? s.open.length + ' open' : 'clear'}</span>`
+      + `<span class="dm">${PROGRAMS[d.prog].short} · ${money(d.docs.app.f.loan)} · close ${short(d.close)}</span>`
+      + `<span class="dots">${s.ids.map(id => `<i class="${d.res[id].s}" title="${RULES[id].label}: ${d.res[id].s}"></i>`).join('')}</span></button>`;
+  }).join('');
+}
+function renderBox() {
+  const pr = PROGRAMS[cur().prog];
+  $('#box').innerHTML = `<div class="prog">${pr.name}</div><div class="seg"><span class="sm">Measure document age to</span><div>`
+    + ['close', 'today'].map(v => `<button class="${S.anchor === v ? 'on' : ''}" data-act="anchor" data-v="${v}" aria-pressed="${S.anchor === v}">${v === 'close' ? 'Target close' : 'Today'}</button>`).join('')
+    + '</div></div>'
+    + Object.keys(pr.p).map(k => { const P = PARAMS[k]; return `<label class="prm"><span>${P.label}<b id="pv-${k}">${P.f(pr.p[k])}</b></span><input type="range" min="${P.min}" max="${P.max}" step="${P.step}" value="${pr.p[k]}" data-param="${k}"></label>`; }).join('')
+    + `<p class="sm" style="margin:6px 0 0">Shared by every ${pr.short} file. A change re-runs only the rules that read it.</p>`;
+}
+function renderHead(d, s) {
+  const pr = PROGRAMS[d.prog], pct = Math.round(s.pass / s.ids.length * 100);
+  let line, cls;
+  if (s.open.length) {
+    const b = s.open.filter(id => who(d.res[id]) === 'borrower').length;
+    line = `${s.open.length} open item${s.open.length > 1 ? 's' : ''} · ${b} waiting on the borrower, ${s.open.length - b} on the desk`; cls = 'bad';
+  } else if (S.anchor === 'today' && s.warns.length) {
+    line = `Clear today, but ${s.warns.length} document${s.warns.length > 1 ? 's age' : ' ages'} out before the ${short(d.close)} close`; cls = 'amber';
+  } else {
+    line = 'Clear for underwriting' + (S.anchor === 'close' ? ` · stays clear for a close on or before ${fmtD(s.until)} (limited by the ${RULES[s.by].win || RULES[s.by].label.replace(' age', '').toLowerCase()})` : ' as of today'); cls = 'ok';
+  }
+  $('#head').innerHTML = `<div class="dh"><div><h3>${esc(d.name)}</h3><div class="sm">${esc(d.where)} · ${pr.name}</div></div>`
+    + `<div class="closebox" data-doc="close"><span class="sm">Target close</span><button class="btn" data-act="close" data-n="-7"${d.close - 7 * DAY <= TODAY ? ' disabled' : ''}>−7 d</button><b>${fmtD(d.close)}</b><button class="btn" data-act="close" data-n="7">+7 d</button></div></div>`
+    + `<div class="kv"><div>Loan<b>${money(d.docs.app.f.loan)}</b></div><div>Borrower<b>${esc(d.borrower)}</b></div><div>Rules passing<b>${s.pass}/${s.ids.length}</b></div>`
+    + `<div>Ready until<b>${s.open.length ? 'not ready' : short(s.until)}</b></div><div>Demo clock<b>${fmtD(TODAY)}</b></div></div>`
+    + `<div class="meter ${cls}"><span style="width:${pct}%"></span></div><div class="sum ${cls}" role="status">${line}</div>`;
+}
+let hov = null;
+function hl(k) {
+  hov = k;
+  document.querySelectorAll('#rules .rule.dep').forEach(el => el.classList.remove('dep'));
+  if (k) document.querySelectorAll(`#rules .rule[data-reads~="${k}"]`).forEach(el => el.classList.add('dep'));
+}
+function renderRules(d, flash) {
+  $('#rules').innerHTML = ruleIds(d).map(id => {
+    const R = RULES[id], r = d.res[id];
+    return `<div class="rule ${r.s}${flash.includes(id) ? ' flash' : ''}" data-reads="${R.reads.join(' ')}"><span class="ico" aria-hidden="true">${ICON[r.s]}</span>`
+      + `<div><div class="rl">${R.label}</div><div class="ev">${esc(r.ev)}</div>${r.warn ? `<div class="wn">${esc(r.warn)}</div>` : ''}${R.fresh ? bar(d, id) : ''}</div>`
+      + `<div class="rd">${R.reads.map(k => `<code${k === 'close' ? ' class="t"' : ''}>${k}</code>`).join('')}</div><span class="st">${r.s}</span></div>`;
+  }).join('');
+  hl(hov);
+  $('#lastRun').textContent = S.last ? `Last run: ${S.last.n} of ${S.last.of} rules, ${fms(S.last.ms)} (${S.last.why})` : 'Each change re-runs only the rules that depend on it';
+}
+function renderDocs(d) {
+  const keys = [...new Set(ruleIds(d).flatMap(id => RULES[id].reads))].filter(k => k !== 'close');
+  $('#docs').innerHTML = keys.map(k => {
+    const x = d.docs[k];
+    return `<div class="doc ${docState(d, k)}" data-doc="${k}" tabindex="0"><span class="dd"></span><div><div class="dt">${DOCS[k].name}${x && x.v > 1 ? ` <em>v${x.v}</em>` : ''}</div>`
+      + `<div class="ds">${x ? `${esc(x.file)} · ${short(x.date)}` : 'not received'}</div></div><span class="dw">${DOCS[k].who}</span></div>`;
+  }).join('');
+}
+function renderFU(d) {
+  const g = asks(d), desk = ruleIds(d).filter(id => d.res[id].s !== 'pass' && who(d.res[id]) === 'desk');
+  let h = '';
+  if (g.length) {
+    const all = g.flatMap(x => x.asks), unsent = all.filter(a => !d.sent.has(a));
+    const st = !d.sent.size ? 'draft, not sent' : unsent.length ? `<b class="amc">${unsent.length} new since you sent it</b>` : '<b class="okc">sent (simulated)</b>';
+    h += `<div class="fuh"><span class="sm">To ${esc(d.borrower)} · ${st}</span><button class="btn pri" data-act="send"${unsent.length ? '' : ' disabled'}>Send</button></div>`
+      + `<div class="msg">Hi ${esc(d.borrower.split(' ')[0])},\n\nTo move ${esc(d.name)} into underwriting we still need:\n${all.map((a, i) => `${i + 1}. ${esc(a)}`).join('\n')}\n\nReply with the files and each one is checked as it arrives.\nLoan desk (sample)</div>`
+      + '<div class="sm" style="margin:10px 0 2px">Play the borrower:</div>'
+      + g.map(x => `<div class="act" data-doc="${x.doc}"><span>${DOCS[x.doc].name}</span>${x.wait ? `<span class="sm">can't be dated before ${short(x.wait)}</span>` : `<button class="btn" data-act="reply" data-doc="${x.doc}">Borrower sends it</button>`}</div>`).join('');
+  } else h += '<p class="sm" style="margin:0">Nothing to ask the borrower.</p>';
+  if (desk.length) {
+    const L = desk.some(id => RULES[id].size) ? maxLoan(d) : 0;
+    h += '<div class="desk"><div class="sm">Desk tasks, never sent to the borrower</div>' + desk.map(id => {
+      const r = d.res[id], R = RULES[id];
+      const btn = R.size ? (L > 0 && L < d.docs.app.f.loan ? `<button class="btn" data-act="resize">Resize to ${money(L)}</button>` : '<span class="sm">exception</span>')
+        : r.fix ? (r.fix.wait ? `<span class="sm">not before ${short(r.fix.wait)}</span>` : `<button class="btn" data-act="reply" data-doc="${r.fix.doc}">${DOCS[r.fix.doc].act}</button>`) : '<span class="sm">exception</span>';
+      return `<div class="act"><span><b>${R.label}</b><br><span class="sm">${esc(r.fix ? r.fix.ask : r.desk || r.ev)}</span></span>${btn}</div>`;
+    }).join('') + '</div>';
+  }
+  $('#fu').innerHTML = h;
+}
+function renderLog() {
+  $('#log').innerHTML = S.log.map(e => `<li><time>${e.t}</time><div><span class="tg">${esc(e.tag)}</span>${e.html}</div></li>`).join('');
+}
+function render(flash = []) {
+  const d = cur(), s = summary(d);
+  renderPipe(); renderHead(d, s); renderRules(d, flash); renderDocs(d); renderFU(d); renderLog();
+}
+
+// ---- events ----
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  S.snap = null; // any other action ends a slider edit, so its before/after log stays honest
+  const d = cur(), a = b.dataset.act;
+  if (a === 'sel') { S.sel = b.dataset.id; S.last = null; renderBox(); render(); }
+  else if (a === 'close') moveClose(d, +b.dataset.n);
+  else if (a === 'reply') receive(d, b.dataset.doc);
+  else if (a === 'resize') resize(d);
+  else if (a === 'send') sendFU(d);
+  else if (a === 'run') runAll();
+  else if (a === 'anchor') setAnchor(b.dataset.v);
+  else if (a === 'reset') location.reload();
+});
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.param) paramInput(e.target); });
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.param) paramCommit(e.target); });
+for (const type of ['mouseover', 'focusin']) document.addEventListener(type, e => {
+  const x = e.target.closest ? e.target.closest('[data-doc]') : null, k = x ? x.dataset.doc : null;
+  if (k !== hov) hl(k);
+});
+
+// ---- boot: full check on every file ----
+const t0 = performance.now();
+let total = 0;
+for (const d of DEALS) { d.res = {}; d.sent = new Set(); check(d, ruleIds(d)); total += ruleIds(d).length; }
+log('Pipeline', `Loaded ${DEALS.length} sample files · ran ${total} rules in ${fms(performance.now() - t0)}`);
+renderBox(); render();
+</script>
+</body>
+</html>

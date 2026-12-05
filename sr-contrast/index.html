@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>rowtide · a toy realtime open-table warehouse for agents</title>
+<style>
+:root{--paper:#f3f0e8;--card:#fcfbf7;--ink:#18191d;--mute:#6f6c64;--line:#ddd7cb;--hot:#d6452c;--hot2:#f8ddd5;
+  --l0:#c9e1df;--l1:#97c4c0;--l2:#5f9e9a;--l3:#2f6b6f;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans)}
+.wrap{max-width:1200px;margin:0 auto;padding:26px 20px 30px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.mark{font:700 30px/1 var(--mono);letter-spacing:-.04em}
+.mark i{font-style:normal;color:var(--hot)}
+.sub{color:var(--mute);margin:8px 0 0;max-width:660px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:12px var(--mono);border:1px solid var(--line);background:var(--card);border-radius:99px;padding:3px 10px;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+h2{font:600 11.5px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--mute);margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+h2 b{color:var(--ink)}
+.row{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+.ctl{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}
+.ctl output{font:600 13px var(--mono);color:var(--ink)}
+input[type=range]{accent-color:var(--ink);width:190px}
+button{font:600 13px var(--sans);border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:7px 12px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button.warn{background:var(--hot);border-color:var(--hot)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,textarea:focus-visible,.file:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:16px}
+.stat{border-top:2px solid var(--ink);padding-top:6px}
+.stat b{display:block;font:700 19px var(--mono)}
+.stat span{font-size:11.5px;color:var(--mute)}
+.hotbar{position:relative;height:26px;border:1px solid var(--hot);border-radius:6px;overflow:hidden;background:#fff;margin-bottom:10px}
+.hotbar div{position:absolute;top:0;bottom:0;left:0;background:var(--hot2)}
+.hotbar span{position:relative;font:12px/26px var(--mono);padding-left:10px;color:var(--hot)}
+.strip{display:flex;gap:3px;height:48px;overflow-x:clip}
+#files{display:contents}
+.file{flex:1 1 0;min-width:7px;border-radius:4px;cursor:pointer;border:1px solid transparent;transition:opacity .2s}
+.file.L0{background:var(--l0)}.file.L1{background:var(--l1)}.file.L2{background:var(--l2)}.file.L3{background:var(--l3)}
+.file.scan{border-color:var(--ink);box-shadow:inset 0 -6px 0 var(--ink)}
+.file.pruned{opacity:.4;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.28) 4px 5px)}
+.file.sel{outline:2px solid var(--hot);outline-offset:1px}
+.file.hot{background:var(--hot);cursor:default;min-width:16px}
+.file.new{animation:pop .7s ease-out}
+@keyframes pop{from{transform:scaleY(.35);filter:brightness(1.35)}}
+.axis{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mute);margin-top:5px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.insp{font:12px/1.6 var(--mono);margin-top:12px;border-top:1px dashed var(--line);padding-top:10px;white-space:pre-wrap}
+.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+.grid>.card{margin:0;min-width:0}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.presets button{font-weight:500;font-size:12px;padding:5px 9px}
+textarea{width:100%;min-height:150px;resize:vertical;font:13px/1.5 var(--mono);color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px}
+.help{font:11.5px var(--mono);color:var(--mute);margin:6px 0 10px}
+.trace{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.trace span{font:12px var(--mono);background:var(--paper);border-radius:6px;padding:3px 8px}
+.say{font:13px var(--mono);margin:6px 0 8px}
+.say.alarm{color:var(--hot);font-weight:700}
+.err{font:13px var(--mono);color:var(--hot);white-space:pre-wrap}
+.res{max-height:300px;overflow:auto}
+table{border-collapse:collapse;width:100%;font:12.5px var(--mono)}
+th{text-align:left;color:var(--mute);font-weight:500;border-bottom:1px solid var(--ink);padding:4px 10px 4px 0;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:4px 10px 4px 0;white-space:nowrap}
+.n{text-align:right}
+.readers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.reader{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;min-width:0;overflow:auto}
+.reader h3{margin:0;font:700 12px var(--mono)}
+.reader.eng h3{color:var(--hot)}.reader.ext h3{color:var(--l3)}
+.reader table{font-size:11px;margin-top:8px}
+.big{font:700 24px var(--mono);margin-top:6px}
+.small{font-size:12px;color:var(--mute)}
+.timeline{font:12.5px/1.7 var(--mono);margin-top:12px}
+.note{font-size:13px;margin:12px 0 0;padding:10px 12px;background:var(--paper);border-radius:8px}
+footer{margin-top:20px;font-size:12.5px;color:var(--mute);text-align:center}
+@media (max-width:900px){.grid,.readers{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <div class="mark">row<i>tide</i></div>
+    <p class="sub">A toy realtime warehouse for agents, built on an open table. Events land in an in-memory hot tail that queries read at once, then commit as immutable columnar files plus a new table snapshot that any outside engine can open, and compact in the background. The agent's SQL sees every row the moment it lands and skips whole files using per-file column stats.</p>
+  </div>
+  <div class="chips"><span class="chip">runs in your browser</span><span class="chip">synthetic data</span><span class="chip">no network calls</span></div>
+</header>
+
+<section class="card" aria-labelledby="h1">
+  <h2 id="h1"><span>1 · ingest into <b>events</b></span><span id="clock"></span></h2>
+  <div class="row">
+    <button id="pause" class="ghost">Pause stream</button>
+    <label class="ctl">ingest rate <output id="rateOut"></output><input id="rate" type="range" min="0" max="8" step="1" value="4"></label>
+    <label class="ctl">commit to the open table every <output id="commitOut"></output><input id="commit" type="range" min="0" max="6" step="1" value="4"></label>
+    <button id="incident" class="warn">Inject incident</button>
+    <span id="incState" class="small">payments starts returning 503s for 8 s</span>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="sRate">0</b><span>rows/s ingested</span></div>
+    <div class="stat"><b id="sRows">0</b><span>rows retained (1M cap)</span></div>
+    <div class="stat"><b id="sHot">0</b><span>rows in hot tail (uncommitted)</span></div>
+    <div class="stat"><b id="sFiles">0</b><span>data files</span></div>
+    <div class="stat"><b id="sSnap">0</b><span id="sSnapL">snapshots</span></div>
+    <div class="stat"><b id="sAmp">-</b><span>rows written ÷ rows committed</span></div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="h2">
+  <h2 id="h2"><span>2 · the open table, oldest to newest</span><span class="small">click a file to read its stats</span></h2>
+  <div class="hotbar"><div id="hotFill"></div><span id="hotLbl"></span></div>
+  <div class="strip"><div id="files"></div><div id="hotBlk" class="file hot" title="hot tail, in memory"></div></div>
+  <div class="axis"><span id="axL"></span><span>now</span></div>
+  <div class="legend">
+    <span><i style="background:var(--l0)"></i>fresh file</span><span><i style="background:var(--l3)"></i>compacted file</span>
+    <span><i style="background:var(--hot)"></i>hot tail (engine memory, not in the table yet)</span>
+    <span><i style="background:#fff;border:1px solid var(--ink);box-shadow:inset 0 -3px 0 var(--ink)"></i>read by the last query</span>
+    <span><i style="background:repeating-linear-gradient(135deg,#ddd 0 3px,#888 3px 4px)"></i>skipped using file stats</span>
+  </div>
+  <div class="insp" id="insp">No file selected. Click a block above to read its column stats.</div>
+</section>
+
+<div class="grid">
+<section class="card" aria-labelledby="h3">
+  <h2 id="h3"><span>3 · the agent's query</span><label class="small"><input type="checkbox" id="watch" checked> re-run every 500 ms</label></h2>
+  <div class="presets" id="presets"></div>
+  <textarea id="sql" spellcheck="false" aria-label="SQL query"></textarea>
+  <div class="help">SELECT … FROM events [WHERE] [GROUP BY] [ORDER BY] [LIMIT] · count sum avg min max p50 p95 p99 uniq · now() - INTERVAL 5 SECOND · Ctrl/⌘+Enter runs</div>
+  <button id="run">Run query</button>
+  <div class="trace" id="trace"></div>
+  <div class="say" id="say"></div>
+  <div class="res" id="res"></div>
+</section>
+
+<section class="card" aria-labelledby="h4">
+  <h2 id="h4"><span>4 · same query, two readers</span></h2>
+  <div class="readers">
+    <div class="reader eng"><h3>through the engine</h3><div class="small">latest snapshot + in-memory hot tail</div><div class="big" id="engAge">-</div><div class="small" id="engRows"></div><div id="engRes"></div></div>
+    <div class="reader ext"><h3>outside reader</h3><div class="small">latest snapshot only: table metadata + files</div><div class="big" id="extAge">-</div><div class="small" id="extRows"></div><div id="extRes"></div></div>
+  </div>
+  <div class="timeline" id="timeline">Inject an incident to time when each reader first sees it.</div>
+  <p class="note" id="tradeoff"></p>
+</section>
+</div>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Contrast. Not affiliated with Contrast. All data is synthetic and generated in your browser.</footer>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+// ---------- schema: column -> [kind, bytes per value, storage array] ----------
+const DICTS={service:['checkout','search','auth','payments','inventory'],region:['us-east','us-west','eu-central','ap-south'],
+  customer:Array.from({length:40},(_,i)=>'cust-'+String(i+1).padStart(3,'0'))};
+const SCHEMA={ts:['time',8,Float64Array],service:['dict',1,Uint8Array],region:['dict',1,Uint8Array],customer:['dict',1,Uint8Array],
+  status:['int',2,Uint16Array],latency_ms:['int',4,Uint32Array],amount_usd:['num',8,Float64Array]};
+const COLS=Object.keys(SCHEMA),ROW_BYTES=COLS.reduce((a,c)=>a+SCHEMA[c][1],0);
+const RATES=[250,500,1000,2500,5000,10000,20000,35000,50000],COMMITS=[100,250,500,1000,2000,3000,5000];
+const MAX_ROWS=1000000,FANIN=4,MAX_FILE_ROWS=400000;
+const S={rate:5000,commitMs:2000,running:true,seq:0,hot:null,hotSeq0:1,files:[],nextId:1,snap:0,comp:0,committedRows:0,rewritten:0,
+  lastCommit:0,lastWall:0,carry:0,recent:[],incident:null,sel:null,plan:null,lineage:{},lastRun:0};
+function newHot(){const h={rows:0};for(const c of COLS)h[c]=[];return h}
+S.hot=newHot();
+
+// ---------- synthetic event stream ----------
+const SVC_W=[.30,.34,.14,.12,.10],REG_W=[.34,.22,.26,.18],LAT=[140,45,28,220,60];
+function pick(w){let r=Math.random();for(let i=0;i<w.length;i++){r-=w[i];if(r<0)return i}return w.length-1}
+function gauss(){return Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*Math.PI*Math.random())}
+function genRow(t){
+  const h=S.hot,sv=pick(SVC_W),r=Math.random(),inc=S.incident;
+  let lat=LAT[sv]*Math.exp(.5*gauss()),st=200;
+  if(inc&&sv===3&&t>=inc.t0&&t<inc.until&&r<.6){st=503;lat*=5}
+  else if(r<.007)st=500;else if(r<.02)st=429;
+  h.ts.push(t);h.service.push(sv);h.region.push(pick(REG_W));h.customer.push(Math.random()*40|0);h.status.push(st);
+  h.latency_ms.push(Math.min(60000,Math.round(lat)));
+  h.amount_usd.push((sv===0||sv===3)&&st===200?Math.round(Math.exp(3.3+.7*gauss())*100)/100:0);
+  h.rows++;S.seq++;
+}
+
+// ---------- storage: commit the hot tail as a columnar file + new snapshot, compact, retain ----------
+function makeFile(src,level,seq0,seq1){
+  const f={id:S.nextId++,level,rows:src.rows,cols:{},mm:{},has:{},seq0,seq1,snap:++S.snap};
+  for(const c of COLS){
+    const [kind,,T]=SCHEMA[c],a=src[c] instanceof T?src[c]:T.from(src[c]);f.cols[c]=a;
+    if(kind==='dict'){const p=new Uint8Array(DICTS[c].length);for(let i=0;i<a.length;i++)p[a[i]]=1;f.has[c]=p}
+    else{let lo=Infinity,hi=-Infinity;for(let i=0;i<a.length;i++){const v=a[i];if(v<lo)lo=v;if(v>hi)hi=v}f.mm[c]=[lo,hi]}
+  }
+  return f;
+}
+function commit(){ // one append = one data file + one snapshot; readers of the table see it only from here on
+  S.files.push(makeFile(S.hot,0,S.hotSeq0,S.seq));S.committedRows+=S.hot.rows;
+  S.hot=newHot();S.hotSeq0=S.seq+1;compact();retain();
+}
+function compact(){ // tiered: FANIN neighbouring files of one level are rewritten as one file of the next level (a new snapshot)
+  for(let lvl=0;lvl<8;lvl++)for(let i=0;i+FANIN<=S.files.length;i++){
+    const run=S.files.slice(i,i+FANIN),n=run.reduce((a,f)=>a+f.rows,0);
+    if(n>MAX_FILE_ROWS||!run.every(f=>f.level===lvl))continue;
+    const src={rows:n};
+    for(const c of COLS){const out=new SCHEMA[c][2](n);let o=0;for(const f of run){out.set(f.cols[c],o);o+=f.rows}src[c]=out}
+    const m=makeFile(src,lvl+1,run[0].seq0,run[FANIN-1].seq1);
+    run.forEach(f=>S.lineage[f.id]=m.id);S.files.splice(i,FANIN,m);S.comp++;S.rewritten+=n;
+    return compact();
+  }
+}
+function retain(){let tot=S.hot.rows+S.files.reduce((a,f)=>a+f.rows,0);while(S.files.length>1&&tot>MAX_ROWS)tot-=S.files.shift().rows}
+
+// ---------- SQL: lexer + recursive-descent parser ----------
+class SqlError extends Error{constructor(m,at){super(m);this.at=at}}
+const KW=new Set('SELECT FROM WHERE GROUP BY ORDER LIMIT AS AND OR NOT IN BETWEEN INTERVAL ASC DESC'.split(' '));
+const AGG=new Set(['count','sum','avg','min','max','p50','p95','p99','uniq']);
+const UNITS={MILLISECOND:1,MILLISECONDS:1,SECOND:1e3,SECONDS:1e3,MINUTE:6e4,MINUTES:6e4,HOUR:36e5,HOURS:36e5};
+function lex(src){
+  const re=/\s*(?:(\d+(?:\.\d+)?)|'((?:[^']|'')*)'|([A-Za-z_]\w*)|(>=|<=|<>|!=|[=<>+\-*\/(),;]))/y,out=[];
+  for(;;){
+    const from=re.lastIndex,m=re.exec(src);
+    if(!m){const rest=src.slice(from);if(rest.trim())throw new SqlError('unexpected character '+rest.trim()[0],from+rest.search(/\S/));break}
+    const tok=m[0].trimStart(),at=re.lastIndex-tok.length;
+    if(m[1]!==undefined)out.push({t:'num',v:+m[1],at});
+    else if(m[2]!==undefined)out.push({t:'str',v:m[2].replace(/''/g,"'"),at});
+    else if(m[3]!==undefined)out.push({t:'id',v:m[3],u:m[3].toUpperCase(),at});
+    else out.push({t:'op',v:m[4],at});
+  }
+  out.push({t:'eof',v:'end of query',at:src.length});
+  return out;
+}
+function parse(src){
+  const T=lex(src);let p=0;
+  const fail=(msg,t=T[p])=>{throw new SqlError(msg,t.at)};
+  const isKw=k=>T[p].t==='id'&&T[p].u===k,kw=k=>isKw(k)&&++p,need=k=>kw(k)||fail(`expected ${k} near "${T[p].v}"`);
+  const isOp=o=>T[p].t==='op'&&T[p].v===o,op=o=>isOp(o)&&++p,needOp=o=>op(o)||fail(`expected "${o}" near "${T[p].v}"`);
+  const expr=()=>or();
+  function or(){let l=and();while(kw('OR'))l={k:'bin',op:'||',l,r:and()};return l}
+  function and(){let l=not();while(kw('AND'))l={k:'bin',op:'&&',l,r:not()};return l}
+  function not(){return kw('NOT')?{k:'not',e:not()}:cmp()}
+  function cmp(){
+    const l=add();
+    for(const o of ['>=','<=','<>','!=','=','<','>'])if(op(o))return{k:'bin',op:o,l,r:add()};
+    const neg=!!kw('NOT');
+    if(kw('IN')){needOp('(');const list=[];do list.push(primary());while(op(','));needOp(')');return{k:'in',e:l,list,neg}}
+    if(kw('BETWEEN')){const a=add();need('AND');const b=add(),e={k:'bin',op:'&&',l:{k:'bin',op:'>=',l,r:a},r:{k:'bin',op:'<=',l,r:b}};return neg?{k:'not',e}:e}
+    if(neg)fail('expected IN or BETWEEN after NOT');
+    return l;
+  }
+  function add(){let l=mul();for(;;){if(op('+'))l={k:'bin',op:'+',l,r:mul()};else if(op('-'))l={k:'bin',op:'-',l,r:mul()};else return l}}
+  function mul(){let l=unary();for(;;){if(op('*'))l={k:'bin',op:'*',l,r:unary()};else if(op('/'))l={k:'bin',op:'/',l,r:unary()};else return l}}
+  function unary(){return op('-')?{k:'neg',e:unary()}:primary()}
+  function primary(){
+    const t=T[p];
+    if(t.t==='num'){p++;return{k:'num',v:t.v}}
+    if(t.t==='str'){p++;return{k:'str',v:t.v}}
+    if(op('(')){const e=expr();needOp(')');return e}
+    if(t.t!=='id')fail(`unexpected "${t.v}"`);
+    if(t.u==='INTERVAL'){p++;const n=T[p];if(n.t!=='num')fail('expected a number after INTERVAL');p++;
+      const ms=UNITS[T[p].u];if(!ms)fail('expected SECOND, MINUTE, HOUR or MILLISECOND');p++;return{k:'num',v:n.v*ms}}
+    if(KW.has(t.u))fail(`unexpected ${t.v}`);
+    p++;
+    if(op('(')){
+      const fn=t.v.toLowerCase(),args=[];let star=false;
+      if(fn!=='now'&&!AGG.has(fn))fail(`unknown function ${t.v}()`,t);
+      if(op('*'))star=true;else if(!isOp(')'))do args.push(expr());while(op(','));
+      needOp(')');return{k:'call',fn,args,star,at:t.at};
+    }
+    return{k:'col',c:t.v.toLowerCase(),at:t.at};
+  }
+  need('SELECT');
+  const q={items:[],star:false,where:null,group:[],order:[],limit:null};
+  if(op('*'))q.star=true;
+  else do{const e=expr();let as=null;if(kw('AS')){if(T[p].t!=='id')fail('expected a name after AS');as=T[p++].v}q.items.push({e,as})}while(op(','));
+  need('FROM');
+  if(T[p].t!=='id'||T[p].v.toLowerCase()!=='events')fail(`unknown table "${T[p].v}" (this toy has one table: events)`);
+  p++;
+  if(kw('WHERE'))q.where=expr();
+  if(kw('GROUP')){need('BY');do q.group.push(expr());while(op(','))}
+  if(kw('ORDER')){need('BY');do{const e=expr(),desc=!!kw('DESC');if(!desc)kw('ASC');q.order.push({e,desc})}while(op(','))}
+  if(kw('LIMIT')){if(T[p].t!=='num')fail('expected a number after LIMIT');q.limit=T[p++].v}
+  op(';');
+  if(T[p].t!=='eof')fail(`unexpected "${T[p].v}"`);
+  return q;
+}
+function show(e){switch(e.k){
+  case 'num':return String(e.v);case 'str':return `'${e.v}'`;case 'col':return e.c;
+  case 'neg':return '-'+show(e.e);case 'not':return 'NOT '+show(e.e);
+  case 'in':return `${show(e.e)}${e.neg?' NOT':''} IN (${e.list.map(show).join(', ')})`;
+  case 'call':return `${e.fn}(${e.star?'*':e.args.map(show).join(', ')})`;
+  case 'bin':return `${show(e.l)} ${{'&&':'AND','||':'OR'}[e.op]||e.op} ${show(e.r)}`;
+  default:return '?'}}
+
+// ---------- planner: fold constants, compile expressions to JS over column arrays ----------
+function fold(e,now){switch(e.k){
+  case 'call':return e.fn==='now'?{k:'num',v:now}:{...e,args:e.args.map(a=>fold(a,now))};
+  case 'bin':{const l=fold(e.l,now),r=fold(e.r,now);
+    if(l.k==='num'&&r.k==='num'&&['+','-','*','/'].includes(e.op))return{k:'num',v:e.op==='+'?l.v+r.v:e.op==='-'?l.v-r.v:e.op==='*'?l.v*r.v:l.v/r.v};
+    return{...e,l,r}}
+  case 'neg':{const x=fold(e.e,now);return x.k==='num'?{k:'num',v:-x.v}:{...e,e:x}}
+  case 'not':return{...e,e:fold(e.e,now)};
+  case 'in':return{...e,e:fold(e.e,now)};
+  default:return e}}
+const isDict=e=>e.k==='col'&&!!SCHEMA[e.c]&&SCHEMA[e.c][0]==='dict',codeOf=(c,s)=>DICTS[c].indexOf(s);
+const hasAgg=e=>!!e&&typeof e==='object'&&(e.k==='call'&&AGG.has(e.fn)||[e.l,e.r,e.e,...(e.args||[])].some(hasAgg));
+const JSOP={'=':'===','!=':'!==','<>':'!==','&&':'&&','||':'||','<':'<','>':'>','<=':'<=','>=':'>=','+':'+','-':'-','*':'*','/':'/'};
+const TEXT_ERR=v=>new SqlError(`text '${v}' can only be compared with service, region or customer`);
+const CMPS=new Set(['=','!=','<>','<','>','<=','>=']),DICT_NUM=c=>new SqlError(`${c} holds text: compare it with text, like ${c} = '${DICTS[c][0]}'`);
+function js(e,cols){switch(e.k){
+  case 'num':return `(${e.v})`;
+  case 'col':if(!SCHEMA[e.c])throw new SqlError(`unknown column "${e.c}" (columns: ${COLS.join(', ')})`,e.at);cols.add(e.c);return `C.${e.c}[i]`;
+  case 'neg':return `(-${js(e.e,cols)})`;
+  case 'not':return `(!${js(e.e,cols)})`;
+  case 'str':throw TEXT_ERR(e.v);
+  case 'call':throw new SqlError(AGG.has(e.fn)?`${e.fn}() is an aggregate: use it in SELECT, not here`:`${e.fn}() is not allowed here`,e.at);
+  case 'in':{const x=js(e.e,cols),d=isDict(e.e),vs=e.list.map(v=>{
+      if(v.k==='str'){if(!d)throw TEXT_ERR(v.v);return codeOf(e.e.c,v.v)}
+      if(v.k!=='num')throw new SqlError('IN (...) takes literal values');
+      if(d)throw DICT_NUM(e.e.c);return `(${v.v})`});
+    const t=vs.length?vs.map(v=>`${x}===${v}`).join('||'):'false';return e.neg?`(!(${t}))`:`(${t})`}
+  case 'bin':{const s=e.l.k==='str'?e.l:e.r.k==='str'?e.r:null;
+    if(s){const c=s===e.l?e.r:e.l;if(!isDict(c))throw TEXT_ERR(s.v);
+      if(!['=','!=','<>'].includes(e.op))throw new SqlError('only =, != and IN work on text columns');
+      return `(${js(c,cols)}${JSOP[e.op]}${codeOf(c.c,s.v)})`}
+    if(CMPS.has(e.op)&&(isDict(e.l)&&e.r.k==='num'||isDict(e.r)&&e.l.k==='num'))throw DICT_NUM(isDict(e.l)?e.l.c:e.r.c);
+    return `(${js(e.l,cols)}${JSOP[e.op]}${js(e.r,cols)})`}
+  default:throw new SqlError('unsupported expression')}}
+const FLIP={'<':'>','>':'<','<=':'>=','>=':'<=','=':'='};
+function conjuncts(e,out=[]){ // the AND-ed predicates that per-file column stats can rule out
+  if(e.k==='bin'&&e.op==='&&'){conjuncts(e.l,out);conjuncts(e.r,out);return out}
+  if(e.k==='in'&&!e.neg&&isDict(e.e)&&e.list.every(v=>v.k==='str')){out.push({c:e.e.c,codes:e.list.map(v=>v.k==='str'?codeOf(e.e.c,v.v):-1)});return out}
+  if(e.k==='bin'&&FLIP[e.op]){let a=e.l,b=e.r,o=e.op;if(a.k!=='col'){[a,b]=[b,a];o=FLIP[o]}
+    if(a.k==='col'&&SCHEMA[a.c]){if(isDict(a)&&b.k==='str'&&o==='=')out.push({c:a.c,codes:[codeOf(a.c,b.v)]});
+      else if(!isDict(a)&&b.k==='num')out.push({c:a.c,o,v:b.v})}}
+  return out;
+}
+function skipBy(f,conj){
+  for(const p of conj){
+    if(p.codes){if(!p.codes.some(x=>x>=0&&f.has[p.c][x]))return p.c;continue}
+    const [lo,hi]=f.mm[p.c],v=p.v,o=p.o;
+    if(o==='>'&&hi<=v||o==='>='&&hi<v||o==='<'&&lo>=v||o==='<='&&lo>v||o==='='&&(v<lo||v>hi))return p.c;
+  }
+  return null;
+}
+function kindOf(e){
+  if(e.k==='col'&&SCHEMA[e.c])return isDict(e)?'dict:'+e.c:SCHEMA[e.c][0];
+  if(e.k==='call'&&['min','max','p50','p95','p99'].includes(e.fn)&&e.args[0]&&e.args[0].k==='col'&&e.args[0].c==='ts')return 'time';
+  return 'num';
+}
+function lift(e,P){ // replace each aggregate call by a slot in the per-group state
+  if(e.k==='call'&&AGG.has(e.fn)){
+    if(e.fn!=='count'&&(e.star||e.args.length!==1))throw new SqlError(`${e.fn}() takes exactly one argument`,e.at);
+    if(e.args.some(hasAgg))throw new SqlError('aggregates cannot be nested',e.at);
+    const arg=e.args[0]?js(e.args[0],P.cols):null,a={fn:e.fn,arg,off:P.width};
+    P.width+=e.fn==='avg'?2:1;P.aggs.push(a);return{k:'slot',i:P.aggs.length-1};
+  }
+  if(e.k==='col')throw new SqlError(`${e.c} must be inside an aggregate or listed in GROUP BY`,e.at);
+  if(e.k==='bin')return{...e,l:lift(e.l,P),r:lift(e.r,P)};
+  if(e.k==='neg'||e.k==='not')return{...e,e:lift(e.e,P)};
+  if(e.k==='num')return e;
+  throw new SqlError(`${show(e)} is not allowed next to an aggregate`,e.at);
+}
+const INIT={count:'0',sum:'0',avg:'0,0',min:'Infinity',max:'-Infinity',uniq:'new Set()'};
+function plan(q,now){
+  const P={cols:new Set(),aggs:[],width:0,items:[],limit:q.limit,hasGroupBy:q.group.length>0};
+  const W=q.where?fold(q.where,now):null;
+  P.where=W?js(W,P.cols):'true';P.conj=W?conjuncts(W):[];
+  const items=q.star?COLS.map(c=>({e:{k:'col',c},as:null})):q.items;
+  P.grouped=P.hasGroupBy||items.some(it=>hasAgg(it.e));
+  if(q.star&&P.grouped)throw new SqlError('SELECT * cannot be combined with GROUP BY or aggregates');
+  P.names=items.map(it=>it.as||show(it.e));P.kinds=items.map(it=>kindOf(it.e));
+  const lower=P.names.map(n=>n.toLowerCase());
+  P.order=q.order.map(o=>{const j=o.e.k==='num'?o.e.v-1:lower.indexOf(show(o.e).toLowerCase());
+    if(!(j>=0&&j<P.names.length))throw new SqlError(`ORDER BY ${show(o.e)}: name an output column, alias or position`);return{j,desc:o.desc}});
+  const keys=P.order.map(o=>{const k=P.kinds[o.j];return k.startsWith('dict:')?(v=>v==null?null:DICTS[k.slice(5)][v]):(v=>v)}); // text sorts by its words, not its codes
+  P.cmp=(x,y)=>{for(let n=0;n<P.order.length;n++){const o=P.order[n],a=keys[n](x[o.j]),b=keys[n](y[o.j]);
+    if(a===b)continue;if(a==null)return 1;if(b==null)return -1;return(a<b?-1:1)*(o.desc?-1:1)}return 0};
+  if(P.grouped){
+    const gcols=new Set(),gjs=q.group.map(g=>js(fold(g,now),gcols)),reps=[];
+    gcols.forEach(c=>P.cols.add(c));
+    P.items=items.map(it=>{const e=fold(it.e,now);if(hasAgg(e))return{agg:lift(e,P)};
+      const used=new Set(),code=js(e,used);
+      for(const c of used)if(!gcols.has(c))throw new SqlError(`${c} must be inside an aggregate or listed in GROUP BY`);
+      reps.push(code);return{rep:reps.length-1}});
+    const key=gjs.length?gjs.join("+'|'+"):'0',init=`[${P.aggs.map(a=>INIT[a.fn]||'[]').join(',')}]`;
+    const upd=P.aggs.map(a=>{const g=`g[${a.off}]`,v=a.arg;switch(a.fn){
+      case 'count':return `${g}++;`;case 'sum':return `${g}+=${v};`;case 'avg':return `${g}+=${v};g[${a.off+1}]++;`;
+      case 'min':return `{const v=${v};if(v<${g})${g}=v}`;case 'max':return `{const v=${v};if(v>${g})${g}=v}`;
+      case 'uniq':return `${g}.add(${v});`;default:return `${g}.push(${v});`}}).join('');
+    P.init=new Function(`return ${init}`);
+    P.scan=new Function('C','N','G','O',`let m=0;for(let i=0;i<N;i++){if(!${P.where})continue;m++;const k=${key};let g=G.get(k);if(g===undefined){g=${init};g.r=[${reps.join(',')}];G.set(k,g)}${upd}}return[m,N]`);
+  }else{
+    const proj=items.map(it=>js(fold(it.e,now),P.cols)),o=P.order[0],oe=o&&items[o.j].e;
+    P.fast=P.order.length===1&&q.limit!=null&&oe.k==='col'&&oe.c==='ts'; // files are time-ordered: stop once LIMIT rows are found
+    P.desc=P.fast&&o.desc;
+    P.topk=P.order.length&&!P.fast?(q.limit??1000):0; // any other sort keeps a running top-K while it scans everything
+    P.cap=P.topk?Infinity:(q.limit??1000);
+    const [a,b,c]=P.desc?['N-1','i>=0','i--']:['0','i<N','i++'];
+    const after=P.topk?`if(O.length>=${2*P.topk+1000})T(O);`:`if(O.length>=${P.cap})return[m,${P.desc?'N-i':'i+1'}];`;
+    P.scan=new Function('C','N','G','O','T',`let m=0;for(let i=${a};${b};${c}){if(!${P.where})continue;m++;O.push([${proj.join(',')}]);${after}}return[m,N]`);
+  }
+  return P;
+}
+function fin(a,g){const x=g[a.off];switch(a.fn){
+  case 'avg':return g[a.off+1]?x/g[a.off+1]:null;
+  case 'uniq':return x.size;
+  case 'min':case 'max':return Number.isFinite(x)?x:null;
+  case 'p50':case 'p95':case 'p99':{if(!x.length)return null;const s=Float64Array.from(x).sort();return s[Math.min(s.length-1,Math.floor(s.length*+a.fn.slice(1)/100))]}
+  default:return x}}
+function post(e,v){switch(e.k){
+  case 'slot':return v[e.i];case 'num':return e.v;
+  case 'neg':{const x=post(e.e,v);return x==null?null:-x}
+  case 'not':{const x=post(e.e,v);return x==null?null:+!x}
+  case 'bin':{const l=post(e.l,v),r=post(e.r,v);if(l==null||r==null)return null;switch(e.op){
+    case '+':return l+r;case '-':return l-r;case '*':return l*r;case '/':return r?l/r:null;
+    case '=':return +(l===r);case '!=':case '<>':return +(l!==r);case '<':return +(l<r);case '>':return +(l>r);
+    case '<=':return +(l<=r);case '>=':return +(l>=r);case '&&':return +(l&&r);default:return +(l||r)}}
+  default:return null}}
+
+// ---------- executor: skip files by their column stats, scan the rest, then the hot tail ----------
+function execute(P,withHot){
+  const t0=performance.now(),G=new Map(),O=[],src=S.files.map(f=>({f,C:f.cols,N:f.rows}));
+  if(withHot&&S.hot.rows)src.push({C:S.hot,N:S.hot.rows});
+  if(P.desc)src.reverse();
+  const st={read:new Set(),skip:new Map(),hotRead:false,rows:0,hotRows:0,matched:0,bytes:0,early:false},per=[...P.cols].reduce((a,c)=>a+SCHEMA[c][1],0);
+  const trim=a=>{a.sort(P.cmp);a.length=Math.min(a.length,P.topk)};
+  for(const s of src){
+    if(!P.grouped&&O.length>=P.cap)break;
+    if(s.f){const why=skipBy(s.f,P.conj);if(why){st.skip.set(s.f.id,why);continue}}
+    const [m,n]=P.scan(s.C,s.N,G,O,trim);st.matched+=m;st.rows+=n;st.bytes+=n*per;
+    if(s.f)st.read.add(s.f.id);else{st.hotRead=true;st.hotRows=n}
+  }
+  st.early=!P.grouped&&O.length>=P.cap;
+  let rows=O;
+  if(P.grouped){
+    if(!G.size&&!P.hasGroupBy){const g=P.init();g.r=[];G.set(0,g)}
+    rows=[...G.values()].map(g=>{const v=P.aggs.map(a=>fin(a,g));return P.items.map(it=>it.agg?post(it.agg,v):g.r[it.rep])});
+  }
+  if(P.order.length)rows.sort(P.cmp);
+  const lim=P.limit??(P.grouped?Infinity:1000); // row queries without LIMIT return at most 1,000 rows
+  if(rows.length>lim)rows=rows.slice(0,lim);
+  st.ms=performance.now()-t0;
+  return{rows,st};
+}
+
+// ---------- formatting ----------
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+function num(v){if(Number.isInteger(v))return v.toLocaleString('en-US');const a=Math.abs(v);return a>=1000?v.toLocaleString('en-US',{maximumFractionDigits:1}):a>=1?v.toFixed(2):v.toFixed(3)}
+function clock(ms){const d=new Date(ms);return d.toTimeString().slice(0,8)+'.'+String(d.getMilliseconds()).padStart(3,'0')}
+const secs=ms=>ms<1000?Math.round(ms)+' ms':(ms/1000).toFixed(1)+' s',mb=b=>b<1e6?(b/1e3).toFixed(1)+' KB':(b/1e6).toFixed(2)+' MB';
+function fmt(v,k){
+  if(v==null||Number.isNaN(v))return 'null';
+  if(k==='time')return clock(v);
+  if(k.startsWith('dict:'))return DICTS[k.slice(5)][v]??String(v);
+  return num(+v);
+}
+function table(P,rows,max){
+  const al=k=>k==='num'||k==='int'?' class="n"':'';
+  const body=rows.slice(0,max).map(r=>`<tr>${r.map((v,j)=>`<td${al(P.kinds[j])}>${esc(fmt(v,P.kinds[j]))}</td>`).join('')}</tr>`).join('');
+  return `<table><thead><tr>${P.names.map((n,j)=>`<th${al(P.kinds[j])}>${esc(n)}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="${P.names.length}" class="small">no rows</td></tr>`}</tbody></table>`;
+}
+
+// ---------- the agent's query loop ----------
+const PRESETS=[
+  ['Is anything failing right now?',`SELECT service, count(*) AS reqs,\n  avg(status >= 500) AS err_rate,\n  p95(latency_ms) AS p95_ms\nFROM events\nWHERE ts > now() - INTERVAL 5 SECOND\nGROUP BY service\nORDER BY err_rate DESC`],
+  ['Revenue by region, last minute',`SELECT region, count(*) AS orders,\n  sum(amount_usd) AS revenue,\n  sum(amount_usd) / count(*) AS avg_order\nFROM events\nWHERE service = 'checkout' AND status = 200\n  AND ts > now() - INTERVAL 1 MINUTE\nGROUP BY region\nORDER BY revenue DESC`],
+  ['Newest failures',`SELECT ts, service, region, status, latency_ms\nFROM events\nWHERE status >= 500\nORDER BY ts DESC\nLIMIT 10`],
+  ['Every 503 ever',`SELECT region, count(*) AS n_503,\n  max(ts) AS last_seen\nFROM events\nWHERE status = 503\nGROUP BY region\nORDER BY n_503 DESC`],
+  ['Full scan, two columns',`SELECT region, avg(latency_ms) AS avg_ms,\n  max(latency_ms) AS max_ms\nFROM events\nGROUP BY region\nORDER BY avg_ms DESC`],
+];
+let cache={text:null};
+function run(){
+  S.lastRun=performance.now();
+  const text=$('sql').value;
+  if(text!==cache.text){cache={text};try{cache.q=parse(text)}catch(e){cache.err=e}}
+  let P,eng,ext;
+  try{if(cache.err)throw cache.err;P=plan(cache.q,Date.now());eng=execute(P,true);ext=execute(P,false)}
+  catch(e){return showError(e,text)}
+  const st=eng.st,skips={};st.skip.forEach(c=>skips[c]=(skips[c]||0)+1);
+  const why=Object.entries(skips).map(([c,n])=>`${n} by ${c}`).join(', ');
+  const total=(S.files.reduce((a,f)=>a+f.rows,0)+S.hot.rows)*ROW_BYTES;
+  $('trace').innerHTML=[`reads <b>snapshot ${num(S.snap)}</b> + hot tail · seq ≤ ${num(S.seq)}`,
+    `files <b>${st.read.size} read</b> · ${st.skip.size} skipped${why?` (${why})`:''}${st.early?(P.limit!=null?' · stopped early, LIMIT met':` · stopped at ${num(P.cap)} rows (no LIMIT)`):P.topk&&P.limit==null&&st.matched>P.topk?` · kept top ${num(P.topk)} of ${num(st.matched)} (no LIMIT)`:''}`,
+    `rows scanned <b>${num(st.rows)}</b>${st.hotRead?` (hot tail ${num(st.hotRows)})`:''}`,
+    `columns <b>${esc([...P.cols].join(', ')||'none')}</b>`,`read <b>${mb(st.bytes)}</b> of ${mb(total)}`,`<b>${st.ms.toFixed(1)} ms</b>`]
+    .map(s=>`<span>${s}</span>`).join('');
+  const shown=Math.min(eng.rows.length,50);
+  $('res').innerHTML=table(P,eng.rows,50)+(eng.rows.length>shown?`<div class="small">showing ${shown} of ${num(eng.rows.length)} rows</div>`:'');
+  const say=$('say'),j=P.names.indexOf('err_rate'),s=P.names.indexOf('service');
+  if(j>=0&&s>=0&&eng.rows.length){const top=eng.rows.reduce((a,r)=>(r[j]??0)>(a[j]??0)?r:a);const bad=top[j]>.1;
+    say.className='say'+(bad?' alarm':'');
+    say.textContent=bad?`agent: ${DICTS.service[top[s]]} is failing, ${(top[j]*100).toFixed(0)}% errors in the window. Paging on-call.`:'agent: every service is under 10% errors in the window.'}
+  else say.textContent='';
+  $('engRes').innerHTML=table(P,eng.rows,4);$('extRes').innerHTML=table(P,ext.rows,4);
+  S.plan=st;renderStrip();
+}
+function showError(e,text){
+  if(!(e instanceof SqlError))console.error(e);
+  let msg='Error: '+e.message;
+  if(e.at!=null){const before=text.slice(0,e.at);msg+=` (line ${before.split('\n').length}, col ${e.at-before.lastIndexOf('\n')})`}
+  $('res').innerHTML=`<div class="err">${esc(msg)}</div>`;
+  for(const id of ['trace','say','engRes','extRes'])$(id).innerHTML='';
+  S.plan=null;renderStrip();
+}
+
+// ---------- incident probe: when does each reader first see a 503? ----------
+function probe(){
+  const i=S.incident;if(!i||(i.eng!=null&&i.ext!=null))return;
+  const now=Date.now();
+  if(i.eng==null&&execute(i.P,true).rows[0][0]>0)i.eng=now-i.t0;
+  if(i.ext==null&&execute(i.P,false).rows[0][0]>0)i.ext=now-i.t0;
+}
+
+// ---------- rendering ----------
+const fileEls=new Map();
+function resolveSel(){const live=new Set(S.files.map(f=>f.id));let id=S.sel;while(id!=null&&!live.has(id))id=S.lineage[id]??null;return id}
+function renderStrip(){
+  const box=$('files'),p=S.plan,sel=resolveSel(),live=new Set(S.files.map(f=>f.id));
+  for(const [id,el] of fileEls)if(!live.has(id)){el.remove();fileEls.delete(id)}
+  S.files.forEach((f,idx)=>{
+    let el=fileEls.get(f.id);
+    if(!el){el=document.createElement('div');el.dataset.id=f.id;el.tabIndex=0;el.setAttribute('role','button');
+      el.style.flexGrow=Math.sqrt(f.rows).toFixed(1);el.classList.add('new');el.addEventListener('animationend',()=>el.classList.remove('new'),{once:true});fileEls.set(f.id,el)}
+    const state=p&&p.read.has(f.id)?' scan':p&&p.skip.has(f.id)?' pruned':'';
+    el.className=`file L${Math.min(f.level,3)}${state}${f.id===sel?' sel':''}${el.classList.contains('new')?' new':''}`;
+    el.title=`part-${f.id} · L${f.level} · ${num(f.rows)} rows${p&&p.skip.has(f.id)?` · skipped: its ${p.skip.get(f.id)} stats rule it out`:''}`;
+    el.setAttribute('aria-label',el.title);
+    if(box.children[idx]!==el)box.insertBefore(el,box.children[idx]||null);
+  });
+  $('hotBlk').className='file hot'+(p&&p.hotRead?' scan':'');
+  $('axL').textContent=S.files.length?clock(S.files[0].mm.ts[0]):'';
+}
+function renderInsp(){
+  const el=$('insp');if(S.sel==null)return;
+  const id=resolveSel(),f=S.files.find(x=>x.id===id);
+  if(!f){el.textContent=`part-${S.sel} has aged out of the 1M-row retention window.`;return}
+  const lines=[`part-${f.id}${id!==S.sel?` (part-${S.sel} was compacted into it)`:''} · level L${f.level} · added in snapshot ${f.snap} · ${num(f.rows)} rows · seq ${num(f.seq0)} to ${num(f.seq1)} · ${mb(f.rows*ROW_BYTES)} raw`,
+    'column stats kept in table metadata: a reader checks these before deciding to open the file'];
+  for(const c of COLS){
+    if(SCHEMA[c][0]==='dict'){const vals=DICTS[c].filter((_,j)=>f.has[c][j]);lines.push(`  ${c.padEnd(11)} dictionary  ${vals.length>5?vals.length+' of '+DICTS[c].length+' values':vals.join(', ')}`)}
+    else{const [lo,hi]=f.mm[c],t=SCHEMA[c][0]==='time';lines.push(`  ${c.padEnd(11)} min ${t?clock(lo):num(lo)}  max ${t?clock(hi):num(hi)}`)}
+  }
+  el.textContent=lines.join('\n');
+}
+function renderLive(){
+  const now=performance.now(),wall=Date.now(),last=S.files[S.files.length-1],inTable=S.files.reduce((a,f)=>a+f.rows,0);
+  S.recent=S.recent.filter(r=>now-r[0]<=1000);
+  $('clock').textContent=clock(wall);
+  $('sRate').textContent=num(S.recent.reduce((a,r)=>a+r[1],0));$('sRows').textContent=num(inTable+S.hot.rows);
+  $('sHot').textContent=num(S.hot.rows);$('sFiles').textContent=num(S.files.length);$('sSnap').textContent=num(S.snap);
+  $('sSnapL').textContent=`snapshots (${num(S.comp)} from compaction)`;
+  $('sAmp').textContent=S.committedRows?((S.committedRows+S.rewritten)/S.committedRows).toFixed(2)+'×':'-';
+  const el=now-S.lastCommit;
+  $('hotFill').style.width=Math.min(100,el/S.commitMs*100)+'%';
+  $('hotLbl').textContent=`hot tail · ${num(S.hot.rows)} rows in memory, already queryable · next commit in ${secs(Math.max(0,S.commitMs-el))}`;
+  $('hotBlk').style.flexGrow=Math.sqrt(Math.max(S.hot.rows,1)).toFixed(1);
+  const engTs=S.hot.rows?S.hot.ts[S.hot.rows-1]:last?last.mm.ts[1]:null,extTs=last?last.mm.ts[1]:null;
+  $('engAge').textContent=engTs?secs(Math.max(0,wall-engTs))+' old':'-';$('extAge').textContent=extTs?secs(Math.max(0,wall-extTs))+' old':'-';
+  $('engRows').textContent=`freshness: age of the newest row it can see · ${num(inTable+S.hot.rows)} rows`;
+  $('extRows').textContent=`freshness: age of the newest row it can see · ${num(inTable)} rows (${num(S.hot.rows)} behind)`;
+  const i=S.incident;
+  if(i){const left=i.until-wall;
+    $('incident').disabled=left>0;$('incState').textContent=left>0?`payments failing for ${(left/1000).toFixed(1)} s more`:'incident over';
+    $('timeline').innerHTML=`incident at <b>${clock(i.t0)}</b>: payments returns 503s for 8 s<br>through the engine: <b>${i.eng!=null?`first 503 visible after ${num(i.eng)} ms`:'waiting…'}</b><br>outside reader: <b>${i.ext!=null?`first 503 visible after ${num(i.ext)} ms`:'waiting for the next commit…'}</b>`}
+}
+function renderTradeoff(){
+  $('rateOut').textContent=num(S.rate)+' rows/s';$('commitOut').textContent=secs(S.commitMs);
+  $('tradeoff').innerHTML=`Committing every <b>${secs(S.commitMs)}</b> at ${num(S.rate)} rows/s writes ${num(Math.round(S.rate*S.commitMs/1000))}-row files: <b>${num(3600000/S.commitMs)} snapshots and new files an hour</b> before compaction, and a reader of the table itself trails the engine by up to ${secs(S.commitMs)}. Commit faster and that gap shrinks, but every commit is one more small file and one more snapshot for compaction and metadata cleanup to absorb.`;
+}
+
+// ---------- main loop ----------
+function tick(){
+  const wall=Date.now(),now=performance.now(),dt=Math.min(wall-S.lastWall,500);
+  if(dt>0){
+    if(S.running){S.carry+=S.rate*dt/1000;const n=Math.floor(S.carry);S.carry-=n;for(let k=1;k<=n;k++)genRow(wall-dt+dt*k/n);S.recent.push([now,n])}
+    S.lastWall=wall;
+  }
+  if(now-S.lastCommit>=S.commitMs){S.lastCommit=now;if(S.hot.rows){commit();renderStrip();renderInsp()}}
+  probe();
+  if($('watch').checked&&now-S.lastRun>=500)run();
+  renderLive();
+}
+function backfill(sec){ // two minutes of history so the page opens with files to skip
+  const end=Date.now(),step=50,per=S.rate*step/1000;let t=end-sec*1000,last=t;
+  for(;t+step<=end;t+=step){for(let k=1;k<=per;k++)genRow(t+step*k/per);if(t+step-last>=S.commitMs){commit();last=t+step}}
+  S.lastWall=t;S.lastCommit=performance.now();
+}
+PRESETS.forEach(([label,text],k)=>{const b=document.createElement('button');b.className='ghost';b.textContent=label;
+  b.onclick=()=>{$('sql').value=text;run()};$('presets').appendChild(b);if(!k)$('sql').value=text});
+$('rate').oninput=e=>{S.rate=RATES[+e.target.value];renderTradeoff()};
+$('commit').oninput=e=>{S.commitMs=COMMITS[+e.target.value];renderTradeoff()};
+$('pause').onclick=()=>{S.running=!S.running;$('pause').textContent=S.running?'Pause stream':'Resume stream'};
+$('incident').onclick=()=>{const t0=Date.now();
+  S.incident={t0,until:t0+8000,eng:null,ext:null,P:plan(parse(`SELECT count(*) FROM events WHERE status = 503 AND ts >= ${t0}`),t0)};
+  if(!S.running)$('pause').click()};
+$('run').onclick=run;
+$('sql').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();run()}});
+const pickFile=e=>{const el=e.target.closest('[data-id]');if(!el)return;S.sel=+el.dataset.id;renderStrip();renderInsp()};
+$('files').addEventListener('click',pickFile);
+$('files').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pickFile(e)}});
+backfill(120);renderTradeoff();renderStrip();run();renderLive();
+setInterval(tick,50);
+</script>
+</body>
+</html>

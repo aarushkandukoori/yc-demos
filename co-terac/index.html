@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fillrate - a toy screener and quota engine</title>
+<style>
+:root{--paper:#f3efe6;--card:#fffdf8;--ink:#1f1c17;--muted:#6f685c;--line:#dcd4c4;--soft:#ece6d9;
+--ok:#2e6b4c;--rej:#b23a26;--flag:#a86a12;
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans)}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card)}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:28px;height:28px;border:2px solid var(--ink);border-radius:7px;position:relative;overflow:hidden;flex:none}
+.mark::after{content:"";position:absolute;left:0;right:0;bottom:0;height:60%;background:repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 6px)}
+h1{margin:0;font:700 19px/1 var(--mono);letter-spacing:-.03em}
+.tag{color:var(--muted);font-size:13px;margin-top:4px}
+.poolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:12px var(--mono);color:var(--muted)}
+.poolbar input{width:70px}
+main{display:grid;grid-template-columns:minmax(330px,410px) 1fr;gap:18px;padding:18px 24px;max-width:1400px;margin:0 auto}
+@media(max-width:960px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+h2{margin:0 0 10px;font:600 11px/1.3 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+h2 span{letter-spacing:0;text-transform:none;font-weight:400}
+select,input[type=number]{font:13px var(--sans);color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:6px 0}
+.chips label{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 9px 2px 5px;background:#fff;cursor:pointer;font-size:13px}
+.q{border-top:1px dashed var(--line);padding:9px 0 4px}
+.q:first-child{border-top:0;padding-top:0}
+.qt{font-weight:600;margin-bottom:5px}
+.qn{font:600 11px var(--mono);background:var(--ink);color:var(--card);border-radius:4px;padding:1px 5px;margin-right:4px}
+.qtype{font:11px var(--mono);color:var(--muted);font-weight:400}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 0 2px 10px;font-size:13px}
+.opt em{font:10px var(--mono);font-style:normal;color:var(--flag);border:1px solid currentColor;border-radius:3px;padding:0 3px;margin-left:5px}
+.opt select{width:148px;flex:none}
+select[data-v=reject]{color:var(--rej);border-color:#e3b2a8}
+select[data-v=flag]{color:var(--flag);border-color:#e6c99b}
+select[data-v=one],select[data-v=must]{color:var(--ok);border-color:#b5d3c2}
+.cells{display:flex;flex-wrap:wrap;gap:8px}
+.cells label{display:flex;align-items:center;gap:6px;background:var(--soft);border-radius:6px;padding:3px 7px;font:12px var(--mono)}
+.cells input{width:58px}
+.go{display:flex;gap:8px;margin-top:10px}
+button{font:600 13px var(--sans);border-radius:7px;border:1px solid var(--ink);background:var(--card);color:var(--ink);padding:8px 12px;cursor:pointer}
+button.primary{background:var(--ink);color:var(--card);flex:1}
+button:hover{filter:brightness(1.12)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #2f5d8a;outline-offset:1px}
+.note{font-size:12px;color:var(--muted);margin:8px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+@media(max-width:1250px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 10px}
+.kpi b{display:block;font:700 21px/1.15 var(--mono);white-space:nowrap}
+.kpi span{font-size:11.5px;color:var(--muted)}
+.kpi.truth{border-style:dashed;border-color:var(--rej)}
+.kpi.truth b{color:var(--rej)}
+.clock{font:600 12px var(--mono);color:var(--ink)}
+canvas{width:100%;height:230px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font:11.5px var(--mono);color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:16px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
+.cellrow{display:grid;grid-template-columns:78px 1fr 46px;align-items:center;gap:10px;margin:8px 0 2px;font:12px var(--mono)}
+.bar{height:16px;background:var(--soft);border-radius:4px;overflow:hidden;display:flex}
+.bar .h{background:var(--ink)}
+.bar .f{background:repeating-linear-gradient(135deg,var(--rej) 0 4px,#dc8a78 4px 8px)}
+.cellmeta{font:11.5px var(--mono);color:var(--muted);margin-left:88px}
+.people{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 6px 88px}
+.chip{font:11px var(--mono);border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 7px}
+.chip.fake{border-color:var(--rej);color:var(--rej)}
+.detail{font:12px/1.5 var(--mono);background:var(--soft);border-radius:8px;padding:8px 10px;margin-top:8px}
+.insight{border-left:4px solid var(--ink);background:var(--card);padding:10px 14px;border-radius:0 9px 9px 0;font-size:13.5px;min-height:48px}
+.insight .cmp{display:block;margin-top:5px;font-size:12.5px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+@media(max-width:1100px){.grid2{grid-template-columns:1fr}}
+#log{font:11.5px/1.6 var(--mono);height:300px;overflow:auto;margin:0;padding:0;list-style:none}
+#log li{border-bottom:1px dotted var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#log .t{color:var(--muted);margin-right:7px;display:inline-block;min-width:6.5ch;text-align:right}
+.ok{color:var(--ok)}.rej{color:var(--rej)}.flag{color:var(--flag)}.over{color:var(--muted)}
+#log .done{font-weight:700;color:var(--ink)}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:16px 24px 26px;border-top:1px solid var(--line)}
+footer p{margin:3px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="mark" aria-hidden="true"></div>
+    <div><h1>fillrate</h1><div class="tag">A toy expert-recruiting engine: screener rules and per-answer quotas, filled in simulated time.</div></div></div>
+  <div class="poolbar">synthetic pool: 6,000 experts, 4% of them overclaim (the screener can't see that)
+    <label>seed <input id="seed" type="number" value="7" min="1"></label><button id="reseed" type="button">new pool</button></div>
+</header>
+<main>
+<section aria-label="Study setup">
+  <div class="card">
+    <h2>1 · Audience <span>hard filters: only matches see the listing</span></h2>
+    <div class="row"><label>Field <select id="field"></select></label>
+      <label>Pay <select id="incentive"><option value="40">$40/hr</option><option value="80" selected>$80/hr</option><option value="150">$150/hr</option></select></label></div>
+    <div class="row chips" id="regions"></div>
+    <div class="row"><label><input type="checkbox" id="needEmail"> Require a verified work email</label></div>
+    <p class="note" id="eligNote"></p>
+  </div>
+  <div class="card">
+    <h2>2 · Screener <span>a rule on every answer</span></h2>
+    <div id="screener"></div>
+    <p class="note">Any answer set to <b class="rej">rejects</b> screens the applicant out instantly, and every <b class="ok">required</b> answer must be picked. If a question has <b class="ok">qualifies</b> answers, the applicant needs one of them (a required or flagged pick also counts). <b class="flag">flags for review</b> sends them to a human (2-8 h, catches 85% of overclaimers).</p>
+  </div>
+  <div class="card">
+    <h2>3 · Quotas <span><label><input type="checkbox" id="quotaOn" checked> one cell per Q1 answer</label></span></h2>
+    <div class="cells" id="cells"></div>
+    <p class="note" id="quotaNote"></p>
+    <div class="row"><label>Deadline <select id="deadline"><option value="24">24 h</option><option value="72" selected>72 h</option><option value="168">7 days</option></select></label>
+      <label>Playback <select id="speed"><option value="1.5">slow</option><option value="4" selected>normal</option><option value="16">fast</option></select></label></div>
+    <div class="go"><button class="primary" id="launch" type="button">Launch study</button><button id="skip" type="button">Skip to end</button></div>
+  </div>
+</section>
+<section aria-label="Live results">
+  <div class="kpis" id="kpis"></div>
+  <div class="card" style="margin-top:14px">
+    <h2>Fill curve <span class="clock" id="clock">t = 0.0 h</span></h2>
+    <canvas id="chart" role="img" aria-label="Accepted experts over time, one line per quota cell"></canvas>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="insight" id="insight" aria-live="polite"></div>
+  <div class="grid2">
+    <div class="card"><h2>Quota cells <span>solid = honest, hatched = overclaimer</span></h2><div id="cellview"></div>
+      <div class="detail" id="detail">Click a name to compare what they claimed with who they really are.</div></div>
+    <div class="card"><h2>Event log <span id="logN"></span></h2><ul id="log"></ul></div>
+  </div>
+</section>
+</main>
+<footer>
+  <p>Independent demo built by Aarush Kandukoori, inspired by Terac. Not affiliated with Terac.</p>
+  <p>Every expert, name, tool and number here is synthetic and generated in your browser.</p>
+</footer>
+<script>
+// ---------- synthetic world: everything below is made up ----------
+const FIELDS = {
+  backend: { label: 'Backend engineering', share: .38, years: [.20, .38, .27, .15],
+    tools: ['Postgres', 'Kubernetes', 'Kafka', 'gRPC'], toolP: [.72, .5, .38, .34], trap: 'Threadmill DB' },
+  cardio: { label: 'Cardiology', share: .14, years: [.12, .30, .31, .27],
+    tools: ['Echocardiography', 'Holter monitoring', 'Cardiac MRI', 'Coronary angiography'], toolP: [.8, .6, .3, .35], trap: 'Veltran stress index' },
+  tax: { label: 'Tax accounting', share: .26, years: [.18, .34, .28, .20],
+    tools: ['ASC 740 provisions', 'Transfer pricing', 'R&D credit studies', 'Sales tax nexus'], toolP: [.55, .3, .35, .5], trap: 'Form 1187-Q filings' },
+  supply: { label: 'Supply chain', share: .22, years: [.20, .36, .28, .16],
+    tools: ['S&OP planning', 'Demand forecasting', 'Incoterms', 'WMS rollouts'], toolP: [.5, .6, .45, .3], trap: 'Kessler route tables' },
+};
+const YEARS = ['<2', '2-5', '6-10', '10+'];
+const ROLES = ['Practitioner / IC', 'Team lead or manager', 'Consultant / freelancer', 'Student or trainee'];
+const REGIONS = ['US', 'EU', 'LatAm', 'APAC'];
+const FIRST = 'ABCDEFGHJKLMNOPRSTVYZ'.split('');
+const LAST = ['Okafor', 'Varga', 'Lindqvist', 'Mensah', 'Tanaka', 'Ruiz', 'Novak', 'Haddad', 'Kowalski', 'Osei', 'Brennan',
+  'Iyer', 'Moreau', 'Castillo', 'Abara', 'Sato', 'Petrov', 'Nakamura', 'Quinn', 'Delgado', 'Ferreira', 'Adeyemi', 'Holm',
+  'Bianchi', 'Rahman', 'Keller', 'Oyelaran', 'Silva', 'Duarte', 'Halvorsen', 'Marsh', 'Anand'];
+const DISP = [['one', 'qualifies'], ['must', 'required'], ['may', 'neutral'], ['flag', 'flags for review'], ['reject', 'rejects']];
+const POOL_N = 6000, FAKE_SHARE = .04, REVIEW_CATCH = .85;
+const COLORS = ['#8a8174', '#2f5d8a', '#7b4a9e', '#bf5a1a'];
+
+// Seeded PRNG, so the same seed always yields the same people with the same arrival times:
+// re-running with different rules is a controlled experiment, not a reshuffle.
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function pickW(r, w) { let x = r() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) { x -= w[i]; if (x < 0) return i; } return w.length - 1; }
+
+function makePool(seed) {
+  const r = mulberry32(seed), keys = Object.keys(FIELDS), pool = [];
+  for (let i = 0; i < POOL_N; i++) {
+    const field = keys[pickW(r, keys.map(k => FIELDS[k].share))], F = FIELDS[field];
+    const yb = pickW(r, F.years), role = pickW(r, yb ? [.6, .25, .13, .02] : [.45, .05, .15, .35]);
+    const tools = F.toolP.map(p => r() < p), fake = r() < FAKE_SHARE;
+    const p = { id: i, name: FIRST[Math.floor(r() * FIRST.length)] + '. ' + LAST[Math.floor(r() * LAST.length)],
+      field, region: pickW(r, [.45, .25, .15, .15]), yb, role, tools, fake,
+      email: r() < (fake ? .15 : .62),                        // has a verifiable work email
+      pApply: fake ? .25 : .04 + .08 * r(), uApply: r(),       // will they apply at all?
+      tApply: -Math.log(1 - r()) * (fake ? 4 + 20 * r() : 12 + 60 * r()),  // hours until they apply
+      uReview: r(), tReview: 2 + 6 * r() };                    // human review outcome draw and duration
+    // Honest experts answer truthfully (1% misclick on the fictional option). Overclaimers answer to
+    // get in: they skew senior, tick almost everything, and often tick the tool that does not exist.
+    p.claim = fake ? { yb: pickW(r, [0, .1, .25, .65]), tools: F.toolP.map(() => r() < .8), trap: r() < .6, role: r() < .65 ? 0 : 1 }
+                   : { yb, tools, trap: r() < .01, role };
+    pool.push(p);
+  }
+  return pool;
+}
+
+// ---------- screener grading ----------
+// one = at least one of these, must = required, may = neutral, flag = human review, reject = out
+function gradeQ(d, sel) {
+  if (sel.some(i => d[i] === 'reject')) return 'reject';
+  if (d.some((x, i) => x === 'must' && !sel.includes(i))) return 'reject';
+  if (d.includes('one') && !sel.some(i => d[i] === 'one' || d[i] === 'must' || d[i] === 'flag')) return 'reject';
+  return sel.some(i => d[i] === 'flag') ? 'flag' : 'pass';
+}
+function gradeAll(disp, c) {
+  const sel = [[c.yb], c.tools.map((u, i) => u ? i : -1).filter(i => i >= 0).concat(c.trap ? [4] : []), [c.role]];
+  const r = disp.map((d, qi) => gradeQ(d, sel[qi])), q = r.indexOf('reject');
+  return { v: q >= 0 ? 'reject' : r.includes('flag') ? 'flag' : 'pass', q, trap: q === 1 && c.trap && disp[1][4] === 'reject' };
+}
+
+// ---------- discrete-event simulation of one study ----------
+function simulate(pool, cfg) {
+  const inc = { 40: .6, 80: 1, 150: 1.45 }[cfg.incentive] || 1;
+  const cells = cfg.quotasOn
+    ? YEARS.map((y, i) => ({ key: i, label: y + ' yrs', target: cfg.targets[i] })).filter(c => cfg.disp[0][c.key] !== 'reject')
+    : [{ key: -1, label: 'first come', target: cfg.cap }];
+  cells.forEach(c => Object.assign(c, { filled: 0, fakes: 0, turned: 0, at: null }));
+  const total = cells.reduce((a, c) => a + c.target, 0);
+  const S = { eligible: 0, fakeEligible: 0, honestByYb: [0, 0, 0, 0], applied: 0, fakesApplied: 0, rejected: 0, trap: 0,
+    flagged: 0, caught: 0, over: 0, accepted: 0, fakesIn: 0, filledAt: null };
+  const q = [], log = [], series = [];
+  for (const p of pool) {
+    if (p.field !== cfg.field || !cfg.regions.includes(p.region) || (cfg.needEmail && !p.email)) continue;
+    S.eligible++; if (p.fake) S.fakeEligible++; else S.honestByYb[p.yb]++;
+    const pa = p.fake ? p.pApply : Math.min(.95, p.pApply * inc);   // pay moves honest experts, not overclaimers
+    if (p.uApply < pa && p.tApply <= cfg.deadline) q.push({ t: p.tApply, src: 'a', p });
+  }
+  q.sort((a, b) => a.t - b.t);
+  const cellFor = p => cfg.quotasOn ? cells.find(c => c.key === p.claim.yb) : cells[0];
+  function admit(p, t, src) {   // quota check happens only after the screener says yes
+    const c = cellFor(p), ci = cells.indexOf(c);
+    if (!c || c.filled >= c.target) { S.over++; if (c) c.turned++; log.push({ t, src, k: 'over', p, cell: ci }); return; }
+    c.filled++; S.accepted++; if (p.fake) { c.fakes++; S.fakesIn++; }
+    if (c.filled === c.target) c.at = t;
+    series.push({ t, cell: ci, k: c.filled, n: S.accepted });
+    log.push({ t, src, k: 'ok', p, cell: ci });
+    if (S.accepted === total) S.filledAt = t;
+  }
+  for (let i = 0; i < q.length && S.filledAt === null && total > 0; i++) {
+    const ev = q[i], p = ev.p;
+    if (ev.t > cfg.deadline) break;
+    if (ev.src === 'a') {
+      S.applied++; if (p.fake) S.fakesApplied++;
+      const g = gradeAll(cfg.disp, p.claim);
+      if (g.v === 'reject') { S.rejected++; if (g.trap && p.fake) S.trap++; log.push({ t: ev.t, src: 'a', k: 'rej', p, q: g.q, trap: g.trap }); }
+      else if (g.v === 'flag') {
+        S.flagged++; log.push({ t: ev.t, src: 'a', k: 'flag', p });
+        const rv = { t: ev.t + p.tReview, src: 'r', p };
+        let j = q.length; while (j > i + 1 && q[j - 1].t > rv.t) j--; q.splice(j, 0, rv);
+      } else admit(p, ev.t, 'a');
+    } else if (p.fake && p.uReview < REVIEW_CATCH) { S.caught++; S.rejected++; log.push({ t: ev.t, src: 'r', k: 'caught', p }); }
+    else admit(p, ev.t, 'r');
+  }
+  if (S.filledAt !== null) log.push({ t: S.filledAt, k: 'done' });
+  return { cfg, cells, S, log, series, total, end: S.filledAt ?? cfg.deadline };
+}
+
+// ---------- UI ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pc = v => Math.round(v * 100) + '%';
+const hrs = v => v.toFixed(1) + ' h';
+const Q = [
+  { text: 'How many years have you worked in this field?', multi: false, disp: ['reject', 'one', 'one', 'one'] },
+  { text: 'Which of these have you used or done in the last 6 months?', multi: true, disp: ['one', 'one', 'one', 'one', 'reject'] },
+  { text: 'Which best describes your current role?', multi: false, disp: ['one', 'one', 'flag', 'reject'] },
+];
+const TARGETS = [0, 10, 10, 10];
+let CAP = 30, POOL = [], run = null, ghost = null, simT = 0, lastNow = 0, loopId = 0, lastN = -1, lastCells = '';
+
+const optsOf = qi => qi === 0 ? YEARS.map(y => y + ' years') : qi === 1 ? [...FIELDS[$('#field').value].tools, FIELDS[$('#field').value].trap] : ROLES;
+function renderScreener() {
+  $('#screener').innerHTML = Q.map((q, qi) => `<div class="q"><div class="qt"><span class="qn">Q${qi + 1}</span>${esc(q.text)}
+    <span class="qtype">${q.multi ? 'pick any' : 'pick one'}</span></div>` + optsOf(qi).map((o, oi) => `<div class="opt">
+    <span>${esc(o)}${qi === 1 && oi === 4 ? '<em>fictional</em>' : ''}</span><select data-q="${qi}" data-o="${oi}" data-v="${q.disp[oi]}"
+    aria-label="Rule for ${esc(o)}">${DISP.map(([v, l]) => `<option value="${v}"${v === q.disp[oi] ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`).join('') + '</div>').join('');
+}
+function renderCells() {
+  const on = $('#quotaOn').checked;
+  $('#cells').innerHTML = on
+    ? YEARS.map((y, i) => Q[0].disp[i] === 'reject' ? '' : `<label>${esc(y)} yrs <input type="number" min="0" max="60" value="${TARGETS[i]}" data-cell="${i}"></label>`).join('')
+    : `<label>cap <input type="number" min="1" max="150" value="${CAP}" data-cap="1"></label>`;
+  $('#quotaNote').textContent = on
+    ? 'Each Q1 answer that is not rejected gets its own target. A qualified applicant whose cell is already full is turned away.'
+    : 'Quotas off: recruiting is first come, first served until the cap is reached.';
+}
+function readCfg() {
+  return { field: $('#field').value, regions: [...document.querySelectorAll('.region:checked')].map(x => +x.value),
+    needEmail: $('#needEmail').checked, incentive: +$('#incentive').value, deadline: +$('#deadline').value,
+    disp: Q.map(q => q.disp.slice()), quotasOn: $('#quotaOn').checked, targets: TARGETS.slice(), cap: CAP };
+}
+function updateElig() {
+  const c = readCfg();
+  const n = POOL.filter(p => p.field === c.field && c.regions.includes(p.region) && (!c.needEmail || p.email)).length;
+  $('#eligNote').textContent = `${n.toLocaleString()} of ${POOL_N.toLocaleString()} synthetic experts match these filters, so only they see the listing.`;
+}
+
+function launch() {
+  const cfg = readCfg();
+  if (run && JSON.stringify(cfg) !== JSON.stringify(run.cfg)) ghost = run;   // same settings = same run, keep the older ghost
+  run = simulate(POOL, cfg);
+  simT = 0; lastN = -1; lastCells = ''; lastNow = performance.now();
+  renderLegend();
+  const id = ++loopId;
+  if (!run.total || !run.S.eligible) return skip();
+  $('#insight').textContent = 'Recruiting... applicants arrive, get graded by your screener, then hit the quota check.';
+  requestAnimationFrame(now => tick(now, id));
+}
+function tick(now, id) {
+  if (id !== loopId) return;                          // a newer launch took over
+  const dt = Math.max(0, Math.min(.1, (now - lastNow) / 1000)); lastNow = now;
+  simT = Math.min(run.end, simT + dt * +$('#speed').value);
+  render(simT);
+  if (simT >= run.end) finish(); else requestAnimationFrame(n => tick(n, id));
+}
+function skip() { if (!run) return; loopId++; simT = run.end; render(simT); finish(); }
+
+const LOGTXT = {
+  rej: e => `claims ${YEARS[e.p.claim.yb]} yrs, rejected at Q${e.q + 1}${e.trap ? ' (ticked the fictional option)' : ''}`,
+  flag: e => `claims ${YEARS[e.p.claim.yb]} yrs, flagged for review (${hrs(e.p.tReview)})`,
+  caught: () => 'review: the claims do not hold up, rejected',
+  ok: e => `claims ${YEARS[e.p.claim.yb]} yrs, accepted into ${run.cells[e.cell].label}${e.src === 'r' ? ' after review' : ''}`,
+  over: e => `qualified, but ${e.cell >= 0 ? run.cells[e.cell].label + ' is' : 'the study is'} full, turned away`,
+};
+const CLS = { rej: 'rej', flag: 'flag', caught: 'rej', ok: 'ok', over: 'over' };
+
+function render(t) {
+  const L = run.log; let n = 0; while (n < L.length && L[n].t <= t) n++;
+  $('#clock').textContent = 't = ' + hrs(t);
+  drawChart(t);
+  if (n === lastN) return;
+  lastN = n;
+  const seen = L.slice(0, n), cnt = k => seen.filter(e => e.k === k).length, acc = seen.filter(e => e.k === 'ok');
+  const flagged = cnt('flag'), reviewed = seen.filter(e => e.src === 'r').length;
+  const tiles = [[run.S.eligible.toLocaleString(), 'saw the listing'], [seen.filter(e => e.src === 'a').length, 'applied'],
+    [cnt('rej') + cnt('caught'), 'rejected'], [flagged - reviewed, 'in review now'], [cnt('over'), 'turned away, cell full'],
+    [acc.length + '/' + run.total, 'accepted'], [acc.filter(e => e.p.fake).length, 'overclaimers accepted (ground truth)', 'truth']];
+  $('#kpis').innerHTML = tiles.map(([v, l, c]) => `<div class="kpi ${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  const cellsHTML = run.cells.map((c, ci) => {
+    const mine = acc.filter(e => e.cell === ci), fk = mine.filter(e => e.p.fake).length;
+    const turned = seen.filter(e => e.k === 'over' && e.cell === ci).length, w = v => c.target ? 100 * v / c.target : 0;
+    const meta = c.target === 0 ? 'closed (target 0)' : (c.at !== null && c.at <= t ? 'full at ' + hrs(c.at) : t >= run.end ? 'not filled' : 'filling') + (turned ? `, ${turned} turned away` : '');
+    return `<div class="cellrow"><span style="color:${cellColor(c)}">${esc(c.label)}</span>
+      <div class="bar"><div class="h" style="width:${w(mine.length - fk)}%"></div><div class="f" style="width:${w(fk)}%"></div></div>
+      <span>${mine.length}/${c.target}</span></div><div class="cellmeta">${meta}${fk ? `, <span class="rej">${fk} overclaimer${fk > 1 ? 's' : ''}</span>` : ''}</div>
+      <div class="people">${mine.map(e => `<button type="button" class="chip${e.p.fake ? ' fake' : ''}" data-id="${e.p.id}">${esc(e.p.name)}</button>`).join('')}</div>`;
+  }).join('');
+  if (cellsHTML !== lastCells) { $('#cellview').innerHTML = cellsHTML; lastCells = cellsHTML; }   // keep name chips clickable mid-run
+  $('#logN').textContent = n + ' events';
+  $('#log').innerHTML = seen.slice(-160).reverse().map(e => e.k === 'done'
+    ? `<li class="done"><span class="t">${hrs(e.t)}</span>every cell is full, recruiting closes</li>`
+    : `<li><span class="t">${hrs(e.t)}</span><span class="${CLS[e.k]}">${esc(e.p.name)}</span> ${esc(LOGTXT[e.k](e))}${e.k === 'ok' && e.p.fake ? ' <span class="rej">(overclaimer)</span>' : ''}</li>`).join('');
+}
+
+const cellColor = c => c.key < 0 ? COLORS[1] : COLORS[c.key];
+function drawChart(t) {
+  const cv = $('#chart'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  // x axis zooms to the action (this run and the previous one), never past the deadline
+  const L = 34, R = 12, T = 10, B = 22, w = W - L - R, h = H - T - B, DL = run.cfg.deadline;
+  const D = Math.min(DL, Math.max(12, run.end * 1.12, ghost ? ghost.end * 1.12 : 0));
+  const Y = Math.max(run.total, ghost ? ghost.total : 0, 1);
+  const x = v => L + w * Math.min(v, D) / D, y = v => T + h - h * v / Y;
+  g.font = '10px ui-monospace, Menlo, monospace'; g.fillStyle = '#6f685c'; g.strokeStyle = '#e6dfd0'; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const yy = Math.round(y(Y * i / 4)) + .5; g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke(); g.fillText(Math.round(Y * i / 4), 6, yy + 3); }
+  const st = D <= 16 ? 2 : D <= 40 ? 4 : D <= 80 ? 12 : 24;
+  for (let v = 0; v <= D; v += st) { const xx = Math.round(x(v)) + .5; g.beginPath(); g.moveTo(xx, T); g.lineTo(xx, T + h); g.stroke(); g.fillText(v + 'h', Math.min(xx - 8, W - 30), H - 6); }
+  const step = (pts, end) => { g.beginPath(); g.moveTo(x(0), y(0)); let last = 0;
+    for (const [tt, v] of pts) { g.lineTo(x(tt), y(last)); g.lineTo(x(tt), y(v)); last = v; } g.lineTo(x(end), y(last)); g.stroke(); };
+  g.setLineDash([2, 3]); g.strokeStyle = '#1f1c17'; g.beginPath(); g.moveTo(L, y(run.total)); g.lineTo(W - R, y(run.total)); g.stroke();
+  if (ghost) { g.setLineDash([6, 4]); g.strokeStyle = '#a99f8e'; g.lineWidth = 2; step(ghost.series.map(s => [s.t, s.n]), ghost.end); }
+  g.setLineDash([]); g.lineWidth = 1.6;
+  run.cells.forEach((c, ci) => { if (run.cells.length < 2) return; g.strokeStyle = cellColor(c);
+    step(run.series.filter(s => s.cell === ci && s.t <= t).map(s => [s.t, s.k]), t); });
+  g.strokeStyle = '#1f1c17'; g.lineWidth = 2.6; step(run.series.filter(s => s.t <= t).map(s => [s.t, s.n]), t);
+  g.lineWidth = 1; g.strokeStyle = 'rgba(31,28,23,.3)'; g.beginPath(); g.moveTo(x(t), T); g.lineTo(x(t), T + h); g.stroke();
+  if (D >= DL) { g.strokeStyle = '#b23a26'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x(DL) - .5, T); g.lineTo(x(DL) - .5, T + h); g.stroke();
+    g.setLineDash([]); g.fillStyle = '#b23a26'; g.fillText('deadline', x(DL) - 50, T + 10); }
+}
+function renderLegend() {
+  $('#legend').innerHTML = (run.cells.length > 1 ? run.cells.map(c => `<span><i style="border-color:${cellColor(c)}"></i>${esc(c.label)}</span>`).join('') : '')
+    + '<span><i style="border-color:#1f1c17"></i>all accepted</span><span><i style="border-color:#1f1c17;border-top-style:dotted"></i>target</span>'
+    + (ghost ? '<span><i style="border-color:#a99f8e;border-top-style:dashed"></i>previous run</span>' : '');
+}
+
+function finish() {
+  const { S, cells, total } = run, live = cells.filter(c => c.target > 0), at = c => c.at ?? Infinity;
+  let s;
+  if (!total) s = 'Nothing to fill: every quota target is 0, or every Q1 answer rejects.';
+  else if (!S.eligible) s = 'No synthetic expert matches these filters. Add a region or drop the work email requirement.';
+  else {
+    const see = S.fakeEligible / S.eligible, app = S.fakesApplied / Math.max(1, S.applied);
+    s = (S.filledAt !== null ? `<b>All ${total} slots filled in ${hrs(S.filledAt)}.</b> ` : `<b>Deadline hit with ${S.accepted} of ${total} slots filled.</b> `)
+      + `Overclaimers are ${pc(see)} of the experts who see the listing `
+      + (app > see ? `but ${pc(app)} of applicants, since they apply to everything and early` : `and ${pc(app)} of applicants`)
+      + `; they ended up ${pc(S.fakesIn / Math.max(1, S.accepted))} of accepted`
+      + (S.trap || S.caught ? ` (the fictional option caught ${S.trap}${S.caught ? ', review caught ' + S.caught : ''})` : '') + '.';
+    if (live.length > 1) {
+      const share = c => c.fakes / Math.max(1, c.filled);
+      const worst = live.reduce((a, c) => share(c) > share(a) ? c : a), best = live.reduce((a, c) => share(c) < share(a) ? c : a);
+      const slow = live.reduce((a, c) => at(c) > at(a) ? c : a), fast = live.reduce((a, c) => at(c) < at(a) ? c : a);
+      const honest = S.honestByYb.reduce((a, b) => a + b, 0);
+      if (share(worst) > share(best))
+        s += ` They cluster in <b>${esc(worst.label)}</b> (${worst.fakes} of ${worst.filled}, vs ${best.fakes} of ${best.filled} in ${esc(best.label)}): only ${pc(S.honestByYb[worst.key] / Math.max(1, honest))} of the honest experts matching your filters have that answer, but anyone can claim it.`;
+      s += ` ${esc(slow.label)} ${slow.at !== null ? 'filled last, at ' + hrs(slow.at) : 'never filled'}`
+        + (fast !== slow && fast.turned ? `; ${esc(fast.label)} was full by ${hrs(fast.at)} and then turned away ${fast.turned} qualified experts.` : '.');
+    } else if (!run.cfg.quotasOn) {
+      const mix = YEARS.map((y, i) => [y, run.log.filter(e => e.k === 'ok' && e.p.claim.yb === i)]).filter(([, a]) => a.length);
+      if (mix.length) s += ' First come mix: ' + mix.map(([y, a]) => `${a.length} claim ${esc(y)} yrs` + (a.some(e => e.p.fake) ? ` (${a.filter(e => e.p.fake).length} overclaiming)` : '')).join(', ') + '.';
+    }
+  }
+  s += ghost ? `<span class="cmp">Previous run (dashed): ${ghost.S.filledAt !== null ? hrs(ghost.S.filledAt) : 'not filled'}, ${ghost.S.fakesIn} overclaimers accepted. This run: ${S.filledAt !== null ? hrs(S.filledAt) : 'not filled'}, ${S.fakesIn}.</span>`
+    : '<span class="cmp">Try a fix: set Q1\'s "10+ years" to flags for review, or require a verified work email, then launch again. This run stays on the chart as a dashed line.</span>';
+  $('#insight').innerHTML = s;
+}
+
+function init() {
+  $('#field').innerHTML = Object.entries(FIELDS).map(([k, F]) => `<option value="${k}">${esc(F.label)}</option>`).join('');
+  $('#regions').innerHTML = '<span>Regions</span>' + REGIONS.map((r, i) => `<label><input type="checkbox" class="region" value="${i}"${i < 2 ? ' checked' : ''}>${r}</label>`).join('');
+  renderScreener(); renderCells();
+  POOL = makePool(+$('#seed').value || 7); updateElig();
+  $('#field').addEventListener('change', () => { renderScreener(); updateElig(); });
+  $('#regions').addEventListener('change', updateElig);
+  $('#needEmail').addEventListener('change', updateElig);
+  $('#screener').addEventListener('change', e => {
+    const el = e.target; if (!el.dataset.q) return;
+    Q[+el.dataset.q].disp[+el.dataset.o] = el.value; el.dataset.v = el.value;
+    if (el.dataset.q === '0') renderCells();
+  });
+  $('#cells').addEventListener('change', e => {   // clamp, and show the value that will actually be used
+    const el = e.target, v = Math.round(+el.value || 0);
+    if (el.dataset.cap) el.value = CAP = Math.max(1, Math.min(150, v));
+    else el.value = TARGETS[+el.dataset.cell] = Math.max(0, Math.min(60, v));
+  });
+  $('#quotaOn').addEventListener('change', renderCells);
+  $('#launch').addEventListener('click', launch);
+  $('#skip').addEventListener('click', skip);
+  const repool = seed => { $('#seed').value = seed; POOL = makePool(seed); ghost = run = null; updateElig(); launch(); };
+  $('#reseed').addEventListener('click', () => repool(1 + Math.floor(Math.random() * 99999)));
+  $('#seed').addEventListener('change', () => repool(Math.max(1, Math.round(+$('#seed').value) || 7)));
+  $('#cellview').addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    const p = POOL[+b.dataset.id], F = FIELDS[p.field], c = p.claim;
+    const used = c.tools.map((u, i) => u ? F.tools[i] : null).filter(Boolean).concat(c.trap ? [F.trap + ' (fictional)'] : []);
+    $('#detail').innerHTML = `<b>${esc(p.name)}</b>, ${REGIONS[p.region]}<br>claimed: ${esc(YEARS[c.yb])} yrs, ${esc(ROLES[c.role])}; used ${esc(used.join(', ') || 'none')}<br>truth: `
+      + (p.fake ? `<span class="rej">overclaimer, not a working ${esc(F.label.toLowerCase())} professional</span>` : `honest, ${esc(YEARS[p.yb])} yrs, answers match reality`);
+  });
+  window.addEventListener('resize', () => run && drawChart(simT));
+  launch();
+}
+if (typeof document !== 'undefined') init();
+</script>
+</body>
+</html>
