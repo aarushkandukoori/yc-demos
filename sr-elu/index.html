@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mendloop: a toy signup form that fixes itself, with proof</title>
+<style>
+:root{--paper:#f3efe6;--card:#fbf9f4;--ink:#1f1d1a;--muted:#6b665c;--line:#ddd5c4;--acc:#c2410c;--ok:#2f7d4f;--bad:#b42318;--warn:#8a5a00;--code:#22201c;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header.top{max-width:1440px;margin:0 auto;padding:22px 24px 6px;display:grid;grid-template-columns:1fr auto;gap:6px 32px;align-items:end}
+.brand{grid-column:1/-1;font:600 13px var(--mono);letter-spacing:.04em;color:var(--acc)}
+.brand small{color:var(--muted);font-weight:400}
+h1{font:600 30px/1.15 "Iowan Old Style",Georgia,serif;margin:0;letter-spacing:-.01em}
+.lede{margin:6px 0 0;color:var(--muted);max-width:800px}
+ol.loop{list-style:none;margin:0;padding:0;display:flex;gap:4px;font:600 12px var(--mono)}
+ol.loop li{padding:6px 11px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:var(--card);transition:background .2s,color .2s}
+ol.loop li.done{color:var(--ok);border-color:#b9d8c4}
+ol.loop li.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.bar{max-width:1440px;margin:10px auto 0;padding:0 24px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-weight:600;border:1px solid var(--ink);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:hover:not(:disabled){background:#efe9dc}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.primary:hover:not(:disabled){background:#a6380a}
+button.ghost{border-color:var(--line);color:var(--muted)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.chk{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.ver{margin-left:auto;font:12px var(--mono);color:var(--muted)}
+main.grid{max-width:1440px;margin:0 auto;padding:12px 24px 8px;display:grid;grid-template-columns:minmax(290px,340px) minmax(0,1fr) minmax(0,1.15fr);gap:14px;align-items:start}
+.col{display:grid;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+h2{font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.muted{color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0}
+.tag{font:600 11px var(--mono);background:var(--ink);color:var(--paper);border-radius:4px;padding:1px 6px}
+.frame{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.chrome{display:flex;gap:5px;align-items:center;padding:6px 8px;background:#efe9dc;font:11px var(--mono);color:var(--muted)}
+.chrome i{width:8px;height:8px;border-radius:50%;background:#d6cdb9}
+.chrome span{margin-left:6px}
+form{padding:12px}
+.fsteps{display:flex;gap:10px;margin-bottom:10px;font-size:12px;color:var(--muted)}
+.fsteps span.on{color:var(--ink);font-weight:700;box-shadow:0 2px 0 var(--acc)}
+form label{display:block;font-size:12px;font-weight:600;margin:0 0 8px}
+form input,form select{display:block;width:100%;margin-top:3px;padding:7px 8px;border:1px solid #cfc6b3;border-radius:6px;font:14px var(--mono);background:#fff;color:var(--ink)}
+form input.bad{border-color:var(--bad);background:#fff6f5}
+.err{display:block;color:var(--bad);font-weight:500;font-style:normal;margin-top:3px}
+.factions{display:flex;gap:6px;margin-top:4px}
+.fdone{color:var(--ok);font-weight:700;margin:6px 0 12px}
+.hint{font-size:12px;color:var(--muted);margin:8px 0 0}
+details.hint summary{cursor:pointer;font-weight:600;color:var(--ink)}
+code{font:12px var(--mono);background:#efe9dc;padding:0 4px;border-radius:4px}
+pre.code{margin:0;background:var(--code);color:#ebe5d8;border-radius:8px;padding:8px 0;font:12px/1.55 var(--mono);overflow:auto}
+pre.code div{padding:0 10px;white-space:pre}
+pre.code div.focus{background:#3a3428}
+pre.code div.chg{background:#1f3a2a}
+pre.code .n{display:inline-block;width:24px;color:#7d7566;user-select:none}
+.k{color:#f0a46b;font-weight:400}.s{color:#a8d08d}.c{color:#8c8474;font-style:normal}
+.fun{display:grid;grid-template-columns:96px 1fr 84px;gap:6px 8px;align-items:center;font-size:12px}
+.fun .b{height:14px;background:#e9e2d3;border-radius:3px;overflow:hidden}
+.fun .b i{display:block;height:100%;background:var(--ink);transition:width .5s}
+.fun .v{font:12px var(--mono);text-align:right}
+.hist{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font:12px var(--mono);color:var(--muted)}
+.hist span{border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--ink)}
+.hist b{color:var(--ok)}
+.list{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.srow{display:flex;flex-wrap:wrap;width:100%;gap:6px;align-items:center;border:0;border-bottom:1px solid #ece5d6;border-radius:0;background:none;padding:5px 8px;font:12px var(--mono);text-align:left;font-weight:400}
+.srow.sel{background:#efe9dc}
+.srow .o{width:12px}.ok{color:var(--ok)}.x{color:var(--bad)}
+.chip{font:11px var(--mono);border:1px solid var(--line);border-radius:999px;padding:0 6px;white-space:nowrap;color:var(--muted)}
+.chip.r{color:var(--bad);border-color:#efc4bf}.chip.w{color:var(--warn);border-color:#e8d6a8}.chip.you{background:var(--acc);border-color:var(--acc);color:#fff}
+.timeline{margin-top:8px;font:12px/1.6 var(--mono);max-height:220px;overflow:auto}
+.timeline div{display:grid;grid-template-columns:48px 64px 1fr;gap:6px}
+.timeline .t{color:var(--muted)}
+.timeline .error,.timeline .leave{color:var(--bad)}.timeline .fake,.timeline .drop,.timeline .dead{color:var(--warn)}.timeline .pass,.timeline .done{color:var(--ok)}
+.issue{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:#fff}
+.issue.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.issue h3{margin:0 0 6px;font-size:14px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.why{font-size:12px;color:var(--muted);margin:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.st{font:600 11px var(--mono);padding:1px 6px;border-radius:4px;background:#efe9dc;white-space:nowrap}
+.st.open,.st.reopened{background:#fde4d8;color:var(--acc)}.st.merged{background:#e3efe7;color:var(--ok)}.st.resolved{background:var(--ok);color:#fff}
+.quiet{font-size:12px;color:var(--muted);margin:4px 0 0}
+.diff{background:var(--code);color:#ebe5d8;border-radius:8px;padding:6px 0;font:12px/1.55 var(--mono);overflow:auto;margin:8px 0}
+.diff div{white-space:pre;padding:0 10px}
+.diff .add{background:#1f3a2a;color:#bfe3c8}.diff .del{background:#45231f;color:#f2c1ba}
+textarea{width:100%;min-height:100px;font:12px/1.5 var(--mono);border:1px solid var(--ink);border-radius:8px;padding:8px;margin:8px 0;background:#fff;color:var(--ink)}
+.gate{display:grid;grid-template-columns:20px 1fr;gap:2px 8px;padding:7px 0;border-top:1px dashed var(--line)}
+.gate .ic{font:700 14px var(--mono);text-align:center}
+.gate b{font-size:13px}
+.gate .d{grid-column:2;font:12px/1.5 var(--mono);color:var(--muted)}
+.gate.pass .ic{color:var(--ok)}.gate.fail .ic{color:var(--bad)}.gate.run .ic{color:var(--warn)}
+.y{color:var(--ok)}.n{color:var(--bad)}
+.verdict{margin:8px 0;padding:8px 10px;border-radius:8px;font-weight:600;font-size:13px}
+.verdict.ok{background:#e3efe7;color:var(--ok)}.verdict.no{background:#fbe5e2;color:var(--bad)}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.log{font:12px/1.55 var(--mono);max-height:190px;overflow:auto;color:var(--muted)}
+.log b{color:var(--ink);font-weight:600}
+.empty{color:var(--muted);font-size:13px;margin:4px 0}
+footer{max-width:1440px;margin:6px auto 24px;padding:12px 24px 0;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+@media (max-width:1180px){main.grid{grid-template-columns:1fr 1fr}main.grid .col:first-child{grid-column:1/-1;grid-template-columns:1fr 1fr}header.top{grid-template-columns:1fr}}
+@media (max-width:760px){main.grid,main.grid .col:first-child{grid-template-columns:1fr}ol.loop{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">mendloop <small>/ a toy with synthetic data only</small></div>
+  <div>
+    <h1>A signup form that fixes itself, but only with proof.</h1>
+    <p class="lede">Synthetic users try a small signup form. The loop watches their sessions, clusters where they get stuck, drafts a patch to the form's real source, and merges only after three independent gates pass: the repo's tests, a replay of the stuck sessions, and a fresh cohort of simulated users. Everything runs in this tab.</p>
+  </div>
+  <ol class="loop" id="loop" aria-label="Loop stage"><li>watch</li><li>diagnose</li><li>patch</li><li>prove</li><li>merge</li></ol>
+</header>
+<div class="bar">
+  <button class="primary" id="traffic">Send 300 synthetic users</button>
+  <button id="auto">Run the whole loop</button>
+  <label class="chk"><input type="checkbox" id="approve" checked> Merges need my approval</label>
+  <button class="ghost" id="reset">Reset</button>
+  <span class="ver">app.js <b id="ver">v1.4.0</b></span>
+</div>
+<main class="grid">
+  <section class="col">
+    <div class="card">
+      <h2>Live app <span class="tag" id="appver">v1.4.0</span></h2>
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>acme-ledger.example/signup</span></div>
+        <form id="form" autocomplete="off" novalidate>
+          <div class="fsteps" id="fsteps"><span>1 Account</span><span>2 Details</span><span>3 Plan</span></div>
+          <div class="fstep" data-step="0"><label>Work email<input name="email" placeholder="you@company.example"></label></div>
+          <div class="fstep" data-step="1" hidden>
+            <label>Phone<input name="phone" placeholder="(412) 555-0142"></label>
+            <label>Country<select name="country"><option>US</option><option>GB</option><option>CA</option><option>IN</option><option>DE</option></select></label>
+            <label>Postal code<input name="postal"></label>
+          </div>
+          <div class="fstep" data-step="2" hidden><label>Promo code (optional)<input name="promo" placeholder="LAUNCH20"></label></div>
+          <div class="fstep" data-step="3" hidden><p class="fdone">&#10003; Trial started (in a toy).</p></div>
+          <div class="factions"><button type="submit" id="fsubmit">Continue</button><button type="button" class="ghost" id="frestart">Start over</button></div>
+        </form>
+      </div>
+      <p class="hint">Type what real people type: phone <code>(412) 555-0142</code>, country GB with postal <code>SW1A 1AA</code>, promo <code>launch20</code>. All three fail on v1.4.0. Your session is recorded as masked shapes and joins the analysis.</p>
+    </div>
+    <div class="card"><h2>app.js <span class="muted" id="srcmeta"></span></h2><pre class="code" id="src"></pre></div>
+  </section>
+  <section class="col">
+    <div class="card"><h2>Funnel <span class="muted" id="funmeta"></span></h2><div id="funnel"></div><div class="hist" id="hist"></div></div>
+    <div class="card"><h2>Sessions <span class="muted" id="sesmeta"></span></h2>
+      <div class="list" id="sessions"></div>
+      <p class="hint">Inputs are stored as shapes before analysis: digits become 9, letters a or A, trailing spaces &#9251;. Click a session to read its timeline.</p>
+      <div class="timeline" id="timeline"></div>
+    </div>
+  </section>
+  <section class="col">
+    <div class="card"><h2>Issues <span class="muted">ranked by users who left</span></h2><div id="issues"></div><p class="quiet" id="quiet"></p></div>
+    <div class="card"><h2>Patch <span class="muted" id="patchmeta"></span></h2><div id="patch"></div>
+      <details class="hint"><summary>Why three gates?</summary>Each catches a failure the others miss. Deleting a check passes the replay, because every stuck user now gets through, but fails the tests. Dropping a country passes the tests and the replay, because replay only re-runs people who were stuck, but the fresh cohort shows users who used to succeed now blocked.</details>
+    </div>
+    <div class="card"><h2>Agent log</h2><div class="log" id="log"></div></div>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Elu. Not affiliated with Elu. Every user, session and input on this page is synthetic and generated in your browser; nothing is sent anywhere.</footer>
+<script>
+"use strict";
+const R = String.raw, $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pct = (a, b) => (b ? Math.round(100 * a / b) : 0) + "%";
+const topN = (o, k) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, k);
+
+/* seeded randomness, so every run of this page tells the same story */
+function rng(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+function wpick(r, pairs) { let x = r(); for (const [v, w] of pairs) if ((x -= w) < 0) return v; return pairs[pairs.length - 1][0]; }
+
+/* the toy app's source: these exact lines are compiled with new Function and run by every user */
+const HEADER = ["// app.js - Acme Ledger trial signup (toy app)", 'const PROMOS = ["LAUNCH20", "FRIENDS10"];'];
+const FNS0 = {
+  validEmail: { args: "v", body: [R`return /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v.trim());`] },
+  validPhone: { args: "v", body: [R`return /^\d{10}$/.test(v);`] },
+  validPostal: { args: "v, country", body: [R`return /^\d{5}$/.test(v);`] },
+  validPromo: { args: "v", body: [R`return v === "" || PROMOS.includes(v);`] },
+};
+const FIELDS = {
+  email: { fn: "validEmail", err: "Enter a valid work email." }, phone: { fn: "validPhone", err: "Enter a valid phone number." },
+  postal: { fn: "validPostal", err: "Enter a valid postal code." }, promo: { fn: "validPromo", err: "That promo code is not valid." },
+};
+const TITLE = { email: "Emails rejected", phone: "Phone numbers rejected", postal: "Postal codes rejected", promo: "Promo codes rejected" };
+const STEPS = ["Account", "Details", "Plan"], STEP_FIELDS = [["email"], ["phone", "postal"], ["promo"]];
+const FIELD_OF = { validEmail: "email", validPhone: "phone", validPostal: "postal", validPromo: "promo" };
+function srcLines(fns) {
+  const out = [...HEADER];
+  for (const [name, f] of Object.entries(fns)) out.push("", `function ${name}(${f.args}) {`, ...f.body.map(l => "  " + l), "}");
+  return out;
+}
+const compile = fns => new Function(srcLines(fns).join("\n") + `\nreturn { ${Object.keys(fns).join(", ")} };`)();
+function check(app, f, v, country) { try { return !!app[FIELDS[f].fn](v, country); } catch (e) { return false; } }
+const mask = v => v.replace(/\d/g, "9").replace(/[a-z]/g, "a").replace(/[A-Z]/g, "A").replace(/\s+$/, m => "␣".repeat(m.length)) || "(empty)";
+
+/* synthetic users: a persona is just a seed, so any session can be replayed exactly */
+const MIX = [["US", .64], ["GB", .11], ["CA", .1], ["IN", .08], ["DE", .07]];
+const POSTALS = { US: ["15213", "10001", "94107", "02139"], CA: ["M5V 2T6", "V6B 1A1", "H2X 1Y4"], GB: ["SW1A 1AA", "M1 1AE", "EH1 1YZ"], IN: ["560001", "110001", "400001"], DE: ["10115", "80331", "20095"] };
+const DROP = [.05, .04, .03]; // people who leave a step for reasons no patch can fix
+function persona(seed) {
+  const r = rng(seed * 7919), country = wpick(r, MIX), n = String(10 + Math.floor(r() * 90));
+  const ac = pick(r, country === "CA" ? ["416", "604", "514"] : ["412", "212", "415", "617"]);
+  const style = wpick(r, [["digits", .55], ["dashed", .19], ["parens", .16], ["plus", .1]]);
+  const phone = country === "US" || country === "CA"
+    ? { digits: `${ac}55501${n}`, dashed: `${ac}-555-01${n}`, parens: `(${ac}) 555-01${n}`, plus: `+1 ${ac} 555 01${n}` }[style]
+    : { GB: `+44 7700 900${n}1`, IN: `+91 90000 1${n}11`, DE: `+49 30 5550 ${n}12` }[country];
+  const code = pick(r, ["LAUNCH20", "FRIENDS10"]), ps = r();
+  const promo = r() < .3 ? (ps < .55 ? code : ps < .85 ? code.toLowerCase() : code + " ") : "";
+  const user = pick(r, ["dana.k", "r.osei", "mei.lin", "j.alvarez", "sam.p", "n.haddad", "lena.w", "t.okafor"]);
+  const inputs = { email: `${user}@${pick(r, ["acme", "northpeak", "bluefin"])}.example`, phone, country, postal: pick(r, POSTALS[country]), promo };
+  const junk = r() < .07 ? pick(r, ["email", "phone", "phone", "postal", "promo"]) : null; // typed something that SHOULD be rejected
+  const typo = { email: user + "@acme", phone: "555-01" + n, postal: "1521", promo: "LAUNCH21" };
+  return { seed, country, inputs, junk, junkValue: junk && typo[junk], patience: 2 + Math.floor(r() * 4), adapt: r() < .6,
+    rage: r() < .35, fake: r() < .25, fixTypo: r() < .8, keepPromo: r() < .3, dropRolls: [r(), r(), r()] };
+}
+function simulate(app, p, rev) {
+  const ev = [], v = { ...p.inputs };
+  if (p.junk) v[p.junk] = p.junkValue;
+  let t = 0;
+  const log = (k, x) => ev.push({ t: Math.round(t * 10) / 10, k, ...x });
+  const end = outcome => ({ id: "s" + p.seed, seed: p.seed, country: p.country, events: ev, outcome, rev });
+  log("view", { step: 0 });
+  for (let s = 0; s < 3; s++) {
+    if (p.dropRolls[s] < DROP[s]) { t += 5; log("leave", { step: s, errs: [] }); return end("left"); }
+    for (let fails = 0; ;) {
+      for (const f of STEP_FIELDS[s]) { t += 1 + v[f].length * .12; log("input", { f, shape: mask(v[f]) }); }
+      t += .7; log("submit", { step: s });
+      const errs = STEP_FIELDS[s].filter(f => !check(app, f, v[f], v.country));
+      if (!errs.length) { log("pass", { step: s }); break; }
+      errs.forEach(f => log("error", { f, shape: mask(v[f]) }));
+      fails++;
+      if (p.rage && fails === 1) for (let i = 0; i < 3; i++) { t += .3; log("submit", { step: s, dead: true }); }
+      if (fails >= p.patience) { t += 4; log("leave", { step: s, errs }); return end("left"); }
+      for (const f of errs) { // what a person tries next
+        const cur = v[f];
+        if (p.junk === f && cur === p.junkValue) { if (p.fixTypo) { v[f] = p.inputs[f]; log("edit", { f }); } }
+        else if (f === "phone" && p.adapt && /\D/.test(cur)) { v[f] = cur.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""); log("edit", { f }); }
+        else if (f === "promo" && fails >= 2 && !p.keepPromo) { v[f] = ""; log("drop", { f }); }
+        else if ((f === "phone" || f === "postal") && p.fake && fails >= 2) { v[f] = f === "phone" ? "0000000000" : "00000"; log("fake", { f }); }
+      }
+    }
+  }
+  log("done", {});
+  return end("done");
+}
+
+/* watch + diagnose: cluster sessions by the validator that rejected them */
+function rage(ev) { const ts = ev.filter(e => e.k === "submit").map(e => e.t); for (let i = 2; i < ts.length; i++) if (ts[i] - ts[i - 2] <= 1.5) return true; return false; }
+/* a rejection counts as friction only if its shape could be a real value typed differently; typos the check should catch don't */
+const PLAUSIBLE = { email: s => /@.+\./.test(s), phone: s => { const d = (s.match(/9/g) || []).length; return d >= 10 && d <= 15; },
+  postal: s => s !== "(empty)" && s.replace(/[\s-]/g, "").length >= 5, promo: s => /a|␣/.test(s) };
+function analyze(win) {
+  const g = {};
+  for (const s of win) {
+    const errs = s.events.filter(e => e.k === "error"), last = s.events[s.events.length - 1];
+    for (const f of new Set(errs.map(e => e.f))) {
+      const c = g[f] = g[f] || { f, ids: [], typos: 0, left: 0, fake: 0, drop: 0, rage: 0, done: 0, shapes: {}, countries: {} };
+      const real = errs.filter(e => e.f === f && PLAUSIBLE[f](e.shape));
+      if (!real.length) { c.typos++; continue; }
+      c.ids.push(s.id);
+      real.forEach(e => { c.shapes[e.shape] = (c.shapes[e.shape] || 0) + 1; });
+      if (last.k === "leave" && last.errs.includes(f)) c.left++;
+      if (s.outcome === "done") c.done++;
+      if (s.events.some(e => e.k === "fake" && e.f === f)) c.fake++;
+      if (s.events.some(e => e.k === "drop" && e.f === f)) c.drop++;
+      if (rage(s.events)) c.rage++;
+      c.countries[s.country] = (c.countries[s.country] || 0) + 1;
+    }
+  }
+  return Object.values(g).map(c => ({ ...c, n: c.ids.length, actionable: c.ids.length >= 5 && (c.left + c.fake + c.drop) / c.ids.length >= .25 }))
+    .sort((a, b) => b.left - a.left || b.n - a.n);
+}
+function diagnose(c) {
+  const sh = Object.entries(c.shapes), all = sh.reduce((a, [, k]) => a + k, 0);
+  const share = test => pct(sh.filter(([s]) => test(s)).reduce((a, [, k]) => a + k, 0), all);
+  if (c.f === "phone") return `${share(s => /[^9]/.test(s))} of rejected inputs contain spaces, dashes, parens or +, and ${share(s => s.split("9").length > 11)} have more than 10 digits`;
+  if (c.f === "postal") return `${pct(c.n - (c.countries.US || 0), c.n)} of rejected sessions are outside the US`;
+  if (c.f === "promo") return `${share(s => /a|␣/.test(s))} of rejected codes are lowercase or end in a space`;
+  return `${c.done} of ${c.n} fixed their input and finished`;
+}
+
+/* patch candidates the toy agent tries, cheapest first */
+const PATCHES = {
+  validPhone: [
+    { note: "Cheapest change: stop rejecting formatted numbers.", body: [R`return v.trim().length > 0;`] },
+    { note: "Strip spaces, dots, dashes, parens and +, then require 10 to 15 digits (the E.164 maximum).", body: [R`const d = v.replace(/[\s().+-]/g, "");`, R`return /^\d{10,15}$/.test(d);`] }],
+  validPostal: [
+    { note: "Validate per country instead of assuming a US ZIP.", body: [R`const P = { US: /^\d{5}$/, IN: /^\d{6}$/,`, R`  CA: /^[A-Z]\d[A-Z] ?\d[A-Z]\d$/i, GB: /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i };`, R`return !!P[country] && P[country].test(v.trim());`] },
+    { note: "Per country, plus what the first try dropped: DE, ZIP+4, and a loose fallback.", body: [R`const P = { US: /^\d{5}(-\d{4})?$/, DE: /^\d{5}$/, IN: /^\d{6}$/,`, R`  CA: /^[A-Z]\d[A-Z] ?\d[A-Z]\d$/i, GB: /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i };`, R`return (P[country] || /^[A-Z\d][A-Z\d -]{1,8}[A-Z\d]$/i).test(v.trim());`] }],
+  validPromo: [{ note: "Match codes case-insensitively and ignore pasted whitespace.", body: [R`v = v.trim().toUpperCase();`, R`return v === "" || PROMOS.includes(v);`] }],
+  validEmail: [],
+};
+/* gate 1 rows: must-accept from the stuck sessions, must-reject from the repo's existing tests */
+const CASES = {
+  validPhone: { accept: ["412-555-0142", "(412) 555-0142", "+1 412 555 0142", "+44 7700 900123"], reject: ["555-0142", "n/a", ""] },
+  validPostal: { accept: [["SW1A 1AA", "GB"], ["M5V 2T6", "CA"], ["560001", "IN"], ["15213", "US"]], reject: [["1521", "US"], ["", "US"], ["SW1A 1AA", "US"]] },
+  validPromo: { accept: ["launch20", "LAUNCH20 ", ""], reject: ["LAUNCH21", "FREE"] },
+  validEmail: { accept: ["dana.k@acme.example"], reject: ["dana.k@acme", ""] },
+};
+function diff(a, b) {
+  const L = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0)), out = [];
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  for (let i = 0, j = 0; i < a.length || j < b.length;) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { out.push([" ", a[i]]); i++; j++; }
+    else if (i < a.length && (j === b.length || L[i + 1][j] >= L[i][j + 1])) out.push(["-", a[i++]]);
+    else out.push(["+", b[j++]]);
+  }
+  return out;
+}
+const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0).toString(16).padStart(8, "0").slice(0, 7); };
+
+/* state */
+let S = null;
+const T0 = performance.now(), F = $("form"), ORDER = ["watch", "diagnose", "patch", "prove", "merge"];
+const ver = () => "v1.4." + S.rev;
+const onBuild = s => S.winRev == null || s.rev >= S.winRev;
+const winAll = () => S.window.concat(S.yours.filter(onBuild), S.you && onBuild(S.you) && S.you.events.some(e => e.k === "submit") ? [S.you] : []);
+const isOpen = c => c.status === "open" || c.status === "reopened" || c.status === "patching";
+const findSession = id => winAll().find(s => s.id === id);
+function stage(s) { const i = ORDER.indexOf(s); document.querySelectorAll("#loop li").forEach((li, j) => { li.className = j === i ? "on" : j < i ? "done" : ""; }); }
+function log(html) {
+  const t = (performance.now() - T0) / 1000, mm = String(Math.floor(t / 60)).padStart(2, "0"), ss = String(Math.floor(t % 60)).padStart(2, "0");
+  S.log.unshift(`<div>${mm}:${ss} ${html}</div>`); S.log.length = Math.min(S.log.length, 80); $("log").innerHTML = S.log.join("");
+}
+function statusOf(f, actionable) {
+  const m = S.mergedRev[f];
+  if (m != null) return S.winRev >= m ? (actionable ? "reopened" : "resolved") : "merged";
+  return S.patch && FIELD_OF[S.patch.fn] === f ? "patching" : "open";
+}
+function issues() {
+  const out = S.found.filter(c => c.actionable || S.mergedRev[c.f] != null).map(c => ({ ...c, status: statusOf(c.f, c.actionable) }));
+  for (const f in S.mergedRev) if (!out.some(c => c.f === f)) out.push({ f, n: 0, left: 0, fake: 0, drop: 0, rage: 0, shapes: {}, countries: {}, status: statusOf(f, false) });
+  const rank = { open: 0, reopened: 0, patching: 0, merged: 1, resolved: 2 };
+  return out.sort((a, b) => rank[a.status] - rank[b.status] || b.left - a.left);
+}
+
+/* watch: send traffic through the current build */
+function traffic() {
+  const base = 1000 + 1000 * S.burst++, win = [];
+  for (let i = 0; i < 300; i++) win.push(simulate(S.app, persona(base + i), S.rev));
+  S.window = win; S.winRev = S.rev;
+  const conv = Math.round(100 * win.filter(s => s.outcome === "done").length / 300);
+  S.history.push({ ver: ver(), conv });
+  stage("watch"); log(`<b>300 synthetic users</b> tried ${ver()}: ${conv}% started a trial`);
+  reanalyze(true);
+}
+function reanalyze(announce) {
+  S.found = analyze(winAll());
+  if (announce) {
+    stage("diagnose");
+    const open = issues().filter(isOpen);
+    log(open.length ? `diagnosed ${open.length} issue${open.length > 1 ? "s" : ""}: ${open.map(c => FIELDS[c.f].fn).join(", ")}` : "no open issues in this traffic");
+  }
+  renderAll();
+}
+
+/* patch */
+function draft(f, k) {
+  const fn = FIELDS[f].fn, c = PATCHES[fn][k];
+  if (!c) return false;
+  S.sel = f; S.patch = { fn, k, body: c.body.slice(), note: c.note }; S.gates = null; S.proven = false; S.editing = false; S.editText = "";
+  stage("patch"); log(`drafted candidate ${k + 1} of ${PATCHES[fn].length} for <b>${fn}</b>: ${esc(c.note)}`); renderAll();
+  return true;
+}
+
+/* prove: three independent gates, all of them run even after one fails */
+async function prove(p, gen) {
+  const f = FIELD_OF[p.fn], alive = () => gen === S.gen && S.patch === p;
+  const G = S.gates = [{ name: "1 · Review: repo tests + cases from stuck sessions", s: "run" },
+    { name: "2 · Replay the stuck sessions on the patch", s: "wait" }, { name: "3 · 500 fresh simulated users, old vs new", s: "wait" }];
+  S.proven = false; stage("prove"); renderPatch();
+  let app;
+  try { app = compile({ ...S.fns, [p.fn]: { ...S.fns[p.fn], body: p.body } }); }
+  catch (e) { G[0].s = "fail"; G[0].d = "does not compile: " + esc(e.message); G[1].s = G[2].s = "skip"; return finish(p, false, "Not proven: the patch does not compile."); }
+  await sleep(450); if (!alive()) return false;
+  const C = CASES[p.fn], bad = [];
+  const row = (a, want) => { const [v, c] = Array.isArray(a) ? a : [a]; if (check(app, f, v, c) !== want) bad.push([want, `${want ? "must accept" : "must reject"} ${esc(JSON.stringify(v))}${c ? " in " + c : ""}`]); };
+  C.accept.forEach(a => row(a, true)); C.reject.forEach(a => row(a, false));
+  const missA = bad.filter(b => b[0]).length, missR = bad.length - missA;
+  G[0].s = bad.length ? "fail" : "pass";
+  G[0].d = `accept ${C.accept.length - missA}/${C.accept.length} (from stuck sessions) · reject ${C.reject.length - missR}/${C.reject.length} (repo tests)` + (bad.length ? `<br><span class="n">&#10007; ${bad.map(b => b[1]).join("<br>&#10007; ")}</span>` : "");
+  G[1].s = "run"; renderPatch(); await sleep(550); if (!alive()) return false;
+  const cl = S.found.find(c => c.f === f), still = {};
+  let n2 = 0, gone = 0, fin = 0, skipped = 0;
+  for (const id of cl ? cl.ids : []) {
+    const s0 = findSession(id);
+    if (!s0 || s0.seed == null) { skipped++; continue; }
+    const s1 = simulate(app, persona(s0.seed), S.rev), e = s1.events.find(x => x.k === "error" && x.f === f && PLAUSIBLE[f](x.shape));
+    n2++; if (!e) gone++; else still[e.shape] = (still[e.shape] || 0) + 1;
+    if (s1.outcome === "done") fin++;
+  }
+  const pass2 = n2 > 0 && gone / n2 >= .85;
+  G[1].s = pass2 ? "pass" : "fail";
+  G[1].d = n2 ? `error gone in ${gone}/${n2} stuck sessions (${pct(gone, n2)}, needs 85%) · ${fin} now finish signup` +
+    (Object.keys(still).length ? `<br>still rejected: ${topN(still, 3).map(([s, k]) => `<code>${esc(s)}</code> &times;${k}`).join(" ")}` : "") +
+    (skipped ? `<br>${skipped} of your own sessions skipped: stored as masked shapes, so they cannot be replayed exactly` : "")
+    : "no stuck sessions to replay yet: send traffic first";
+  G[2].s = "run"; renderPatch(); await sleep(650); if (!alive()) return false;
+  const base = 5e6 + 1000 * S.proofs++, downBy = {};
+  let a0 = 0, a1 = 0, up = 0, down = 0, badOld = 0, badNew = 0, junkN = 0;
+  for (let i = 0; i < 500; i++) {
+    const pp = persona(base + i), o = simulate(S.app, pp, S.rev).outcome === "done", w = simulate(app, pp, S.rev).outcome === "done";
+    a0 += o; a1 += w; if (!o && w) up++;
+    if (o && !w) { down++; downBy[pp.country] = (downBy[pp.country] || 0) + 1; }
+    if (pp.junk === f) { junkN++; badOld += check(S.app, f, pp.junkValue, pp.country); badNew += check(app, f, pp.junkValue, pp.country); }
+  }
+  const pass3 = up > 0 && down === 0 && badNew <= badOld;
+  G[2].s = pass3 ? "pass" : "fail";
+  G[2].d = `signups ${a0} &rarr; ${a1} of 500 (${a1 >= a0 ? "+" : ""}${((a1 - a0) / 5).toFixed(1)} pts) · ${up} unblocked` +
+    `<br><span class="${down ? "n" : "y"}">${down} who used to finish now blocked${down ? " (" + topN(downBy, 3).map(([c, k]) => c + " " + k).join(", ") + ")" : ""}</span>` +
+    ` · <span class="${badNew > badOld ? "n" : "y"}">${badNew} of ${junkN} bad inputs accepted (was ${badOld})</span>`;
+  const failed = G.filter(g => g.s === "fail").map(g => g.name.split(" · ")[0]);
+  return finish(p, !failed.length, failed.length ? `Not proven: gate ${failed.join(" and ")} failed.${pass2 ? " A replay-only check would have merged this." : ""}` : "Proven: all three gates passed. Ready to merge.");
+}
+function finish(p, ok, verdict) {
+  S.proven = ok; S.verdict = verdict;
+  log(`<b>${ok ? "proven" : "rejected"}</b> ${p.fn} ${p.custom ? "(your edit)" : "candidate " + (p.k + 1)}: ${verdict.replace(/^[^:]+: /, "")}`);
+  renderAll(); return ok;
+}
+async function proveCurrent() {
+  if (!S.patch || S.proving) return false;
+  S.proving = true;
+  try { return await prove(S.patch, S.gen); } finally { S.proving = false; renderAll(); }
+}
+
+/* merge: the patched source becomes the live app */
+function merge() {
+  const p = S.patch; if (!p || !S.proven) return;
+  const before = srcLines(S.fns), f = FIELD_OF[p.fn];
+  S.fns = { ...S.fns, [p.fn]: { ...S.fns[p.fn], body: p.body } };
+  S.app = compile(S.fns); S.rev++; S.mergedRev[f] = S.rev;
+  const after = srcLines(S.fns); S.chg = new Set(after.map((l, i) => before.includes(l) ? -1 : i).filter(i => i >= 0));
+  log(`<b>merged</b> ${p.fn} as ${ver()} · commit ${hash(p.body.join("\n"))} · ${S.busy && !S.approve ? "autopilot" : "approved by you"}`);
+  const w = S.waiter; S.waiter = null; S.patch = null; S.gates = null; S.proven = false; S.sel = null;
+  stage("merge"); STEP_FIELDS.flat().forEach(x => setErr(x, false)); renderAll();
+  if (w) w();
+}
+async function runLoop() {
+  if (S.busy) return;
+  const gen = S.gen, alive = () => gen === S.gen;
+  S.busy = true; renderAll();
+  let merged = 0;
+  try {
+    if (!S.window.length || S.winRev !== S.rev) { traffic(); await sleep(800); if (!alive()) return; }
+    for (let guard = 0; guard < 8; guard++) {
+      const next = issues().find(c => isOpen(c) && PATCHES[FIELDS[c.f].fn].length);
+      if (!next) { if (!guard) log("nothing open to fix in the latest traffic"); break; }
+      const fn = FIELDS[next.f].fn;
+      let ok = false;
+      for (let k = 0; k < PATCHES[fn].length && !ok; k++) {
+        if (k) log(`revising <b>${fn}</b> after the failed proof`);
+        draft(next.f, k); await sleep(700); if (!alive()) return;
+        ok = await proveCurrent(); await sleep(700); if (!alive()) return;
+      }
+      if (!ok) { log(`no candidate for <b>${fn}</b> passed every gate: needs a human`); break; }
+      if (!S.patch || !S.proven) { /* already merged by hand */ }
+      else if (S.approve) { stage("merge"); log("waiting for your approval to merge"); await new Promise(res => { S.waiter = res; renderAll(); }); if (!alive()) return; }
+      else merge();
+      merged++; await sleep(500); if (!alive()) return;
+    }
+    if (merged) { traffic(); log(`<b>fresh traffic on ${ver()}</b>: ${S.history[S.history.length - 1].conv}% start a trial (v1.4.0 was ${S.history[0].conv}%)`); }
+  } finally { if (alive()) { S.busy = false; renderAll(); } }
+}
+
+/* rendering */
+const hl = l => esc(l).replace(/^(\/\/.*)$/, '<i class="c">$1</i>').replace(/(&quot;[^&]*&quot;)/g, '<span class="s">$1</span>').replace(/\b(function|return|const)\b/g, '<b class="k">$1</b>');
+function renderAll() {
+  renderSource(); renderFunnel(); renderSessions(); renderIssues(); renderPatch();
+  $("ver").textContent = $("appver").textContent = ver();
+  $("traffic").disabled = $("auto").disabled = S.busy;
+  $("auto").textContent = S.busy ? (S.waiter ? "Waiting for your approval" : "Loop running...") : "Run the whole loop";
+}
+function renderSource() {
+  const lines = srcLines(S.fns), focus = S.patch && S.patch.fn;
+  let inF = false;
+  $("src").innerHTML = lines.map((l, i) => {
+    if (l.startsWith("function ")) inF = !!focus && l.startsWith(`function ${focus}(`);
+    const html = `<div class="${S.chg.has(i) ? "chg" : inF ? "focus" : ""}"><span class="n">${i + 1}</span>${hl(l)}</div>`;
+    if (l === "}") inF = false;
+    return html;
+  }).join("");
+  $("srcmeta").textContent = `${ver()} · ${lines.length} lines · compiled and run in this tab`;
+}
+function renderFunnel() {
+  const w = winAll(), n = w.length, labels = ["Visited", "Account ok", "Details ok", "Started trial"];
+  const reach = [n, ...[0, 1, 2].map(s => w.filter(x => x.events.some(e => e.k === "pass" && e.step === s)).length)];
+  $("funnel").innerHTML = n ? `<div class="fun">${labels.map((l, i) => `<span>${l}</span><span class="b"><i style="width:${100 * reach[i] / n}%"></i></span><span class="v">${reach[i]} · ${pct(reach[i], n)}</span>`).join("")}</div>`
+    : `<p class="empty">No traffic yet. Send synthetic users, or try the live app yourself.</p>`;
+  $("funmeta").textContent = n ? `${S.window.length} synthetic + ${n - S.window.length} yours · traffic on ${S.winRev == null ? ver() : "v1.4." + S.winRev}` : "";
+  $("hist").innerHTML = S.history.length ? "trial rate by build: " + S.history.map(h => `<span>${h.ver} <b>${h.conv}%</b></span>`).join(" &rarr; ") : "";
+}
+const DESC = { view: e => "opened signup", input: e => `${e.f} = ${esc(e.shape)}`, submit: e => e.dead ? "clicked Continue again, nothing happened" : `Continue on ${STEPS[e.step]}`,
+  error: e => `${e.f} rejected: ${esc(e.shape)}`, pass: e => `${STEPS[e.step]} accepted`, edit: e => `retyped ${e.f}`, fake: e => `typed zeros into ${e.f} to get past it`,
+  drop: e => "cleared the promo code", leave: e => `left on ${STEPS[e.step]}`, done: e => "trial started" };
+function renderSessions() {
+  const isYou = s => s.id.startsWith("you") ? 1 : 0, stuck = s => s.events.some(e => e.k === "error") ? 1 : 0;
+  const w = winAll().slice().sort((a, b) => isYou(b) - isYou(a) || stuck(b) - stuck(a)), shown = w.slice(0, 120);
+  $("sesmeta").textContent = w.length ? `${w.length} · ${w.filter(stuck).length} hit an error · showing ${shown.length}, stuck first` : "";
+  $("sessions").innerHTML = shown.map(s => {
+    const errs = {}; s.events.forEach(e => { if (e.k === "error") errs[e.f] = (errs[e.f] || 0) + 1; });
+    const chips = (isYou(s) ? '<span class="chip you">you</span>' : "") + topN(errs, 4).map(([f, k]) => `<span class="chip r">${f} &times;${k}</span>`).join("") +
+      (rage(s.events) ? '<span class="chip w">rage clicks</span>' : "") + (s.events.some(e => e.k === "fake") ? '<span class="chip w">placeholder zeros</span>' : "") +
+      (s.events.some(e => e.k === "drop") ? '<span class="chip w">dropped promo</span>' : "");
+    const o = s.outcome === "done" ? '<span class="o ok">&#10003;</span>' : s.outcome === "live" ? '<span class="o">&middot;</span>' : '<span class="o x">&#10007;</span>';
+    return `<button class="srow${S.selS === s.id ? " sel" : ""}" data-id="${s.id}">${o}<span>${s.id}</span><span>${s.country}</span>${chips}</button>`;
+  }).join("") || '<p class="empty" style="padding:8px">Sessions appear here.</p>';
+  const s = S.selS && findSession(S.selS);
+  $("timeline").innerHTML = s ? s.events.map(e => `<div class="${e.dead ? "dead" : e.k}"><span class="t">${e.t.toFixed(1)}s</span><span>${e.dead ? "click" : e.k}</span><span>${DESC[e.k](e)}</span></div>`).join("") : "";
+}
+function renderIssues() {
+  const list = issues();
+  $("issues").innerHTML = list.map(c => {
+    const fn = FIELDS[c.f].fn, canDraft = (c.status === "open" || c.status === "reopened") && !S.busy && PATCHES[fn].length > 0, m = S.mergedRev[c.f];
+    const body = c.status === "resolved" ? `<p class="why">Latest traffic on v1.4.${S.winRev}: ${c.n ? `${c.n} plausible rejection${c.n > 1 ? "s" : ""} left, too few to act on` : "no plausible input rejected"}${c.typos ? `; ${c.typos} typo${c.typos > 1 ? "s" : ""} still caught, as they should be` : ""}.</p>`
+      : c.status === "merged" ? `<p class="why">Merged in v1.4.${m}. Send fresh traffic to confirm it is gone.</p>`
+      : `<p class="why"><b>${fn}()</b>: ${diagnose(c)}. Typed most: ${topN(c.shapes, 3).map(([s, k]) => `<code>${esc(s)}</code> &times;${k}`).join(" ")}<br>${topN(c.countries, 5).map(([k, v]) => `${k} ${v}`).join(" · ")}</p>`;
+    return `<div class="issue${S.sel === c.f ? " sel" : ""}"><h3><span>${TITLE[c.f]}</span><span class="st ${c.status}">${c.status}${m != null && c.status !== "reopened" ? " v1.4." + m : ""}</span></h3>
+      ${c.n ? `<div class="chips"><span class="chip">${c.n} sessions</span><span class="chip r">${c.left} left</span>${c.fake ? `<span class="chip w">${c.fake} typed zeros</span>` : ""}${c.drop ? `<span class="chip w">${c.drop} dropped promo</span>` : ""}${c.rage ? `<span class="chip w">${c.rage} rage-clicked</span>` : ""}</div>` : ""}
+      ${body}${canDraft ? `<button data-draft="${c.f}">Draft a patch</button>` : ""}</div>`;
+  }).join("") || `<p class="empty">${S.window.length ? "Nothing actionable in this traffic." : "Send users to see where they get stuck."}</p>`;
+  $("quiet").innerHTML = S.found.filter(c => !c.actionable && S.mergedRev[c.f] == null).map(c => `Also watched: <b>${FIELDS[c.f].fn}()</b>` +
+    (c.typos ? ` caught ${c.typos} input${c.typos > 1 ? "s" : ""} that look like real typos, as it should` : "") +
+    (c.n ? `${c.typos ? ";" : ""} ${c.n} plausible rejection${c.n > 1 ? "s" : ""}, too few to act on` : "") + ".").join("<br>");
+}
+function renderPatch() {
+  const p = S.patch;
+  $("patchmeta").textContent = p ? `${p.fn}() · ${p.custom ? "your edit" : `candidate ${p.k + 1} of ${PATCHES[p.fn].length}`}` : "";
+  if (!p) { $("patch").innerHTML = `<p class="empty">Draft a patch from an issue, or press "Run the whole loop".</p>`; return; }
+  const d = diff(S.fns[p.fn].body, p.body), G = S.gates || [], settled = G.length && G.every(g => g.s !== "run" && g.s !== "wait");
+  const more = !p.custom && p.k + 1 < PATCHES[p.fn].length, lock = S.busy || S.proving;
+  $("patch").innerHTML = `<p class="why" style="margin:0">${esc(p.note)}</p>` +
+    (S.editing ? `<textarea id="edit" spellcheck="false" aria-label="Patch body">${esc(S.editText)}</textarea>`
+      : `<div class="diff"><div>  function ${p.fn}(${S.fns[p.fn].args}) {</div>${d.map(([o, l]) => `<div class="${o === "+" ? "add" : o === "-" ? "del" : ""}">${o}   ${esc(l)}</div>`).join("")}<div>  }</div></div>`) +
+    G.map(g => `<div class="gate ${g.s}"><span class="ic">${{ pass: "&#10003;", fail: "&#10007;", run: "&hellip;", wait: "&middot;", skip: "&ndash;" }[g.s]}</span><b>${g.name}</b>${g.d ? `<span class="d">${g.d}</span>` : ""}</div>`).join("") +
+    (settled ? `<div class="verdict ${S.proven ? "ok" : "no"}">${S.verdict}</div>` : "") +
+    `<div class="acts">` + (S.editing ? `<button class="primary" data-act="prove-edit">Prove my version</button><button class="ghost" data-act="cancel-edit">Cancel</button>`
+      : (!G.length ? `<button class="primary" data-act="prove"${lock ? " disabled" : ""}>Prove it</button>` : "") +
+        (S.proven && (!S.busy || S.waiter) ? `<button class="primary" data-act="merge">${S.approve ? "Approve and merge" : "Merge"}</button>` : "") +
+        (settled && !S.proven && more ? `<button data-act="revise"${lock ? " disabled" : ""}>Ask the agent to revise</button>` : "") +
+        `<button class="ghost" data-act="edit"${lock ? " disabled" : ""}>Edit the patch yourself</button>`) + `</div>`;
+}
+
+/* the live app: your own session, masked, joins the analysis */
+function setErr(f, bad) {
+  const inp = F.elements[f]; inp.classList.toggle("bad", bad);
+  let em = inp.parentElement.querySelector(".err");
+  if (bad && !em) { em = document.createElement("em"); em.className = "err"; inp.parentElement.append(em); }
+  if (em) { em.textContent = bad ? FIELDS[f].err : ""; em.hidden = !bad; }
+}
+function showStep(s) {
+  F.querySelectorAll(".fstep").forEach(d => { d.hidden = +d.dataset.step !== s; });
+  $("fsteps").querySelectorAll("span").forEach((x, i) => x.classList.toggle("on", i === s));
+  $("fsubmit").hidden = s === 3; $("fsubmit").textContent = s === 2 ? "Start trial" : "Continue";
+}
+function newYou() { S.youN++; S.you = { id: "you-" + S.youN, seed: null, country: "US", events: [{ t: 0, k: "view", step: 0 }], outcome: "live", rev: S.rev, t0: performance.now(), step: 0 }; showStep(0); }
+const yt = () => Math.round((performance.now() - S.you.t0) / 100) / 10;
+F.addEventListener("submit", e => {
+  e.preventDefault();
+  if (!onBuild(S.you) && S.you.step < 3) { // traffic moved to a newer build: keep going, logged as a fresh session on it
+    const step = S.you.step; if (S.you.events.some(x => x.k === "submit")) S.yours.push(S.you);
+    newYou(); S.you.step = S.you.events[0].step = step; showStep(step);
+  }
+  const y = S.you, s = y.step, country = F.elements.country.value, push = (k, x) => y.events.push({ t: yt(), k, ...x });
+  if (s > 2) return;
+  y.country = country;
+  STEP_FIELDS[s].forEach(f => push("input", { f, shape: mask(F.elements[f].value) }));
+  push("submit", { step: s });
+  const errs = STEP_FIELDS[s].filter(f => !check(S.app, f, F.elements[f].value, country));
+  STEP_FIELDS[s].forEach(f => setErr(f, errs.includes(f)));
+  if (errs.length) errs.forEach(f => push("error", { f, shape: mask(F.elements[f].value) }));
+  else { push("pass", { step: s }); y.step++; if (y.step === 3) { push("done", {}); y.outcome = "done"; } showStep(y.step); }
+  S.selS = y.id; reanalyze(false);
+});
+$("frestart").onclick = () => {
+  const y = S.you, ks = y.events.map(e => e.k);
+  if (y.outcome === "live" && ks.includes("submit")) {
+    const errs = [...new Set(y.events.slice(ks.lastIndexOf("submit")).filter(e => e.k === "error").map(e => e.f))];
+    y.events.push({ t: yt(), k: "leave", step: y.step, errs }); y.outcome = "left";
+  }
+  if (ks.includes("submit")) S.yours.push(y);
+  F.reset(); STEP_FIELDS.flat().forEach(f => setErr(f, false)); newYou(); reanalyze(false);
+};
+
+/* controls */
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  const a = b.dataset.act;
+  if (b.dataset.id) { S.selS = b.dataset.id; renderSessions(); }
+  else if (b.dataset.draft) draft(b.dataset.draft, 0);
+  else if (a === "prove") proveCurrent();
+  else if (a === "revise") { if (S.patch && draft(S.sel, S.patch.k + 1)) proveCurrent(); }
+  else if (a === "edit") { S.editing = true; S.editText = S.patch.body.join("\n"); renderPatch(); }
+  else if (a === "cancel-edit") { S.editing = false; renderPatch(); }
+  else if (a === "prove-edit") { S.patch = { ...S.patch, body: S.editText.replace(/\s+$/, "").split("\n"), custom: true, note: "Your edit, held to the same three gates." }; S.gates = null; S.editing = false; proveCurrent(); }
+  else if (a === "merge") merge();
+});
+document.addEventListener("input", e => { if (e.target.id === "edit") S.editText = e.target.value; });
+$("traffic").onclick = () => traffic();
+$("auto").onclick = () => runLoop();
+$("reset").onclick = () => init();
+$("approve").onchange = e => { S.approve = e.target.checked; if (!S.approve && S.waiter && S.proven) merge(); else renderPatch(); };
+function init() {
+  const w = S && S.waiter;
+  S = { gen: S ? S.gen + 1 : 0, fns: { ...FNS0 }, app: compile(FNS0), rev: 0, burst: 0, proofs: 0, window: [], winRev: null, yours: [], you: null, youN: 0,
+    found: [], mergedRev: {}, sel: null, selS: null, patch: null, gates: null, proven: false, verdict: "", editing: false, editText: "", history: [], log: [],
+    chg: new Set(), approve: $("approve").checked, busy: false, waiter: null, proving: false };
+  if (w) w();
+  F.reset(); STEP_FIELDS.flat().forEach(f => setErr(f, false)); newYou();
+  stage("watch"); log("loaded app.js v1.4.0 · 4 validators · nothing leaves this tab"); renderAll();
+}
+init();
+</script>
+</body>
+</html>

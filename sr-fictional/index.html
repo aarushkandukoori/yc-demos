@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elsewhere · a toy life engine for characters who text first</title>
+<style>
+:root{--bg:#12100e;--p1:#1b1815;--p2:#26211c;--ln:#352e28;--ink:#f2e9dd;--mu:#a89a88;--dim:#7a6f62;--amb:#f2a541;--cor:#ef6f5e;--sky:#7aa7e8;--grn:#86c98a;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(1100px 520px at 75% -12%,#2d2119,transparent 62%),var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:var(--p2);border:1px solid var(--ln);border-radius:9px;padding:6px 11px;cursor:pointer}
+button:hover{border-color:#5a4d41}button.on{background:var(--amb);border-color:var(--amb);color:#1d1307}
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid var(--ln)}
+.brand{font:600 24px/1 Georgia,"Iowan Old Style",serif}.brand span{color:var(--amb)}
+.brand small{display:block;margin-top:6px;font:12.5px system-ui,sans-serif;color:var(--mu)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.clock{font:600 18px var(--mono);text-align:right;min-width:112px;margin-right:4px}.clock small{display:block;font:11px system-ui,sans-serif;color:var(--dim)}
+.seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:9px 0 0 9px}.seg button:last-child{border-radius:0 9px 9px 0}
+.tog{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mu);cursor:pointer;user-select:none}.tog input{accent-color:var(--amb);width:16px;height:16px;margin:0}
+.lede{max-width:1400px;margin:14px auto 0;padding:0 22px;color:var(--mu);font-size:13.5px}.lede b{color:var(--ink);font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:18px;padding:14px 22px 18px;max-width:1400px;margin:0 auto}
+.card{background:var(--p1);border:1px solid var(--ln);border-radius:14px;padding:14px 16px}
+h2{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.cardh{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.legend{font-size:11.5px;color:var(--dim)}.legend i{font-style:normal;margin-left:10px;white-space:nowrap}
+.lq,.lh{color:var(--amb)}.ls{color:var(--grn)}.lx{color:#8f8478}
+.lane,.hours{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:center}
+.lane{padding:6px;border-radius:10px;cursor:pointer;border:1px solid transparent}
+.lane:hover{background:#ffffff07}.lane.sel{background:#ffffff0c;border-color:var(--ln)}
+.who{display:flex;gap:10px;align-items:center;min-width:0}.who div{min-width:0}
+.who strong{display:block;font-size:13.5px}.who span{display:block;font-size:11.5px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{position:relative;flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:700 12px system-ui,sans-serif;color:#1a130d}
+.av b{position:absolute;top:-5px;right:-7px;min-width:18px;padding:1px 5px;border-radius:9px;background:var(--cor);color:#fff;font-size:10px;text-align:center;border:2px solid var(--p1)}
+.av.big{width:46px;height:46px;font-size:15px}.av.sm{width:30px;height:30px;font-size:11px}
+.track{position:relative;height:38px;border-radius:8px;background:#0e0c0b;overflow:hidden}
+.blk{position:absolute;top:10px;height:18px;padding:0 5px;border-radius:5px;font-size:10px;line-height:18px;font-weight:600;color:#160f0a;white-space:nowrap;overflow:hidden}
+.blk.zz{background:repeating-linear-gradient(90deg,#2c2723 0 2px,transparent 2px 6px);color:var(--dim);font-weight:400}
+.quietb{position:absolute;top:0;bottom:0;pointer-events:none;background:repeating-linear-gradient(135deg,#f2a5411c 0 5px,transparent 5px 10px);box-shadow:inset 0 0 0 1px #f2a54133}
+.needle{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink);box-shadow:0 0 10px #fffa;pointer-events:none}
+.mk{position:absolute;top:2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;border:1.5px solid #0e0c0b}
+.mk.s,.mk.h,.mk.x{top:auto;bottom:0;width:0;height:0;margin-left:-5px;border-radius:0;border:5px solid transparent;border-bottom:8px solid var(--grn)}
+.mk.h{border-bottom-color:var(--amb)}.mk.x{border-bottom-color:#8f8478}
+.hours{padding:2px 6px 0}.hours div{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--dim)}.hours i{font-style:normal}
+.cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
+.eh{display:flex;gap:12px;align-items:center;margin-bottom:10px}.eh h3{margin:0;font-size:17px}
+.hint{font-size:12px;color:var(--dim)}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;margin:3px 0}.row>span:last-child{font-family:var(--mono);color:var(--mu);white-space:nowrap}
+.sec{border-top:1px solid var(--ln);margin-top:11px;padding-top:10px}
+.sec h4{margin:0 0 7px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.bar{position:relative;height:7px;border-radius:6px;background:#0e0c0b;overflow:hidden}.bar i{display:block;height:100%;border-radius:6px}
+.score{font:12px var(--mono);color:var(--mu);margin-bottom:6px}.score b{font-size:21px;color:var(--ink);margin-right:5px}
+.meter{height:14px;overflow:visible}
+.th{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.f{display:grid;grid-template-columns:84px minmax(0,1fr) 42px;gap:8px;align-items:center;font-size:12px;color:var(--mu);margin:6px 0}
+.f b{font:11px var(--mono);text-align:right;color:var(--ink)}
+.gates{margin-top:8px}
+.chip{display:inline-block;margin:2px 4px 2px 0;padding:2px 9px;border-radius:20px;border:1px solid var(--ln);font-size:11.5px;color:var(--mu)}
+.chip.ok{color:var(--grn);border-color:#86c98a66}.chip.warn{color:var(--amb);border-color:#f2a54166}.chip.bad{color:var(--cor);border-color:#ef6f5e66}
+.item{margin:5px 0;padding:7px 9px;border-radius:8px;background:var(--p2);font-size:12px}.item .bar{height:4px;margin-top:5px}
+.empty{font-size:12px;color:var(--dim)}
+#trace{list-style:none;margin:0;padding:0;max-height:640px;overflow:auto;font:11.5px/1.5 var(--mono)}
+#trace li{padding:4px 0;border-bottom:1px dashed #2b2520;color:var(--mu)}
+#trace time{color:var(--dim);margin-right:6px}#trace b{font-weight:600;margin-right:4px}
+#trace em{display:inline-block;min-width:40px;margin-right:6px;font-style:normal;font-weight:700;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim)}
+.t-send em{color:var(--grn)}.t-hold em,.t-fold em{color:var(--amb)}.t-news em{color:var(--sky)}.t-mem em,.t-goal em{color:var(--cor)}.t-reply em{color:var(--ink)}
+.phone{position:sticky;top:14px;align-self:start;display:flex;flex-direction:column;height:min(780px,calc(100vh - 28px));overflow:hidden;background:#0b0a09;border:10px solid #050404;border-radius:40px;box-shadow:0 30px 80px #000a,inset 0 0 0 1px #2c2620}
+.sbar{display:flex;justify-content:space-between;padding:10px 20px 6px;font:600 12px var(--mono);color:var(--mu)}
+.tabs{display:flex;gap:6px;padding:4px 12px 8px}.tabs button{flex:1;border-radius:20px;padding:6px;font-size:13px}
+.tabs i{margin-left:5px;padding:0 6px;border-radius:9px;background:var(--cor);color:#fff;font-size:10px;font-style:normal}#feedN:empty{display:none}
+.view{flex:1;display:flex;flex-direction:column;min-height:0}
+.chead{display:flex;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln)}
+.chead small{display:block;font-size:11.5px;color:var(--mu)}
+.msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{align-self:flex-start;max-width:85%;padding:8px 11px;border-radius:16px 16px 16px 5px;background:var(--p2);font-size:13.5px}
+.msg.u{align-self:flex-end;border-radius:16px 16px 5px 16px;background:var(--amb);color:#1d1307}
+.msg svg{display:block;width:100%;margin-top:7px;border-radius:10px}
+.msg small{display:block;margin-top:4px;font:10.5px var(--mono);color:var(--dim)}.msg.u small{color:#6b4a17}
+.sys{align-self:center;font:10.5px var(--mono);color:var(--dim)}
+.typing{align-self:flex-start;font-size:12px;font-style:italic;color:var(--mu)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 2px}
+.chips button{flex:none;border-radius:20px;padding:4px 10px;font-size:12px;white-space:nowrap}
+#form{display:flex;gap:8px;padding:8px 12px 14px}
+#form input{flex:1;min-width:0;padding:9px 14px;border-radius:20px;border:1px solid var(--ln);background:var(--p2);color:var(--ink);font:inherit}
+#form input:focus{outline:2px solid #f2a54166;outline-offset:1px}
+#form button{border:0;border-radius:20px;background:var(--amb);color:#1d1307;font-weight:600}
+#feed{flex:1;overflow-y:auto;padding:4px 12px 12px}
+.post{margin-bottom:12px;padding:10px;border-radius:14px;border:1px solid var(--ln);background:var(--p1)}
+.ph{display:flex;gap:9px;align-items:center;margin-bottom:8px;font-size:13px}.ph small{display:block;font:10.5px var(--mono);color:var(--dim)}
+.post svg{display:block;width:100%;border-radius:10px}.post p{margin:8px 2px 4px;font-size:13px}.post>small{font:10.5px var(--mono);color:var(--dim)}
+.toast{position:absolute;z-index:5;left:10px;right:10px;top:34px;padding:9px 12px;border-radius:14px;border:1px solid #4d4237;background:#2c2621f2;box-shadow:0 12px 30px #000b;font-size:12.5px;cursor:pointer;opacity:0;transform:translateY(-140%);transition:transform .35s,opacity .35s;pointer-events:none}
+.toast.show{opacity:1;transform:none;pointer-events:auto}.toast b{display:block;font-size:11.5px;color:var(--amb)}
+footer{padding:8px 22px 28px;text-align:center;font-size:12px;color:var(--dim)}
+@media (max-width:1100px){main{grid-template-columns:minmax(0,1fr)}.phone{position:relative;top:0;width:100%;max-width:420px;height:700px;margin:0 auto}}
+@media (max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.lane,.hours{grid-template-columns:110px minmax(0,1fr)}.who span{display:none}.top{padding:14px}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand">Else<span>where</span><small>A toy life engine for characters who text first</small></div>
+  <div class="ctrl">
+    <div class="clock"><span id="clk">Mon 07:40</span><small>shared world clock</small></div>
+    <button id="play" title="Space bar">Pause</button>
+    <div class="seg" id="speed"><button data-s="1">1 min/s</button><button data-s="10" class="on">10 min/s</button><button data-s="60">1 h/s</button></div>
+    <button id="skip">+1 hour</button>
+    <label class="tog"><input type="checkbox" id="quiet" checked> Your quiet hours, 23:00 to 07:00</label>
+  </div>
+</div>
+<p class="lede"><b>How it works:</b> three synthetic characters live their own days from schedules and goals. What happens to them becomes news, and news goes stale. A character texts you first when news, time apart and warmth add up past a threshold, never while asleep. During your quiet hours the text is written and held, folded with the others into one recap at their bedtime, then delivered or dropped when you wake. Mention something coming up and they follow up after it.</p>
+<main>
+  <section>
+    <div class="card">
+      <div class="cardh"><h2>Everyone's day, on one clock</h2><span class="legend"><i class="lq">▨ your quiet hours</i><i>● news</i><i class="ls">▲ texted you</i><i class="lh">▲ held</i><i class="lx">▲ dropped</i></span></div>
+      <div id="lanes"></div>
+      <div class="hours"><span></span><div><i>00</i><i>03</i><i>06</i><i>09</i><i>12</i><i>15</i><i>18</i><i>21</i><i>24</i></div></div>
+    </div>
+    <div class="cols">
+      <div class="card" id="engine"></div>
+      <div class="card"><div class="cardh"><h2>Engine trace</h2><span class="legend">newest first, every decision with its reason</span></div><ol id="trace"></ol></div>
+    </div>
+  </section>
+  <aside class="phone" aria-label="Phone preview">
+    <div class="sbar"><span id="pclk">07:40</span><span>Elsewhere</span><span>5G ▮▮▮</span></div>
+    <div class="toast" id="toast" role="status"></div>
+    <div class="tabs"><button data-tab="chat" class="on">Chat</button><button data-tab="feed">Feed<i id="feedN"></i></button></div>
+    <section class="view" id="chatView">
+      <div class="chead" id="chead"></div>
+      <div class="msgs" id="msgs"></div>
+      <div class="chips" id="chips"><button>what are you up to?</button><button>send me a pic</button><button>I have an interview tomorrow at 10am</button><button>my name is Sam</button><button>good night!</button></div>
+      <form id="form"><input id="inp" autocomplete="off" aria-label="Message"><button>Send</button></form>
+    </section>
+    <section class="view" id="feedView" hidden><div id="feed"></div></section>
+  </aside>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Fictional. Not affiliated with Fictional.<br>Characters, events, pictures and messages are synthetic and generated in your browser. Nothing is sent anywhere.</footer>
+<script>
+'use strict';
+const DAY = 1440, TH = .62, HALF = 180, START = 460;
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const FULL = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+const pad = n => String(n).padStart(2, '0');
+const md = m => ((m % DAY) + DAY) % DAY;
+const hm = m => pad(Math.floor(md(m) / 60)) + ':' + pad(md(m) % 60);
+const dayOf = m => Math.floor(m / DAY);
+const stamp = m => DOW[((dayOf(m) % 7) + 7) % 7] + ' ' + hm(m);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const esc = s => String(s).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
+const T = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+const lc = s => /^I\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
+const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ', and ' + a[a.length - 1];
+const hash = s => { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+let seed = 1206;
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const pick = a => a[Math.floor(rnd() * a.length)];
+
+// ---- The cast. Block: [start, end, key, label, place, scene, busy 0..1, post chance, what they're doing, events]
+// ---- Event: [full text, short clause for recaps, how worth sharing 0..1, character it ripples to]
+const CAST = [
+{ id: 'mira', name: 'Mira Solano', role: 'Ceramicist in a harbor town', color: '#ef8a6e', lower: true, sleep: ['22:30', '06:30'], warmth: .45, gn: 9, fs: 'harbor',
+  v: { open: ['okay so', 'update:', 'hi!', 'news from the studio:'], fold: 'okay two things', night: 'before bed:', wake: 'sorry, was asleep!', pic: 'here is', bye: 'night night. I open the kiln at dawn.',
+       generic: ['ha, I love that.', 'wait, tell me more.', 'noted, very important.'], miss: 'random thought: I glazed a mug today and it made me think of you. what are you up to?' },
+  ack: 'wait, your {w} is {when}? okay, it is in my head-calendar. I will ask how it went.',
+  follow: 'so?? how did the {w} go? I have been thinking about it all through {a}.',
+  seed: [[-290, 'u', 'good luck with the market prep this week!'], [-284, 'c', 'thank you!! 24 pieces by Saturday. wish me steady hands.']],
+  day: [
+    ['06:30', '07:30', 'swim', 'Sea swim', 'the cove', 'sea', .5, .6, 'Floating in the cove, phone in a zip bag.', [
+      ['A seal popped up ten feet from me at the cove. I yelled. It did not care.', 'a seal popped up ten feet from me', .7],
+      ['The water was 13 degrees. I lasted twenty minutes and now I feel immortal.', 'I lasted twenty minutes in 13 degree water', .45]]],
+    ['07:30', '08:30', 'breakfast', 'Breakfast', 'the kitchen', 'home', .2, 0, 'Toast, coffee, staring at the sea.', []],
+    ['08:30', '12:30', 'throw', 'Throwing on the wheel', 'the studio', 'studio', .7, .3, 'At the wheel, typing with one clean knuckle.', [
+      ['Centered four pounds of clay on the first try. Who am I.', 'I centered four pounds of clay on the first try', .5],
+      ['A tall vase just folded in on itself like a sad accordion.', 'a tall vase folded in on itself', .55]]],
+    ['12:30', '13:30', 'harbor', 'Lunch on the harbor wall', 'the harbor', 'harbor', .2, .4, 'Eating a sandwich on the harbor wall.', [
+      ['The fish guy slipped me a sardine for the studio cat.', 'the fish guy slipped me a sardine for the cat', .4]]],
+    ['13:30', '17:00', 'glaze', 'Glazing and firing', 'the studio', 'studio', .6, .2, 'Glazing. Everything is blue, including me.', [
+      ['Opened the kiln. The blue glaze came out green and I kind of love it?', 'my blue glaze came out green', .75],
+      ['One mug cracked in the kiln. The other eleven made it.', 'one mug cracked but eleven made it', .5]]],
+    ['17:30', '19:00', 'market', 'Setting up the market stall', 'the market', 'market', .5, .5, 'Arranging cups on the stall like a tiny museum.', [
+      ['Someone pre-ordered two cups before I even had a sign up!', 'someone pre-ordered two cups', .8]]],
+    ['19:30', '21:00', 'dinner', 'Dinner with the studio crew', 'the noodle bar', 'cafe', .4, .2, 'Noodles with the studio crew.', []],
+    ['21:00', '22:30', 'read', 'Reading in bed', 'home', 'home', .1, 0, 'In bed with a book about glazes.', [
+      ['Found a 1970s glaze recipe tucked inside a used book.', 'I found a 1970s glaze recipe in a used book', .45]]]],
+  goals: [["Pieces for Saturday's market", 'throw', 24, 4], ['Raku firings without a crack', 'glaze', 6, 1], ['Students for a first wheel class', 'market', 8, 2]] },
+{ id: 'kit', name: 'Kit Varga', role: 'Late-night radio host', color: '#4fb3a5', lower: true, sleep: ['03:30', '12:30'], warmth: .55, gn: 610, fs: 'city',
+  v: { open: ['yo,', 'ok listen:', 'psst.', 'news:'], fold: 'ok two things', night: 'before I crash:', wake: 'just woke up.', pic: 'here is', bye: 'night? my night is barely starting.',
+       generic: ['ha. respect.', 'say more.', 'that is a whole mood.'], miss: 'been a minute. I have a song for you, remind me to play it tonight.' },
+  ack: '{w} {when}, got it. I will check in after. you will crush it.',
+  follow: 'yo. how did the {w} go? tell me everything.',
+  seed: [[-150, 'c', 'tune in at 10 tonight, I am opening with something weird.'], [-148, 'u', 'I will try to stay up']],
+  day: [
+    ['12:30', '13:30', 'coffee', 'Coffee, very slowly', 'the corner cafe', 'cafe', .2, .3, 'Two coffees deep, still not a person yet.', []],
+    ['13:30', '16:00', 'crates', 'Digging for records', 'the record shops', 'city', .4, .5, 'Flipping through crates, fingers dusty.', [
+      ['Found a mint first pressing for four dollars. Four!', 'I found a mint first pressing for four dollars', .75]]],
+    ['16:00', '18:00', 'mix', 'Working on the mixtape', 'the home studio', 'home', .6, .2, 'Headphones on, looping the same eight bars.', [
+      ['The jump from track 6 into 7 finally works. Chills.', 'the jump from track 6 into 7 finally works', .5]]],
+    ['18:00', '19:30', 'run', 'Running the river path', 'the river path', 'city', .6, .3, 'Mid-run, so this is voice to text.', []],
+    ['20:00', '21:30', 'prep', 'Dinner and show prep', 'the noodle bar', 'cafe', .3, 0, "Writing tonight's playlist on a napkin.", []],
+    ['22:00', '26:00', 'air', 'On air', 'the station', 'booth', .85, .4, 'On air. I have one four-minute song to text you.', [
+      ['A caller asked for a song I had never heard. It is now my favorite song.', 'a caller gave me my new favorite song', .7],
+      ['A lighthouse keeper called in from some island asking for a storm song. I played two.', 'a lighthouse keeper called in for a storm song', .8, 'ines']]],
+    ['26:00', '27:30', 'walk', 'Walking home', 'the empty city', 'city', .2, .3, 'Walking home through the empty city.', [
+      ['The city at 3am is so quiet you can hear the traffic lights click.', 'you can hear the traffic lights click at 3am', .55]]]],
+  goals: [['Listeners reached this week', 'air', 1000, 150], ['Tracks on the mixtape', 'mix', 12, 2], ['Live guests booked', 'air', 3, .25]] },
+{ id: 'ines', name: 'Ines Halloran', role: 'Lighthouse keeper on a tiny island', color: '#8fb4ea', lower: false, sleep: ['05:00', '11:30'], warmth: .35, gn: 7, fs: 'sea',
+  v: { open: ['From the tower:', 'Weather log:', 'Quick one from the rock:', 'Hello from the island.'], fold: 'Two things for the log', night: 'Signing off the watch:', wake: 'Slept through the morning, as keepers do.', pic: 'Here is', bye: 'Sleep well. I have the lamp until dawn.',
+       generic: ['Noted in the logbook.', 'The gulls agree with you.', 'Tell me more, it is quiet out here.'], miss: 'It has been quiet out here. How is the mainland treating you?' },
+  ack: 'Your {w}, {when}. Written in the logbook. I will ask how it went.',
+  follow: 'Your {w} should be over by now. How did it go? The gulls and I want to know.',
+  echo: ['Called a late-night radio show and asked for a storm song. The host played two!', 'I called a radio show and got two storm songs', .65],
+  seed: [[-355, 'c', 'Storm season starts this week. I will keep you posted from the tower.']],
+  day: [
+    ['04:00', '05:00', 'log', 'Writing the logbook', "the keeper's cottage", 'home', .4, 0, 'Writing the night into the logbook.', []],
+    ['11:30', '12:30', 'breakfast', 'Breakfast at noon', "the keeper's cottage", 'home', .2, 0, 'Porridge at noon. Keeper hours.', []],
+    ['12:30', '15:00', 'lens', 'Polishing the lens', 'the lamp room', 'cliff', .5, .4, 'Polishing the big lens, one prism at a time.', [
+      ['Polished the big lens and the whole room turned into rainbows.', 'the lens turned the room into rainbows', .55]]],
+    ['15:00', '17:00', 'readings', 'Weather readings', 'the weather station', 'storm', .4, .6, 'Reading the barometer and photographing clouds.', [
+      ['Pressure dropped 9 hPa in three hours. Something big is coming.', 'the pressure is falling fast', .75]]],
+    ['17:00', '18:30', 'pools', 'Tide pools at low water', 'the rocks', 'sea', .3, .5, 'Crouched over a tide pool.', [
+      ['Found a starfish regrowing an arm. Show-off.', 'I found a starfish regrowing an arm', .45]]],
+    ['18:30', '20:00', 'paint', 'Painting', 'the cottage', 'home', .3, .2, 'Painting the lamp room, badly but happily.', []],
+    ['20:00', '28:00', 'watch', 'Night watch', 'the lamp room', 'cliff', .3, .3, 'Up in the lamp room, watching the beam sweep the water.', [
+      ['The beam caught a pod of dolphins. Silver, then gone.', 'the beam caught a pod of dolphins', .7],
+      ['Fog so thick the horn has been going for an hour.', 'the fog horn has been going for an hour', .5]]]],
+  goals: [['Cloud types photographed', 'readings', 12, 3], ['Nights logged in a row', 'log', 30, 1], ['Lamp room walls painted', 'paint', 4, 1]] }];
+// A scripted first night, so the page opens on a morning that already shows hold, fold and deliver.
+const SCRIPT = [[40, 'kit', 'air', 1], [118, 'ines', 'watch', 0], [155, 'kit', 'walk', 0], [412, 'mira', 'swim', 0]];
+
+// ---- Pictures: drawn per post, from the place on the schedule and the hour on the clock.
+let svgN = 0;
+const sky = h => h < 5 || h >= 21.5 ? ['#0a1230', '#22305c', 1] : h < 7 ? ['#41528f', '#f3a47c', 0] : h < 17 ? ['#62a8e0', '#cfe6f6', 0] : h < 19.5 ? ['#5a4a86', '#f39b62', 0] : ['#1c2353', '#b8607a', 1];
+const wall = (col, x = 36, y = 30, w = 100, h = 80) => `<path fill-rule="evenodd" d="M0 0H320V200H0ZM${x} ${y}h${w}v${h}h-${w}Z" fill="${col}"/><path d="M${x + w / 2} ${y}v${h}M${x} ${y + h / 2}h${w}" stroke="${col}" stroke-width="5"/>`;
+const SCN = {
+  sea: (n, c) => `<path d="M0 116H320V200H0Z" fill="${n ? '#0c2240' : '#2b78a3'}"/><path d="M0 134q20-7 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0M0 156q20-7 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0" stroke="#fff" stroke-opacity=".3" fill="none" stroke-width="2"/><path d="M196 200l34-64 24 16 24-34 42 82Z" fill="${n ? '#080b14' : '#4b4139'}"/><circle cx="92" cy="146" r="6" fill="${c}"/>`,
+  harbor: (n, c) => `<path d="M0 118H320V200H0Z" fill="${n ? '#0c2240' : '#3384ad'}"/><rect y="156" width="320" height="44" fill="${n ? '#1a1714' : '#8b7b66'}"/><path d="M52 124h70l-9 14H62Z" fill="${c}"/><path d="M84 124V82l26 38Z" fill="#f4efe6"/><path d="M190 128h52l-7 10h-38Z" fill="#e8d9bd"/><path d="M214 128V98l16 26Z" fill="#f4efe6"/>`,
+  market: (n, c) => { let s = `<rect y="150" width="320" height="50" fill="${n ? '#1b1714' : '#6d5a48'}"/><path d="M56 56h208l16 30H40Z" fill="${c}"/><path d="M82 56l-9 30M123 56l-4 30M164 56v30M205 56l4 30M246 56l9 30" stroke="#fff" stroke-width="13" stroke-opacity=".45"/><rect x="58" y="86" width="7" height="64" fill="#3a2f26"/><rect x="255" y="86" width="7" height="64" fill="#3a2f26"/><rect x="66" y="128" width="188" height="10" fill="#c9a77c"/>`; for (let i = 0; i < 6; i++) s += `<path d="M${82 + i * 28} 106h17l-2 22h-13Z" fill="${['#efe3cc', c, '#8fb4ea'][i % 3]}"/>`; return s; },
+  studio: (n, c) => { let s = wall('#5a4a3d') + `<rect x="168" y="44" width="136" height="6" fill="#3a2e25"/><rect x="168" y="96" width="136" height="6" fill="#3a2e25"/><ellipse cx="96" cy="176" rx="56" ry="11" fill="#2b231e"/><path d="M76 168q20-36 40 0Z" fill="${c}"/>`; for (let i = 0; i < 5; i++) s += `<ellipse cx="${182 + i * 26}" cy="${34 + (i % 2) * 2}" rx="9" ry="${8 + (i % 3) * 2}" fill="${['#c98b6b', '#e9dcc6', c][i % 3]}"/><ellipse cx="${186 + i * 25}" cy="86" rx="10" ry="9" fill="${['#e9dcc6', c, '#a0b9c8'][i % 3]}"/>`; return s + (n ? '<circle cx="250" cy="150" r="70" fill="#ffd27a" opacity=".08"/>' : ''); },
+  home: (n, c) => wall(n ? '#2c2622' : '#6e5c4c') + `<rect x="200" y="120" width="90" height="60" rx="6" fill="${c}" opacity=".85"/><rect x="200" y="112" width="90" height="12" rx="5" fill="#e9dcc6"/><path d="M250 40v40" stroke="#bfae95" stroke-width="2"/><path d="M234 80h32l-6 14h-20Z" fill="${n ? '#ffd27a' : '#e9dcc6'}"/>${n ? '<circle cx="250" cy="96" r="60" fill="#ffd27a" opacity=".12"/>' : ''}<rect x="40" y="140" width="22" height="28" rx="4" fill="#7c5a3c"/><path d="M51 140c-14-20-4-34 0-38 4 4 14 18 0 38Z" fill="#5f8f5a"/>`,
+  cafe: (n, c) => wall(n ? '#2b211c' : '#7a5a43', 184, 26, 112, 78) + `<path d="M60 0v34M120 0v34" stroke="#1b1512" stroke-width="2"/><path d="M48 34h24l-4 10H52ZM108 34h24l-4 10h-16Z" fill="${c}"/><circle cx="60" cy="50" r="22" fill="#ffd27a" opacity="${n ? .25 : .1}"/><circle cx="120" cy="50" r="22" fill="#ffd27a" opacity="${n ? .25 : .1}"/><rect y="140" width="320" height="60" fill="#3b2c22"/><rect y="132" width="320" height="10" fill="#5a4334"/><path d="M70 116h44q-4 16-22 16t-22-16ZM150 118h36q-3 14-18 14t-18-14Z" fill="#efe3cc"/><path d="M222 112h20v20h-20Z" fill="${c}"/>`,
+  city: (n, c) => { let s = ''; for (const [x, y, w] of [[0, 90, 50], [46, 60, 40], [82, 104, 56], [134, 70, 44], [174, 40, 60], [230, 84, 40], [266, 58, 54]]) { s += `<rect x="${x}" y="${y}" width="${w}" height="${170 - y}" fill="${n ? '#151a2c' : '#4f5d70'}"/>`; for (let yy = y + 10; yy < 160; yy += 16) for (let xx = x + 7; xx < x + w - 8; xx += 13) if (rnd() < (n ? .45 : .15)) s += `<rect x="${xx}" y="${yy}" width="6" height="8" fill="${n ? '#ffd27a' : '#cfe0ef'}" opacity=".85"/>`; } return s + `<rect y="168" width="320" height="32" fill="${n ? '#0d0f16' : '#2f3340'}"/><rect y="182" width="320" height="3" fill="${c}" opacity=".7"/>`; },
+  booth: (n, c) => `<rect width="320" height="200" fill="#16121a"/><rect y="150" width="320" height="50" fill="#221c24"/><circle cx="245" cy="37" r="42" fill="#ff5a4e" opacity=".12"/><rect x="200" y="22" width="90" height="30" rx="6" fill="#3a0f12"/><text x="245" y="43" text-anchor="middle" font-size="15" font-weight="700" font-family="sans-serif" fill="#ff5a4e">ON AIR</text><circle cx="90" cy="150" r="44" fill="#0b0a0c"/><circle cx="90" cy="150" r="14" fill="${c}"/><circle cx="90" cy="150" r="3" fill="#0b0a0c"/><path d="M190 150V96" stroke="#9a8f86" stroke-width="4"/><rect x="178" y="70" width="24" height="34" rx="12" fill="#bdb3a8"/>`,
+  cliff: (n, c) => `<path d="M0 128H320V200H0Z" fill="${n ? '#0b1e38' : '#2d77a0'}"/>${n ? '<path d="M257 28L0 4V64Z" fill="#ffe9a8" opacity=".2"/>' : ''}<path d="M150 200V128q30-30 70-36h100V200Z" fill="${n ? '#0a0d12' : '#4d5a3f'}"/><path d="M246 92h22l-4-60h-14Z" fill="#efe6da"/><path d="M247 80h20M249 60h16" stroke="${c}" stroke-width="7"/><rect x="246" y="22" width="22" height="12" fill="${n ? '#ffe9a8' : '#cfd8de'}"/><path d="M243 22h28l-14-10Z" fill="#2b2a2e"/>`,
+  storm: (n, c) => `<rect width="320" height="200" fill="#2c3440" opacity=".55"/><path d="M0 130H320V200H0Z" fill="#203347"/><g fill="#57606e"><ellipse cx="80" cy="44" rx="70" ry="26"/><ellipse cx="170" cy="36" rx="80" ry="30"/><ellipse cx="270" cy="50" rx="66" ry="24"/></g><path d="M40 80l-10 30M90 84l-10 30M140 80l-10 30M190 86l-10 30M240 80l-10 30M290 84l-10 30" stroke="#cfe0ef" stroke-opacity=".5" stroke-width="2"/><path d="M60 150v-40M44 112h32" stroke="#e9dcc6" stroke-width="3"/><circle cx="60" cy="104" r="5" fill="${c}"/>`
+};
+function scene(kind, t, col) {
+  const id = 'sky' + (++svgN), h = md(t) / 60, [top, bot, night] = sky(h), p = clamp((h - 6) / 13);
+  const orb = night ? `<circle cx="96" cy="58" r="12" fill="#f3eed8"/><circle cx="101" cy="54" r="11" fill="${top}"/>` : `<circle cx="${(30 + p * 260).toFixed(0)}" cy="${(120 - Math.sin(p * Math.PI) * 90).toFixed(0)}" r="14" fill="#ffe3a0"/>`;
+  return `<svg viewBox="0 0 320 200" role="img" aria-label="${kind} at ${hm(t)}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bot}"/></linearGradient></defs><rect width="320" height="200" fill="url(#${id})"/>${orb}${(SCN[kind] || SCN.home)(night, col)}<text x="310" y="192" text-anchor="end" font-size="11" font-family="monospace" fill="#fff" opacity=".85">${hm(t)}</text></svg>`;
+}
+
+// ---- World state
+const S = { t: 0, speed: 10, play: true, warm: true, q: { on: true, from: 1380, to: 420 }, feed: [], held: [], log: [], tab: 'chat', newPosts: 0, day: null, ty: false, dirty: { lanes: 1, chat: 1, feed: 1, trace: 1 } };
+const CHARS = CAST.map(d => ({ ...d, first: d.name.split(' ')[0], init: d.name.split(' ').map(w => w[0]).join(''), plans: {}, act: { key: '' }, news: [], marks: [], mem: [], replies: [], done: [], used: {},
+  mood: .5, lastNews: '', lastOut: -999, lastPro: -999, unread: 0, call: '', lastContact: d.seed[d.seed.length - 1][0], lastUser: (d.seed.filter(s => s[1] === 'u').pop() || [-999])[0],
+  chat: [{ from: 'sys', text: `You started following ${d.name.split(' ')[0]} three weeks ago`, t: d.seed[0][0] }].concat(d.seed.map(([t, from, text]) => ({ from, text, t }))) }));
+CHARS.forEach(c => { setGoal(c, 0); c.g.n = c.gn; });
+S.sel = CHARS[0];
+
+function setGoal(c, i) { const g = c.goals[i % c.goals.length]; c.g = { label: g[0], from: g[1], target: g[2], rate: g[3], n: 0, i }; }
+function plan(c, d) { // each day's schedule, nudged a few minutes so no two days are identical
+  if (!c.plans[d]) { const j = Math.round((hash(c.id + d) - .5) * 24); c.plans[d] = c.day.map(b => ({ s: d * DAY + T(b[0]) + j, e: d * DAY + T(b[1]) + j, key: b[2], label: b[3], place: b[4], scene: b[5], busy: b[6], post: b[7], doing: b[8], ev: b[9] })); }
+  return c.plans[d];
+}
+const nextBlock = (c, t) => plan(c, dayOf(t)).concat(plan(c, dayOf(t) + 1)).find(b => b.s > t);
+function actAt(c, t) {
+  const b = plan(c, dayOf(t) - 1).concat(plan(c, dayOf(t))).find(x => t >= x.s && t < x.e);
+  if (b) return b;
+  const m = md(t), s0 = T(c.sleep[0]), s1 = T(c.sleep[1]), e = nextBlock(c, t).s;
+  if (s0 < s1 ? m >= s0 && m < s1 : m >= s0 || m < s1) return { key: 'sleep', label: 'Asleep', place: 'bed', scene: 'home', busy: 1, post: 0, doing: '', ev: [], s: t, e };
+  return { key: 'free', label: 'Free time', place: 'out and about', scene: c.fs, busy: .15, post: 0, doing: 'Wandering between things, phone in hand.', ev: [], s: t, e };
+}
+const quietNow = t => S.q.on && (md(t) >= S.q.from || md(t) < S.q.to);
+const fresh = (n, t) => Math.pow(.5, (t - n.born) / (n.kind === 'follow' ? 600 : HALF));
+const plain = n => n.kind === 'news' || n.kind === 'goal';
+function log(c, tag, text) { S.log.unshift({ t: S.t, c, tag, text }); if (S.log.length > 150) S.log.pop(); S.dirty.trace = 1; }
+function mark(c, t, type, tip) { c.marks.push({ t, type, tip: cut(tip || '', 80) }); if (c.marks.length > 80) c.marks.shift(); S.dirty.lanes = 1; }
+function addMsg(c, m) { c.chat.push(m); if (m.from !== 'u' && !(S.sel === c && S.tab === 'chat')) c.unread++; if (S.sel === c) S.dirty.chat = 1; S.dirty.lanes = 1; }
+
+// ---- One simulated minute
+function step() {
+  const t = ++S.t;
+  CHARS.forEach(c => live(c, t));
+  if (t % 5 === 0) CHARS.forEach(c => decide(c, t));
+  if (S.held.length && !quietNow(t)) deliverHeld(t);
+  CHARS.forEach(c => {
+    while (c.replies.length && c.replies[0].at <= t) {
+      const r = c.replies[0];
+      if (c.act.key === 'sleep') { r.at = c.act.e + 3; r.asleep = true; break; }
+      c.replies.shift(); sendReply(c, r);
+    }
+  });
+}
+function live(c, t) { // the character's own life: schedule, goals, things that happen, follow-ups
+  const a = actAt(c, t);
+  if (a.key !== c.act.key) {
+    const prev = c.act; c.act = a; S.dirty.lanes = 1;
+    if (a.key === 'sleep') { log(c, 'plan', `went to sleep, up at ${hm(a.e)}`); foldHeld(c, t); }
+    else { log(c, 'plan', prev.key === 'sleep' ? `woke up, ${lc(a.label)} at ${a.place}` : `${a.label} at ${a.place}`); if (rnd() < a.post) post(c, t, a.doing); }
+  }
+  if (a.key === 'sleep') return;
+  progress(c, t);
+  for (const s of SCRIPT) if (s[0] === t && s[1] === c.id && a.key === s[2]) fire(c, t, a.ev[s[3]]);
+  if (a.ev.length && rnd() < .5 / 60) fire(c, t, pick(a.ev));
+  for (const m of c.mem) if (m.kind === 'event' && !m.asked && t >= m.due) { m.asked = true; news(c, t, c.follow.replace('{w}', m.what).replace('{a}', lc(a.label)), `asked how your ${m.what} went`, .95, 'follow'); }
+  if (t - c.lastContact > 600 && a.busy < .5 && !c.news.some(n => n.kind === 'miss') && rnd() < 1 / 120) news(c, t, c.v.miss, 'missed talking to you', .6, 'miss');
+}
+function fire(c, t, e) {
+  if (!e || c.used[dayOf(t) + e[0]]) return;
+  c.used[dayOf(t) + e[0]] = 1;
+  news(c, t, e[0], e[1], e[2]);
+  const o = e[3] && CHARS.find(x => x.id === e[3]);
+  if (o && o.act.key !== 'sleep') news(o, t, o.echo[0], o.echo[1], o.echo[2]); // lives touch: Kit's caller is Ines
+}
+function progress(c, t) {
+  const g = c.g; if (g.from !== c.act.key) return;
+  const q0 = Math.floor(g.n / g.target * 4); g.n = Math.min(g.target, g.n + g.rate / 60);
+  const q1 = Math.floor(g.n / g.target * 4); if (q1 === q0) return;
+  const n = Math.round(g.n);
+  c.news = c.news.filter(x => x.kind !== 'goal'); // a newer goal update replaces the older one
+  if (q1 < 4) return news(c, t, `${g.label}: ${n} of ${g.target}. ${['', 'A quarter of the way.', 'Halfway there.', 'Almost there.'][q1]}`, `${lc(g.label)}: ${n} of ${g.target}`, [0, .45, .55, .62][q1], 'goal');
+  news(c, t, `${g.label}: ${n} of ${g.target}. Done! Picking the next thing.`, `${lc(g.label)} done, ${n} of ${g.target}`, .85, 'goal');
+  post(c, t, `Done: ${g.label}, ${n} of ${g.target}. On to the next one.`);
+  c.done.push(g.label); setGoal(c, g.i + 1);
+  log(c, 'goal', `finished "${g.label}", new goal: "${c.g.label}"`);
+}
+function news(c, t, text, short, value, kind = 'news') {
+  c.news.push({ text, short, value, born: t, kind });
+  if (kind !== 'follow' && kind !== 'miss') { c.mood = clamp(c.mood * .6 + value * .5); c.lastNews = short; }
+  mark(c, t, 'n', short);
+  log(c, 'news', `${short} (worth ${value.toFixed(2)})`);
+  if (value >= .7 && kind === 'news') post(c, t, text);
+}
+function post(c, t, text) {
+  S.feed.unshift({ c, t, text, place: c.act.place, svg: scene(c.act.scene, t, c.color), likes: 300 + Math.floor(rnd() * 4000) });
+  if (S.feed.length > 40) S.feed.pop();
+  S.newPosts++; S.dirty.feed = 1;
+  log(c, 'post', `posted a picture from ${c.act.place} for every follower`);
+}
+
+// ---- Should they text you first? news (decaying) + time apart + warmth, then gates
+function score(c, t) {
+  const v = c.news.map(n => n.value * fresh(n, t)).sort((a, b) => b - a);
+  const news = clamp((v[0] || 0) + .5 * (v[1] || 0)), gap = clamp((t - c.lastContact) / 720), warm = c.warmth;
+  return { news, gap, warm, total: .75 * news + .35 * gap + .15 * warm };
+}
+const gateOf = (c, t, sc) => c.act.key === 'sleep' ? 'asleep' : t - c.lastOut < 90 ? 'cooldown' : t - c.lastUser < 30 ? 'chatting' : sc.total < TH ? 'waiting' : 'go';
+function decide(c, t) {
+  c.news = c.news.filter(n => { if (fresh(n, t) >= .15) return true; log(c, 'drop', `"${n.short}" went stale before it was worth a text`); return false; });
+  const sc = score(c, t);
+  if (gateOf(c, t, sc) !== 'go') return;
+  const top = c.news.slice().sort((a, b) => b.value * fresh(b, t) - a.value * fresh(a, t)), use = top.slice(0, 1);
+  if (plain(top[0]) && top[1] && plain(top[1]) && top[1].value * fresh(top[1], t) > .25) use.push(top[1]);
+  const msg = compose(c, t, use);
+  c.news = c.news.filter(n => !use.includes(n)); c.lastOut = t;
+  if (quietNow(t)) { S.held.push({ c, msg, at: t }); mark(c, t, 'h', msg.text); log(c, 'hold', `wrote you a text (urge ${sc.total.toFixed(2)}), holding it for your quiet hours`); }
+  else deliver(c, msg, t, `texted first, urge ${sc.total.toFixed(2)}`);
+}
+function compose(c, t, use) {
+  const a = use[0];
+  if (!plain(a)) return { text: a.text, shorts: [a.short], svg: null, plain: false, hl: a.kind === 'follow' ? 600 : HALF };
+  const svg = a.value >= .7 || rnd() < .3 ? scene(c.act.scene, t, c.color) : null;
+  if (use.length === 1) return { text: pick(c.v.open) + ' ' + (c.lower ? lc(a.text) : a.text), shorts: [a.short], svg, plain: true };
+  return { text: `${c.v.fold}: ${a.short}, and ${use[1].short}.`, shorts: use.map(n => n.short), svg, plain: true };
+}
+function foldHeld(c, t) { // going to bed with several held texts: rewrite them as one recap, written now
+  const mine = S.held.filter(h => h.c === c && h.msg.plain);
+  if (mine.length < 2) return;
+  const shorts = mine.flatMap(h => h.msg.shorts);
+  S.held = S.held.filter(h => !mine.includes(h)).concat([{ c, at: t, msg: { text: `${c.v.night} ${list(shorts)}.`, shorts, svg: null, plain: true } }]);
+  log(c, 'fold', `going to sleep with ${mine.length} held texts, folded them into one recap`);
+}
+function deliverHeld(t) {
+  S.held.forEach(h => {
+    const f = Math.pow(.5, (t - h.at) / (h.msg.hl || HALF));
+    if (f < .2) { mark(h.c, t, 'x', h.msg.text); log(h.c, 'drop', `held text from ${hm(h.at)} went stale (freshness ${f.toFixed(2)}), dropped`); }
+    else deliver(h.c, h.msg, t, `written ${hm(h.at)}, delivered ${hm(t)}, freshness ${f.toFixed(2)}`);
+  });
+  S.held = [];
+}
+function deliver(c, msg, t, meta) {
+  addMsg(c, { from: 'c', text: msg.text, svg: msg.svg, t, meta });
+  c.lastContact = t; c.lastPro = t;
+  mark(c, t, 's', msg.text);
+  log(c, 'send', `texted you first: "${cut(msg.text, 70)}"`);
+  if (!S.warm) toast(c, msg.text);
+}
+
+// ---- You talk to them: memory, intent, and replies that wait for their life
+const EVW = /\b(job interview|interview|exam|midterm|final|test|quiz|date|game|match|presentation|flight|recital|meeting|audition|race|appointment|party|concert|pitch|surgery|tryout)s?\b/;
+function whenOf(s, t) {
+  const d0 = dayOf(t) * DAY; let d = null, h = null, lab = '';
+  if (/\btomorrow\b/.test(s)) { d = d0 + DAY; lab = 'tomorrow'; }
+  else if (/\btonight\b/.test(s)) { d = d0; h = 1200; lab = 'tonight'; }
+  else if (/\btoday\b/.test(s)) { d = d0; lab = 'today'; }
+  else { const w = FULL.findIndex(x => s.includes(x)); if (w >= 0) { d = d0 + (((w - ((dayOf(t) % 7) + 7) % 7 + 7) % 7) || 7) * DAY; lab = 'on ' + DOW[w]; } }
+  const m = s.match(/\b(?:at|by)\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?\b/) || s.match(/\b(\d{1,2})(?::(\d\d))?\s*(am|pm)\b/);
+  if (m) { const H = +m[1]; let hh = m[3] ? H % 12 + (m[3] === 'pm' ? 12 : 0) : H > 12 ? H : H === 12 ? 12 : H < 8 ? H + 12 : H; if (lab === 'tonight' && hh < 12) hh += 12; h = Math.min(23, hh) * 60 + Math.min(59, +(m[2] || 0)); }
+  if (d === null && h === null) return null;
+  if (d === null) { d = d0 + h > t ? d0 : d0 + DAY; lab = d === d0 ? 'today' : 'tomorrow'; }
+  if (h === null) h = 600;
+  if (d + h <= t) return null; // already past: treat it as "soon"
+  return { at: d + h, label: `${lab} at ${hm(h)}` };
+}
+function remember(c, text, t) {
+  const s = text.toLowerCase(), out = [];
+  let m = text.match(/\bmy name(?:'s| is)\s+([A-Za-z][A-Za-z'-]{1,15})/i);
+  if (m) { const x = { kind: 'name', val: m[1][0].toUpperCase() + m[1].slice(1) }; c.mem = c.mem.filter(y => y.kind !== 'name'); c.mem.push(x); c.call = x.val; out.push(x); log(c, 'mem', `remembered your name: ${x.val}`); }
+  m = s.match(/\bi (?:really )?(?:love|like|adore) ([a-z][a-z ]{2,28}[a-z])/);
+  if (m) { const x = { kind: 'like', val: m[1] }; c.mem.push(x); out.push(x); log(c, 'mem', `remembered that you love ${x.val}`); }
+  m = s.match(EVW);
+  if (m) { const w = whenOf(s, t), at = w ? w.at : t + 240; const x = { kind: 'event', what: m[1], at, label: w ? w.label : 'soon', due: at + 120, asked: false }; c.mem.push(x); out.push(x); log(c, 'mem', `remembered your ${x.what} (${x.label}), will follow up ${stamp(x.due)}`); }
+  return out;
+}
+const ackMem = (c, m) => m.kind === 'name' ? `${m.val}! Okay, I will remember that.` : m.kind === 'like' ? `Noted: you love ${m.val}.` : c.ack.replace('{w}', m.what).replace('{when}', m.label);
+const greet = (c, t) => (md(t) < 720 ? 'Morning' : md(t) < 1080 ? 'Hey' : 'Evening') + (c.call ? ', ' + c.call : '') + '!';
+const moodLine = c => (c.mood > .6 ? 'Honestly? Great day.' : c.mood > .4 ? 'Pretty good.' : 'A slow one.') + ' ' + (c.lastNews ? `Today ${c.lastNews}.` : 'Nothing has happened yet, give it time.');
+const avail = c => c.act.key === 'sleep' ? `asleep, reads texts after ${hm(c.act.e)}` : `${lc(c.act.label)}, replies in about ${Math.round(4 + c.act.busy * 26)} min`;
+function userSend(c, text) {
+  const t = S.t;
+  if (!S.play) $('#play').click();
+  addMsg(c, { from: 'u', text, t });
+  if (t - c.lastPro < 30) c.warmth = clamp(c.warmth + .05);
+  c.warmth = clamp(c.warmth + .03); c.lastContact = t; c.lastUser = t;
+  const mems = remember(c, text, t), asleep = c.act.key === 'sleep', last = c.replies[c.replies.length - 1];
+  if (last) { last.text += ' ' + text; last.mems.push(...mems); }
+  else c.replies.push({ at: asleep ? c.act.e + 3 : t + Math.round(2 + c.act.busy * 26 + rnd() * 4), text, mems, asleep });
+  log(c, 'reply', asleep ? `asleep, will read your text after ${hm(c.act.e)}` : `busy with ${lc(c.act.label)}, will reply in a few minutes`);
+}
+function replyText(c, r, t) {
+  const s = r.text.toLowerCase(), a = c.act, out = [];
+  let svg = null;
+  if (r.asleep) out.push(c.v.wake);
+  r.mems.forEach(m => out.push(ackMem(c, m)));
+  if (/\b(pic|pics|photo|picture|selfie|show me)\b/.test(s)) { svg = scene(a.scene, t, c.color); out.push(`${c.v.pic} ${a.place}, right now.`); }
+  else if (/\b(what|wat)\b.*\b(doing|up to)\b|\bwyd\b|\bbusy\b/.test(s)) out.push(a.doing);
+  else if (/how (are|r) (you|u)|how's it going|how is it going|how are things|how was your day/.test(s)) out.push(moodLine(c));
+  else if (/\bwhere\b/.test(s)) out.push(`At ${a.place}. ${a.doing}`);
+  else if (/good ?night|\bgn\b|going to (bed|sleep)/.test(s)) out.push(c.v.bye);
+  else if (/^(hi|hey|hello|yo|morning|good morning|evening)\b/.test(s)) out.push(`${greet(c, t)} ${a.doing}`);
+  else if (!r.mems.length) out.push(`${pick(c.v.generic)} ${a.doing}`);
+  return { text: out.join(' ').replace(/\s+/g, ' ').trim(), svg };
+}
+function sendReply(c, r) {
+  const m = replyText(c, r, S.t);
+  addMsg(c, { from: 'c', text: m.text, svg: m.svg, t: S.t, meta: r.asleep ? `read it when ${c.first} woke up` : '' });
+  c.lastContact = S.t;
+  log(c, 'reply', r.asleep ? 'replied after waking up' : `replied between ${lc(c.act.label)}`);
+}
+
+// ---- Drawing
+function renderLanes() {
+  const d = dayOf(S.t), d0 = d * DAY, P = m => ((m - d0) / DAY * 100).toFixed(2) + '%', W = m => (m / DAY * 100).toFixed(2) + '%';
+  const quiet = S.q.on ? `<div class="quietb" style="left:0;width:${W(S.q.to)}"></div><div class="quietb" style="left:${W(S.q.from)};width:${W(DAY - S.q.from)}"></div>` : '';
+  $('#lanes').innerHTML = CHARS.map(c => {
+    const s0 = T(c.sleep[0]), s1 = T(c.sleep[1]);
+    const zz = (s0 < s1 ? [[s0, s1]] : [[0, s1], [s0, DAY]]).map(([a, b]) => `<div class="blk zz" style="left:${W(a)};width:${W(b - a)}">asleep</div>`).join('');
+    const blocks = plan(c, d - 1).concat(plan(c, d)).filter(b => b.e > d0 && b.s < d0 + DAY).map(b => { const a = Math.max(b.s, d0), e = Math.min(b.e, d0 + DAY); return `<div class="blk" style="left:${P(a)};width:${W(e - a)};background:${c.color};opacity:${(.5 + b.busy * .45).toFixed(2)}" title="${esc(b.label)} at ${esc(b.place)}, ${hm(b.s)} to ${hm(b.e)}">${esc(b.label)}</div>`; }).join('');
+    const marks = c.marks.filter(m => m.t >= d0 && m.t < d0 + DAY).map(m => `<i class="mk ${m.type}" style="left:${P(m.t)}${m.type === 'n' ? ';background:' + c.color : ''}" title="${hm(m.t)} ${esc(m.tip)}"></i>`).join('');
+    const st = c.act.key === 'sleep' ? `Asleep until ${hm(c.act.e)}` : `${c.act.label} · ${c.act.place}`;
+    return `<div class="lane${c === S.sel ? ' sel' : ''}" data-id="${c.id}"><div class="who"><div class="av" style="background:${c.color}">${c.init}${c.unread ? `<b>${c.unread}</b>` : ''}</div><div><strong>${esc(c.name)}</strong><span>${esc(st)}</span></div></div><div class="track">${zz}${blocks}${quiet}${marks}<div class="needle" style="left:${P(S.t)}"></div></div></div>`;
+  }).join('');
+  $$('.lane').forEach(el => el.onclick = () => select(CHARS.find(c => c.id === el.dataset.id)));
+}
+function renderEngine() {
+  const c = S.sel, t = S.t, a = c.act, sc = score(c, t), g = c.g, nx = nextBlock(c, t), held = S.held.filter(h => h.c === c);
+  const G = { asleep: ['bad', `asleep, wakes ${hm(a.e)}`], cooldown: ['warn', `cooldown, ${90 - (t - c.lastOut)} min left`], chatting: ['warn', 'mid-conversation with you'], waiting: ['', 'nothing worth a text yet'], go: ['ok', 'ready to text you'] }[gateOf(c, t, sc)];
+  const F = (label, v, w, col) => `<div class="f"><span>${label}</span><div class="bar"><i style="width:${(v * 100).toFixed(0)}%;background:${col}"></i></div><b>+${(v * w).toFixed(2)}</b></div>`;
+  const newsRows = c.news.length ? c.news.slice().reverse().map(n => { const f = fresh(n, t); return `<div class="item"><div class="row"><span>${esc(cut(n.short, 52))}</span><span>${(n.value * f).toFixed(2)}</span></div><div class="bar"><i style="width:${(f * 100).toFixed(0)}%;background:var(--sky)"></i></div></div>`; }).join('') : '<div class="empty">Nothing new yet. Their day will produce something.</div>';
+  const heldRows = held.length ? held.map(h => { const f = Math.pow(.5, (t - h.at) / (h.msg.hl || HALF)); return `<div class="item"><div class="row"><span>${esc(cut(h.msg.text, 58))}</span><span>${hm(h.at)}</span></div><div class="bar"><i style="width:${(f * 100).toFixed(0)}%;background:var(--amb)"></i></div></div>`; }).join('') : '<div class="empty">Nothing waiting.</div>';
+  const memRows = c.mem.length ? c.mem.map(m => m.kind === 'event' ? `<div class="row"><span>Your ${esc(m.what)}, ${esc(m.label)}</span><span>${m.asked ? 'asked ✓' : 'asks ' + stamp(m.due)}</span></div>` : `<div class="row"><span>${m.kind === 'name' ? 'Your name is ' + esc(m.val) : 'You love ' + esc(m.val)}</span><span>fact</span></div>`).join('') : `<div class="empty">Nothing yet. Tell ${esc(c.first)} about something coming up, like an interview tomorrow at 10am.</div>`;
+  $('#engine').innerHTML = `<div class="eh"><div class="av big" style="background:${c.color}">${c.init}</div><div><h3>${esc(c.name)}</h3><span class="hint">${esc(c.role)}</span></div></div>
+    <div class="row"><span><b>Now:</b> ${esc(a.label)}${a.key === 'sleep' ? '' : ' at ' + esc(a.place)}</span><span>${hm(a.s)} to ${hm(a.e)}</span></div>
+    <div class="row"><span>Next: ${esc(nx.label)}</span><span>${hm(nx.s)}</span></div>
+    <div class="sec"><h4>Goal, replaced when finished</h4><div class="row"><span>${esc(g.label)}</span><span>${Math.floor(g.n)} / ${g.target}</span></div><div class="bar"><i style="width:${(g.n / g.target * 100).toFixed(1)}%;background:${c.color}"></i></div><div class="hint">Next goal: ${esc(c.goals[(g.i + 1) % c.goals.length][0])} · finished so far: ${c.done.length}</div></div>
+    <div class="sec"><h4>Urge to text you first</h4><div class="score"><b>${sc.total.toFixed(2)}</b>needs ${TH} to send</div><div class="bar meter"><i style="width:${Math.min(100, sc.total / 1.2 * 100).toFixed(1)}%;background:linear-gradient(90deg,${c.color},var(--amb))"></i><span class="th" style="left:${(TH / 1.2 * 100).toFixed(1)}%"></span></div>
+    ${F('News', sc.news, .75, 'var(--sky)')}${F('Time apart', sc.gap, .35, 'var(--mu)')}${F('Warmth', sc.warm, .15, 'var(--cor)')}
+    <div class="gates"><span class="chip ${G[0]}">${G[1]}</span><span class="chip ${quietNow(t) ? 'warn' : ''}">your quiet hours: ${S.q.on ? (quietNow(t) ? 'now, texts are held' : 'from ' + hm(S.q.from)) : 'off'}</span></div></div>
+    <div class="sec"><h4>Worth telling you (${c.news.length})</h4>${newsRows}</div>
+    <div class="sec"><h4>Held until you wake (${held.length})</h4>${heldRows}</div>
+    <div class="sec"><h4>What ${esc(c.first)} remembers about you</h4>${memRows}</div>`;
+}
+function renderChat(ty) {
+  const c = S.sel, el = $('#msgs');
+  el.innerHTML = c.chat.map(m => m.from === 'sys' ? `<div class="sys">${esc(m.text)}</div>` : `<div class="msg${m.from === 'u' ? ' u' : ''}">${esc(m.text)}${m.svg || ''}<small>${stamp(m.t)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></div>`).join('') + (ty ? `<div class="typing">${esc(c.first)} is typing…</div>` : '');
+  el.scrollTop = el.scrollHeight;
+  $('#inp').placeholder = `Message ${c.first}…`;
+}
+function renderFeed() {
+  $('#feed').innerHTML = S.feed.map(p => `<article class="post"><div class="ph"><div class="av sm" style="background:${p.c.color}">${p.c.init}</div><div><b>${esc(p.c.name)}</b><small>${stamp(p.t)} · ${esc(p.place)}</small></div></div>${p.svg}<p>${esc(p.text)}</p><small>♥ ${p.likes.toLocaleString('en-US')} · same post for every follower</small></article>`).join('') || '<div class="empty">No posts yet.</div>';
+}
+function renderTrace() {
+  $('#trace').innerHTML = S.log.slice(0, 90).map(l => `<li class="t-${l.tag}"><time>${stamp(l.t)}</time><em>${l.tag}</em><b style="color:${l.c ? l.c.color : 'var(--mu)'}">${l.c ? esc(l.c.first) : 'engine'}</b>${esc(l.text)}</li>`).join('');
+}
+function render() {
+  const c = S.sel;
+  $('#clk').textContent = stamp(S.t); $('#pclk').textContent = hm(S.t);
+  if (dayOf(S.t) !== S.day) { S.day = dayOf(S.t); S.dirty.lanes = 1; }
+  if (S.dirty.lanes) { renderLanes(); S.dirty.lanes = 0; } else { const p = (md(S.t) / DAY * 100).toFixed(2) + '%'; $$('.needle').forEach(n => n.style.left = p); }
+  renderEngine();
+  $('#chead').innerHTML = `<div class="av sm" style="background:${c.color}">${c.init}</div><div><b>${esc(c.name)}</b><small>${esc(avail(c))}</small></div>`;
+  const ty = !!(c.replies.length && c.act.key !== 'sleep' && c.replies[0].at - S.t <= 2);
+  if (S.dirty.chat || ty !== S.ty) { S.ty = ty; renderChat(ty); S.dirty.chat = 0; }
+  if (S.tab === 'feed') { S.newPosts = 0; if (S.dirty.feed) { renderFeed(); S.dirty.feed = 0; } }
+  $('#feedN').textContent = S.newPosts || '';
+  if (S.dirty.trace) { renderTrace(); S.dirty.trace = 0; }
+}
+let toastT;
+function toast(c, text) {
+  const el = $('#toast');
+  el.innerHTML = `<b>${esc(c.name)} texted you first</b>${esc(cut(text, 90))}`;
+  el.onclick = () => { el.classList.remove('show'); select(c); setTab('chat'); };
+  el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 3800);
+}
+function select(c) { S.sel = c; if (S.tab === 'chat') c.unread = 0; S.dirty.lanes = S.dirty.chat = 1; render(); }
+function setTab(tab) {
+  S.tab = tab; $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  $('#chatView').hidden = tab !== 'chat'; $('#feedView').hidden = tab !== 'feed';
+  if (tab === 'chat') S.sel.unread = 0;
+  S.dirty.feed = S.dirty.chat = S.dirty.lanes = 1; render();
+}
+
+// ---- Controls
+$('#play').onclick = () => { S.play = !S.play; $('#play').textContent = S.play ? 'Pause' : 'Play'; };
+$$('#speed button').forEach(b => b.onclick = () => { S.speed = +b.dataset.s; $$('#speed button').forEach(x => x.classList.toggle('on', x === b)); });
+$('#skip').onclick = () => { for (let i = 0; i < 60; i++) step(); render(); };
+$('#quiet').onchange = e => { S.q.on = e.target.checked; S.dirty.lanes = 1; log(null, 'note', S.q.on ? 'your quiet hours are on: texts written 23:00 to 07:00 wait for morning' : 'your quiet hours are off: anything held goes out now'); };
+$$('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+$$('#chips button').forEach(b => b.onclick = () => userSend(S.sel, b.textContent));
+$('#form').onsubmit = e => { e.preventDefault(); const v = $('#inp').value.trim(); if (v) { $('#inp').value = ''; userSend(S.sel, v.slice(0, 280)); } };
+document.addEventListener('keydown', e => { if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); document.activeElement.blur(); $('#play').click(); } });
+
+// ---- Start: live through the night quietly, then hand you the morning
+while (S.t < START) step();
+S.warm = false; S.sel.unread = 0;
+log(null, 'note', 'fast-forwarded the night from Mon 00:00, so the morning arrives lived-in');
+render();
+let acc = 0, last = performance.now(), lastR = 0;
+function frame(ts) {
+  const dt = Math.min(250, Math.max(0, ts - last)); last = ts;
+  if (S.play) { acc += dt / 1000 * S.speed; while (acc >= 1) { acc--; step(); } }
+  if (ts - lastR > 90) { lastR = ts; render(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

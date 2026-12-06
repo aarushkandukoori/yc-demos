@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightshift: a toy cloud box that keeps coding agents running after the lid closes</title>
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#0c0f13; --panel:#131820; --deep:#090c10; --line:#222a35; --ink:#e7eaef; --dim:#8a94a4;
+  --amber:#f3a43b; --mint:#47d6a4; --rose:#f2716b; --sky:#78b4ff; --violet:#b9a2ff;
+  font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 500px at 80% -10%, #18202c 0%, var(--bg) 60%);color:var(--ink);min-height:100vh}
+.wrap{max-width:1280px;margin:0 auto;padding:22px 20px 28px}
+header{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}
+.brand{display:flex;gap:12px;align-items:center}
+.brand h1{margin:0;font-size:22px;letter-spacing:.2px}
+.brand p{margin:2px 0 0;color:var(--dim);max-width:640px}
+.clock{font:600 26px/1 ui-monospace, SFMono-Regular, Menlo, monospace;letter-spacing:1px;text-align:right}
+.clock small{display:block;font:12px/1.4 ui-sans-serif, system-ui, sans-serif;color:var(--dim);letter-spacing:0;margin-top:4px}
+.try{background:#121a24;border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:8px;padding:9px 12px;color:#cfd6e0;margin-bottom:16px}
+.try b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{margin:0 0 10px;font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--dim);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+button{font:inherit;color:var(--ink);background:#1c2430;border:1px solid #2c3746;border-radius:8px;padding:6px 11px;cursor:pointer}
+button:hover:not(:disabled){border-color:#4a5a70;background:#222c3a}
+button:focus-visible,input:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.primary{background:var(--amber);color:#1b1206;border-color:var(--amber);font-weight:600}
+button.primary:hover:not(:disabled){background:#ffb655}
+button.warn{border-color:#5a3f22;color:#ffd29a}
+.seg{display:inline-flex;border:1px solid #2c3746;border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;padding:6px 9px;color:var(--dim)}
+.seg button[aria-pressed="true"]{background:#2a3546;color:var(--ink)}
+label.chk{display:inline-flex;gap:6px;align-items:center;color:#cbd3de;font-size:13px;cursor:pointer}
+.laptop{position:relative;border-radius:14px 14px 4px 4px;border:1px solid #2a3443;background:var(--deep);padding:10px}
+.laptop::after{content:"";position:absolute;left:-14px;right:-14px;bottom:-12px;height:10px;border-radius:0 0 12px 12px;background:linear-gradient(#2a3240,#171c24)}
+.terms{display:grid;gap:10px}
+.term{border:1px solid var(--line);border-radius:9px;background:#07090c;overflow:hidden}
+.th{display:flex;align-items:center;gap:8px;padding:6px 9px;background:#10151c;border-bottom:1px solid var(--line);font-size:12.5px}
+.th .name{font-weight:600}
+.tag{font:11.5px ui-monospace, Menlo, monospace;color:var(--violet);background:#1b1830;border:1px solid #2e2850;border-radius:5px;padding:1px 6px}
+.th .state{color:var(--dim);margin-left:auto}
+.th button{padding:2px 8px;font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;background:#556;flex:none}
+.dot.running{background:var(--mint);box-shadow:0 0 0 3px #47d6a420}
+.dot.waiting{background:var(--amber);box-shadow:0 0 0 3px #f3a43b25}
+.dot.exited{background:var(--rose)}
+.dot.done{background:var(--sky)}
+.log{height:128px;overflow:auto;padding:7px 9px;font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;color:#c6cdd8;white-space:pre-wrap;word-break:break-word}
+.ln .ts{color:#4d5868;margin-right:8px}
+.k-cmd{color:#e9edf3}.k-cpu{color:var(--sky)}.k-git{color:var(--mint)}.k-ask{color:var(--amber)}
+.k-kill{color:var(--rose)}.k-ok{color:var(--mint)}.k-dim,.k-sleep,.k-note{color:#6f7a8b}.k-replay{color:var(--violet)}
+.lid{position:absolute;inset:0;border-radius:14px 14px 4px 4px;background:linear-gradient(160deg,#0b0e14f2,#05070af7);display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;z-index:2}
+.lid.on{display:flex}
+.lid strong{font-size:18px}
+.lid span{color:var(--dim);max-width:420px}
+.zz{font:600 30px ui-monospace, Menlo, monospace;color:var(--amber)}
+@media (prefers-reduced-motion: no-preference){.zz{animation:float 2.4s ease-in-out infinite}@keyframes float{50%{transform:translateY(-5px);opacity:.6}}}
+.cmp{margin-top:22px}
+.cmp table,.ps,.disk{width:100%;border-collapse:collapse;font-size:12.5px}
+.cmp td,.cmp th,.ps td,.ps th,.disk td,.disk th{padding:5px 6px;border-bottom:1px solid #1b222c;text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:500}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;letter-spacing:.3px;text-transform:none}
+.pill.running{background:#123326;color:var(--mint)}.pill.paused{background:#3a2a12;color:var(--amber)}.pill.starting{background:#132640;color:var(--sky)}
+.specs{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:6px 0 4px}
+.specs b{font-size:18px}
+input[type=range]{width:100%;accent-color:var(--amber)}
+.hint{color:var(--dim);font-size:12px;margin:2px 0 10px}
+.cpus{display:grid;grid-template-columns:repeat(16,1fr);gap:3px;margin:6px 0 10px}
+.cpu{height:26px;border-radius:3px;background:#1a212b;position:relative;overflow:hidden}
+.cpu i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#78b4ff,#3f7fd6)}
+.meter{height:8px;border-radius:5px;background:#1a212b;overflow:hidden;margin:4px 0}
+.meter i{display:block;height:100%;background:var(--mint)}
+.meter.low i{background:var(--rose)}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#cbd3de}
+.sec{margin-top:14px}
+.sec h3{margin:0 0 6px;font-size:12px;color:var(--dim);font-weight:600;display:flex;justify-content:space-between}
+.mono{font-family:ui-monospace, SFMono-Regular, Menlo, monospace}
+.kept{color:var(--mint);font-weight:500}
+.gone{color:var(--rose)}
+.journal{list-style:none;margin:0;padding:0;max-height:170px;overflow:auto;font-size:12.5px}
+.journal li{padding:4px 0;border-bottom:1px solid #1b222c;display:flex;gap:8px}
+.journal .ts{font-family:ui-monospace, Menlo, monospace;color:#5d6879;flex:none}
+.journal .bad{color:#ffb3ae}.journal .warn{color:#ffd69e}.journal .ok{color:#a8f0d3}
+.why{margin-top:16px;color:#aeb7c4;font-size:13px}
+.why b{color:var(--ink)}
+dialog{max-width:640px;width:calc(100% - 32px);background:#121821;color:var(--ink);border:1px solid #2e3a4a;border-radius:14px;padding:18px 20px}
+dialog::backdrop{background:#04060acc}
+dialog h2{margin:0 0 4px;font-size:19px}
+dialog .sub{color:var(--dim);margin:0 0 12px}
+dialog table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 10px}
+dialog td,dialog th{padding:5px 6px;border-bottom:1px solid #222b37;text-align:left}
+dialog ul{margin:6px 0 10px;padding-left:18px;font-size:13px;color:#cfd6e0}
+.callout{border:1px solid #5a3f22;background:#2a1f10;color:#ffd9a6;border-radius:9px;padding:9px 11px;font-size:13px}
+footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);color:var(--dim);font-size:12.5px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="30" height="26" rx="5" fill="none" stroke="#f3a43b" stroke-width="2.4"/><path d="M28 3a9 9 0 1 0 9 11 7 7 0 1 1-9-11z" fill="#f3a43b"/><path d="M10 22l4 3-4 3M17 29h7" stroke="#e7eaef" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      <div>
+        <h1>Nightshift <span style="color:var(--dim);font-weight:400;font-size:15px">(toy)</span></h1>
+        <p>A simulated cloud box for coding agents. Start three agents in their own worktrees, close the laptop lid, skip the night. The box keeps working. A pause keeps every file on disk but kills every process.</p>
+      </div>
+    </div>
+    <div class="clock" id="clock" aria-live="off">23:40<small>sim clock</small></div>
+  </header>
+
+  <div class="try"><b>Try this:</b> press <b>Sleep until 7:30</b> and read the morning report. Then <b>top up</b> and <b>resume</b>: the files come back, the processes do not. Flip <b>replay last command on resume</b> and pause/resume again to compare.</div>
+
+  <div class="grid">
+    <section class="card" aria-label="Laptop">
+      <h2><span>Your laptop: terminals attached to the box</span><span id="lapState">lid open</span></h2>
+      <div class="bar">
+        <button id="lidBtn" aria-pressed="false">Close lid</button>
+        <button id="sleepBtn" class="primary">Sleep until 7:30 &#9654;&#9654;</button>
+        <span class="seg" role="group" aria-label="Simulation speed" id="speed">
+          <button data-s="1" aria-pressed="false">1&times;</button><button data-s="10" aria-pressed="true">10&times;</button><button data-s="60" aria-pressed="false">60&times;</button><button data-s="300" aria-pressed="false">300&times;</button>
+        </span>
+        <label class="chk"><input type="checkbox" id="preapprove"> Pre-approve the commands tasks need</label>
+      </div>
+      <div class="laptop">
+        <div class="terms" id="terms"></div>
+        <div class="lid" id="lid"><div class="zz">z z z</div><strong>Lid closed. Laptop asleep.</strong><span>Nothing streams to this screen now. The agents on the box keep going: watch the CPU, the process list and the journal on the right.</span></div>
+      </div>
+      <div class="cmp card" style="background:#0f141b">
+        <h2><span>Same three agents, run locally on this laptop instead</span></h2>
+        <table><thead><tr><th>Agent</th><th class="num">Commits on the box</th><th class="num">Commits if run locally</th><th>Local status</th></tr></thead><tbody id="cmp"></tbody></table>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Cloud box">
+      <h2><span>The box</span><span class="pill running" id="status">running</span></h2>
+      <div class="specs"><b id="size">4 vCPU &middot; 8 GB RAM</b><span class="mono" id="rateTxt" style="color:var(--dim)"></span></div>
+      <input type="range" id="slider" min="2" max="32" step="2" value="4" aria-label="Box size in vCPUs" disabled>
+      <p class="hint" id="sizeHint">Resizing needs a pause first (processes die, disk stays).</p>
+      <div class="bar">
+        <button id="pauseBtn" class="warn">Pause box</button>
+        <button id="restartAll">Restart idle terminals</button>
+        <button id="topup">Top up +$0.50</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="replay"> On resume, replay each terminal's last command (what-if)</label>
+      <div class="sec"><h3><span>vCPU load</span><span id="utilTxt">0%</span></h3><div class="cpus" id="cpus"></div>
+        <div class="row"><span>RAM</span><span id="ramTxt"></span></div><div class="meter"><i id="ramBar" style="width:0%;background:var(--violet)"></i></div></div>
+      <div class="sec"><h3><span>Prepaid credit (sample)</span><span id="creditTxt"></span></h3><div class="meter" id="creditMeter"><i id="creditBar"></i></div>
+        <div class="row"><span id="burnTxt"></span><span id="emptyTxt"></span></div></div>
+      <div class="sec"><h3><span>Processes (lost on pause)</span><span class="gone">memory only</span></h3>
+        <table class="ps"><thead><tr><th>PID</th><th>Command</th><th class="num">CPU</th><th>St</th></tr></thead><tbody id="ps"></tbody></table></div>
+      <div class="sec"><h3><span>Disk (kept across pauses)</span><span class="kept">persistent</span></h3>
+        <table class="disk"><thead><tr><th>Worktree</th><th class="num">Commits</th><th>Uncommitted</th><th>Saved on disk</th></tr></thead><tbody id="disk"></tbody></table></div>
+      <div class="sec"><h3><span>Journal</span></h3><ul class="journal" id="journal" aria-live="polite"></ul></div>
+    </section>
+  </div>
+
+  <p class="why"><b>What the toy models.</b> Agents mostly wait on model replies, then burst on installs, builds and test runs, so CPU-heavy steps share the box's vCPUs and a bigger box finishes them sooner. Billing is per second against prepaid credit; at $0 the box pauses itself. A pause keeps the disk: commits, uncommitted edits and saved agent sessions all survive. It drops memory: in-flight test runs, model turns, and the shell loop that was driving an agent. Rates and credit are made-up sample numbers, and every repo, file and task here is synthetic.</p>
+
+  <footer>Independent demo built by Aarush Kandukoori, inspired by Cube Computer. Not affiliated with Cube Computer.</footer>
+</div>
+
+<dialog id="away" aria-labelledby="awayTitle">
+  <h2 id="awayTitle">While the lid was closed</h2>
+  <p class="sub" id="awaySub"></p>
+  <div id="awayBody"></div>
+  <form method="dialog" style="text-align:right;margin-top:10px"><button class="primary" autofocus>Back to the box</button></form>
+</dialog>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const START = (23 * 60 + 40) * 60;            // the sim starts at 23:40
+const RUN_RATE = 0.010, PARK_RATE = 0.003;     // sample $ per vCPU-hour, running / paused
+const LAPTOP_CORES = 8, BOOT_SECS = 25;
+
+// Deterministic randomness, so every visitor sees the same night.
+function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(key) {
+  let x = hash(key);
+  return () => { x = (x + 0x6D2B79F5) >>> 0; let t = x; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function ints(key) { const r = rng(key); const n = (a, b) => Math.round(a + (b - a) * r()); n.r = r; return n; }
+
+// ---- agent scripts (synthetic tasks) -------------------------------------------------
+// Step kinds: think (waiting on the model), edit (writes a file to disk), cpu (shares vCPUs),
+// ask (permission prompt), sleep, commit / note / done (instant).
+const TESTS = ['refund_retry', 'idempotency_key', 'webhook_order', 'fx_rounding', 'ledger_lock', 'payout_batch'];
+function genA() {
+  const n = ints('A'), s = [];
+  for (const t of TESTS) {
+    s.push({ k: 'think', dur: n(80, 170), say: `reading payments/${t}.spec.ts and its last 40 CI runs` });
+    s.push({ k: 'edit', dur: n(30, 80), file: `payments/${t}.spec.ts`, say: `editing payments/${t}.spec.ts (+${n(4, 19)} -${n(2, 9)})` });
+    s.push({ k: 'cpu', work: n(520, 820), par: 2, run: 1, say: `$ npm test -- ${t} --repeat 25` });
+    s.push({ k: 'commit', msg: `fix(payments): stabilize ${t}` });
+  }
+  s.push({ k: 'done', say: 'Done: 6 flaky tests fixed, one commit each.' });
+  return s;
+}
+const REPORTS = ['monthly_revenue', 'churn_by_plan', 'ar_aging', 'tax_summary', 'refund_rate', 'top_accounts'];
+function genB() {
+  const n = ints('B'), s = [{ k: 'think', dur: 150, say: 'planning: 6 raw SQL reports to move onto the query builder' }];
+  REPORTS.forEach((q, i) => {
+    s.push({ k: 'think', dur: n(60, 120), say: `translating reports/${q}.sql` });
+    s.push({ k: 'edit', dur: n(40, 90), file: `reports/${q}.ts`, say: `writing reports/${q}.ts, removing reports/${q}.sql` });
+    if (i === 2) s.push({ k: 'ask', say: 'ar_aging needs an index. Apply migration 0042_report_indexes to the local database? [y/N]' });
+    s.push({ k: 'cpu', work: n(260, 420), par: 2, run: 1, say: '$ tsc --noEmit && npm test -- reports' });
+    s.push({ k: 'commit', msg: `refactor(reports): ${q} on the query builder` });
+  });
+  s.push({ k: 'cpu', work: 1100, par: 4, run: 1, say: '$ npm run build' });
+  s.push({ k: 'done', say: 'Done: 6 reports moved, build green.' });
+  return s;
+}
+const SUSPECTS = ['invoices/parse_date.ts', 'tax/rounding.ts', 'api/pagination.ts', 'webhooks/retry.ts', 'reports/snapshot.test.ts'];
+function genC(i) {
+  const n = ints('C' + i), s = [{ k: 'cpu', work: n(1100, 1500), par: 4, run: 1, say: `run #${i}: claude -p "run the full suite, fix what fails, commit each fix"` }];
+  if (n.r() < 0.6) {
+    const f = SUSPECTS[n(0, SUSPECTS.length - 1)], k = n(1, 3);
+    s.push({ k: 'think', dur: n(90, 170), say: `${k} failing test${k > 1 ? 's' : ''}, tracing ${f}` },
+           { k: 'edit', dur: n(40, 90), file: f, say: `editing ${f}` },
+           { k: 'commit', msg: `fix: ${k} nightly failure${k > 1 ? 's' : ''} (run #${i})` });
+  } else s.push({ k: 'note', say: 'suite green, nothing to commit' });
+  s.push({ k: 'sleep', dur: 1800, say: '$ sleep 1800' });
+  return s;
+}
+function agents(env) {
+  const base = { pc: 0, prog: 0, state: 'running', proc: true, commits: 0, runs: 0, waitS: 0, lostS: 0, iter: 1, pid: 0, ver: 0, rv: -1, env };
+  return [
+    { ...base, id: 'A', cli: 'claude', branch: 'fix/flaky-payments', dir: '~/ledger-api', steps: genA(), dirty: new Set(), lines: [],
+      cmd: 'claude "fix the flaky tests in payments/, one commit per fix"', again: 'claude --continue', saved: 'session transcript' },
+    { ...base, id: 'B', cli: 'codex', branch: 'refactor/report-queries', dir: '~/wt/report-queries', steps: genB(), dirty: new Set(), lines: [],
+      cmd: 'codex "move the 6 raw SQL reports onto the query builder"', again: 'codex "continue the report migration from the repo state"', saved: 'session transcript' },
+    { ...base, id: 'C', cli: 'nightly loop', branch: 'chore/nightly-green', dir: '~/wt/nightly-green', steps: genC(1), dirty: new Set(), lines: [], loop: true,
+      cmd: 'while true; do claude -p "run the full suite, fix what fails, commit each fix"; sleep 1800; done', again: null, saved: 'nothing: the loop lives in the shell' },
+  ];
+}
+
+const S = { t: 0, speed: 10, V: 4, status: 'running', bootLeft: 0, lid: 'open', credit: 0.25, cap: 0.25, spent: 0,
+  replay: false, preapprove: false, approved: new Set(), pausedWhy: '', box: agents('box'), lap: agents('lap'), journal: [], away: null,
+  usedInt: 0, sizeInt: 0, util: 0, scale: 1, pidSeq: 4180, jn: 0 };
+
+// ---- formatting ------------------------------------------------------------------------
+const pad = n => String(n).padStart(2, '0');
+function clock(t) { const r = (START + t) % 86400; return `${pad(Math.floor(r / 3600))}:${pad(Math.floor(r % 3600 / 60))}`; }
+function dayOf(t) { const d = Math.floor((START + t) / 86400); return d ? `+${d} day${d > 1 ? 's' : ''}` : 'tonight'; }
+function dur(s) { s = Math.round(s); if (s < 60) return `${s}s`; const t = Math.round(s / 60), h = Math.floor(t / 60), m = t % 60; return h ? `${h}h ${pad(m)}m` : `${m}m`; }
+const money = v => '$' + v.toFixed(3);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function log(txt, cls = '') { S.journal.push({ n: ++S.jn, t: S.t, txt, cls }); if (S.journal.length > 200) S.journal.shift(); }
+function say(a, txt, cls = '') { if (a.env !== 'box') return; a.lines.push({ t: S.t, txt, cls }); if (a.lines.length > 160) a.lines.splice(0, a.lines.length - 160); a.ver++; }
+
+// ---- the simulation --------------------------------------------------------------------
+function sayStep(a) { const st = a.steps[a.pc]; if (st && st.k !== 'ask') say(a, st.say, st.k); }
+function start(a) { a.pid = (S.pidSeq += 7); say(a, `${a.dir}$ ${a.cmd}`, 'cmd'); sayStep(a); }
+
+function finish(a) {                           // the current step completed; run instant steps after it
+  const st = a.steps[a.pc];
+  if (st.k === 'edit') a.dirty.add(st.file);
+  if (st.k === 'cpu' && st.run) a.runs++;
+  a.pc++; a.prog = 0;
+  for (;;) {
+    let n = a.steps[a.pc];
+    if (!n && a.loop) { a.iter++; a.steps.push(...genC(a.iter)); n = a.steps[a.pc]; }
+    if (!n) { a.state = 'done'; return; }
+    if (n.k === 'commit') {
+      a.commits++;
+      say(a, `[${a.branch} ${hash(a.id + a.commits + n.msg).toString(16).slice(0, 7)}] ${n.msg} (${a.dirty.size} file${a.dirty.size === 1 ? '' : 's'})`, 'git');
+      a.dirty.clear(); a.pc++; continue;
+    }
+    if (n.k === 'note') { say(a, n.say, 'note'); a.pc++; continue; }
+    if (n.k === 'done') {
+      a.state = 'done'; a.pc++; say(a, n.say, 'ok');
+      if (a.env === 'box') log(`${a.cli} finished: ${a.commits} commits on ${a.branch}.`, 'ok');
+      return;
+    }
+    sayStep(a); return;
+  }
+}
+
+function advance(a, dt, scale) {
+  if (!a.proc || a.state === 'done') return;
+  const st = a.steps[a.pc];
+  if (!st) return;
+  if (st.k === 'ask') {
+    if (S.approved.has(a.id)) { a.state = 'running'; finish(a); return; }
+    if (S.preapprove) { say(a, '(allowed by the agent\'s permission settings) applying migration 0042', 'ok'); a.state = 'running'; finish(a); return; }
+    if (a.state !== 'waiting') { a.state = 'waiting'; say(a, st.say, 'ask'); if (a.env === 'box') log(`${a.cli} is waiting for your approval.`, 'warn'); }
+    a.waitS += dt; return;
+  }
+  a.state = 'running';
+  if (st.k === 'cpu') { a.prog += st.par * scale * dt; if (a.prog >= st.work) finish(a); }
+  else { a.prog += dt; if (a.prog >= st.dur) finish(a); }
+}
+
+function demand(a) { if (!a.proc || a.state !== 'running') return 0; const st = a.steps[a.pc]; return st && st.k === 'cpu' ? st.par : 0; }
+function runAgents(list, cores, dt) {
+  const D = list.reduce((s, a) => s + demand(a), 0), scale = D > cores ? cores / D : 1;
+  list.forEach(a => advance(a, dt, scale));
+  return { used: Math.min(D, cores), scale };
+}
+
+function kill(a, why) {
+  const st = a.steps[a.pc];
+  if (st && a.prog > 0 && st.k !== 'sleep') a.lostS += st.k === 'cpu' ? a.prog / st.par : a.prog;
+  a.prog = 0; a.proc = false; a.state = 'exited';
+  say(a, `^C killed: ${why}. Edits and commits stay on disk; this process does not.`, 'kill');
+}
+
+function pauseBox(why) {
+  if (S.status === 'paused') return;
+  const victims = S.box.filter(a => a.proc && a.state !== 'done');
+  victims.forEach(a => kill(a, why));
+  S.status = 'paused'; S.pausedWhy = why;
+  const files = S.box.reduce((s, a) => s + a.dirty.size, 0), commits = S.box.reduce((s, a) => s + a.commits, 0);
+  log(`Box paused (${why}). Killed ${victims.length} process${victims.length === 1 ? '' : 'es'}. Disk kept: 3 worktrees, ${commits} commits, ${files} uncommitted file${files === 1 ? '' : 's'}.`, 'bad');
+}
+
+function resumeBox() {
+  if (S.status !== 'paused') return;
+  if (S.credit <= 0) { log('Resume refused: credit is $0.000. Top up first.', 'warn'); return; }
+  S.status = 'starting'; S.bootLeft = BOOT_SECS; log(`Resuming the box at ${S.V} vCPU...`);
+}
+
+function restart(a, how) {
+  if (S.status !== 'running' || a.proc || a.state === 'done') return;
+  a.proc = true; a.state = 'running'; a.prog = 0; a.pid = (S.pidSeq += 7);
+  if (a.loop) { a.steps = a.steps.slice(0, a.pc); a.iter++; a.steps.push(...genC(a.iter)); }
+  say(a, `${a.dir}$ ${a.loop ? a.cmd : a.again}${how === 'replay' ? '   # replayed on resume' : ''}`, how === 'replay' ? 'replay' : 'cmd');
+  sayStep(a);
+}
+
+function bootDone() {
+  S.status = 'running'; S.pausedWhy = '';
+  const dead = S.box.filter(a => !a.proc && a.state === 'exited');
+  if (!dead.length) { log('Box running.', 'ok'); return; }
+  if (S.replay) { dead.forEach(a => restart(a, 'replay')); log(`Box running. Replayed ${dead.length} terminal command${dead.length === 1 ? '' : 's'}; agents pick up from what is on disk.`, 'ok'); return; }
+  dead.forEach(a => say(a, `${a.dir}$ _   (the terminal is back; its process is not)`, 'dim'));
+  log(`Box running and every file is back, but ${dead.length} terminal${dead.length === 1 ? ' is' : 's are'} idle: nothing restarted ${dead.length === 1 ? 'its process' : 'their processes'}.`, 'warn');
+}
+
+function simStep(dt) {
+  S.t += dt;
+  const rate = (S.status === 'paused' ? PARK_RATE : RUN_RATE) * S.V / 3600;
+  if (S.credit > 0) { const c = Math.min(S.credit, rate * dt); S.credit -= c; S.spent += c; }
+  if (S.credit <= 1e-9) { S.credit = 0; if (S.status !== 'paused') pauseBox('credit ran out'); }
+  if (S.status === 'starting') { S.bootLeft -= dt; if (S.bootLeft <= 0) bootDone(); }
+  if (S.status === 'running') {
+    const r = runAgents(S.box, S.V, dt);
+    S.usedInt += r.used * dt; S.sizeInt += S.V * dt; S.util = r.used / S.V; S.scale = r.scale;
+  } else S.util = 0;
+  if (S.lid === 'open') runAgents(S.lap, LAPTOP_CORES, dt);
+}
+
+// ---- lid, morning report --------------------------------------------------------------
+function snapshot() {
+  return { t: S.t, spent: S.spent, used: S.usedInt, size: S.sizeInt, j: S.jn,
+    box: S.box.map(a => ({ c: a.commits, r: a.runs, w: a.waitS, l: a.lostS })), lap: S.lap.map(a => a.commits) };
+}
+function setLid(closed) {
+  if (closed && S.lid === 'open') { S.lid = 'closed'; S.away = snapshot(); log('Lid closed. Laptop asleep; the box keeps running.'); }
+  else if (!closed && S.lid === 'closed') {
+    S.lid = 'open'; const snap = S.away; S.away = null; log('Lid opened.');
+    if (S.t - snap.t >= 300) report(snap);
+  }
+}
+function report(snap) {
+  const gone = S.t - snap.t, size = S.sizeInt - snap.size, avg = size > 0 ? (S.usedInt - snap.used) / size : 0;
+  $('#awaySub').textContent = `${dur(gone)} asleep, ${clock(snap.t)} to ${clock(S.t)}. Spent ${money(S.spent - snap.spent)} of credit; average CPU use ${Math.round(avg * 100)}% of the box while it ran.`;
+  const rows = S.box.map((a, i) => {
+    const b = snap.box[i], st = a.state === 'exited' ? '<span class="gone">process killed</span>' : STATE_TXT[a.state];
+    return `<tr><td>${esc(a.cli)}</td><td class="num">+${a.commits - b.c}</td><td class="num">+${a.runs - b.r}</td><td class="num">${dur(a.waitS - b.w)}</td><td class="num">${dur(a.lostS - b.l)}</td><td>${st}</td></tr>`;
+  }).join('');
+  const lapC = S.lap.reduce((s, a, i) => s + a.commits - snap.lap[i], 0), boxC = S.box.reduce((s, a, i) => s + a.commits - snap.box[i].c, 0);
+  const ev = S.journal.filter(e => e.n > snap.j && e.cls).slice(-7).map(e => `<li><b class="mono">${clock(e.t)}</b> ${esc(e.txt)}</li>`).join('');
+  let call = '';
+  if (S.status === 'paused') call = `<p class="callout">The box is paused (${esc(S.pausedWhy)}). Every commit and uncommitted edit is still on disk, but every process is gone, including the loop that was driving the nightly agent. Top up and resume, then look at the terminals: with replay off, nothing comes back on its own.</p>`;
+  $('#awayBody').innerHTML = `<table><thead><tr><th>Agent</th><th class="num">Commits</th><th class="num">Test runs</th><th class="num">Waited for you</th><th class="num">Work lost to pause</th><th>Now</th></tr></thead><tbody>${rows}</tbody></table>`
+    + `<p>On the box: <b>+${boxC} commits</b>. The same agents on this laptop: <b>+${lapC}</b>, because a sleeping laptop runs nothing.</p>`
+    + (ev ? `<ul>${ev}</ul>` : '') + call;
+  $('#away').showModal();
+}
+function sleepUntil() {
+  const now = (START + S.t) % 86400, target = 7.5 * 3600;
+  let delta = (target - now + 86400) % 86400; if (delta < 60) delta += 86400;
+  setLid(true);
+  for (let i = 0; i < delta; i++) simStep(1);
+  setLid(false); render();
+}
+
+// ---- rendering -------------------------------------------------------------------------
+const STATE_TXT = { running: 'running', waiting: 'waiting for you', exited: 'process killed', done: 'done' };
+function buildTerms() {
+  $('#terms').innerHTML = S.box.map(a => `<div class="term" id="t${a.id}"><div class="th"><span class="dot"></span><span class="name">${esc(a.cli)}</span><span class="tag">${esc(a.branch)}</span><span class="state"></span>`
+    + `<button data-act="approve" data-id="${a.id}" hidden>Approve</button><button data-act="restart" data-id="${a.id}" hidden>Restart</button></div>`
+    + `<div class="log" role="log" aria-label="${esc(a.cli)} terminal"></div></div>`).join('');
+}
+function renderTerm(a) {
+  const el = $('#t' + a.id), dot = el.querySelector('.dot'), state = el.querySelector('.state');
+  dot.className = 'dot ' + a.state; state.textContent = STATE_TXT[a.state] + (a.proc && a.state !== 'done' ? ` · pid ${a.pid}` : '');
+  el.querySelector('[data-act=approve]').hidden = a.state !== 'waiting';
+  el.querySelector('[data-act=restart]').hidden = !(a.state === 'exited' && S.status === 'running');
+  if (a.rv === a.ver) return;
+  a.rv = a.ver;
+  const log = el.querySelector('.log');
+  log.innerHTML = a.lines.slice(-60).map(l => `<div class="ln k-${l.cls}"><span class="ts">${clock(l.t)}</span>${esc(l.txt)}</div>`).join('');
+  log.scrollTop = log.scrollHeight;
+}
+function procRows() {
+  if (S.status === 'paused') return `<tr><td colspan="4" class="gone">No processes. The box is paused; memory was not kept.</td></tr>`;
+  if (S.status === 'starting') return `<tr><td colspan="4" style="color:var(--sky)">Booting... (${Math.max(0, Math.ceil(S.bootLeft))}s)</td></tr>`;
+  const rows = [];
+  for (const a of S.box) {
+    if (!a.proc || a.state === 'done') continue;
+    const st = a.steps[a.pc] || {}, busy = st.k === 'cpu' && a.state === 'running';
+    rows.push(`<tr><td class="mono">${a.pid}</td><td class="mono">${esc(a.loop ? 'bash -c "while true; ..."' : a.cli)}</td><td class="num">${a.state === 'running' && st.k === 'think' ? '1%' : '0%'}</td><td>${a.state === 'waiting' ? 'S (tty)' : 'S'}</td></tr>`);
+    if (busy || st.k === 'sleep') {
+      const cmd = st.k === 'sleep' ? 'sleep 1800' : st.say.replace(/^\$ /, '').replace(/^run #\d+: /, '');
+      rows.push(`<tr><td class="mono">${a.pid + 1}</td><td class="mono">&nbsp;&nbsp;&#9492; ${esc(cmd.length > 34 ? cmd.slice(0, 33) + '…' : cmd)}</td><td class="num">${busy ? Math.round(st.par * S.scale * 100) + '%' : '0%'}</td><td>${busy ? 'R' : 'S'}</td></tr>`);
+    }
+  }
+  return rows.join('') || `<tr><td colspan="4" style="color:var(--dim)">Idle: no agent processes running.</td></tr>`;
+}
+function render() {
+  const day = dayOf(S.t);
+  $('#clock').innerHTML = `${clock(S.t)}<small>sim clock, ${day}</small>`;
+  const closed = S.lid === 'closed';
+  $('#lid').classList.toggle('on', closed);
+  $('#terms').inert = closed;
+  $('#lidBtn').textContent = closed ? 'Open lid' : 'Close lid';
+  $('#lidBtn').setAttribute('aria-pressed', String(closed));
+  $('#lapState').textContent = closed ? 'lid closed' : 'lid open';
+  if (!closed) S.box.forEach(renderTerm);
+
+  const st = $('#status'); st.className = 'pill ' + S.status; st.textContent = S.status === 'paused' ? `paused${S.pausedWhy ? ' · ' + S.pausedWhy : ''}` : S.status;
+  $('#size').textContent = `${S.V} vCPU · ${S.V * 2} GB RAM`;
+  const runH = RUN_RATE * S.V, parkH = PARK_RATE * S.V;
+  $('#rateTxt').textContent = `$${runH.toFixed(3)}/h running · $${parkH.toFixed(3)}/h paused`;
+  const slider = $('#slider'); slider.disabled = S.status !== 'paused'; slider.value = S.V;
+  $('#sizeHint').textContent = S.status !== 'paused' ? 'Resizing needs a pause first (processes die, disk stays).'
+    : S.credit <= 0 ? 'Credit is $0: top up to resume. Drag to resize meanwhile.' : 'Paused: drag to resize, then resume.';
+  const pb = $('#pauseBtn'); pb.textContent = S.status === 'paused' ? 'Resume box' : 'Pause box';
+  pb.disabled = S.status === 'starting' || (S.status === 'paused' && S.credit <= 0);
+  pb.className = S.status === 'paused' ? 'primary' : 'warn';
+  $('#restartAll').disabled = !(S.status === 'running' && S.box.some(a => a.state === 'exited'));
+
+  const used = S.util * S.V;
+  $('#cpus').innerHTML = Array.from({ length: S.V }, (_, i) => `<div class="cpu"><i style="height:${Math.round(Math.max(0, Math.min(1, used - i)) * 100)}%"></i></div>`).join('');
+  $('#utilTxt').textContent = `${Math.round(S.util * 100)}% of ${S.V} vCPU`;
+  let ram = S.status === 'running' ? 0.6 : S.status === 'starting' ? 0.3 : 0;
+  if (S.status === 'running') for (const a of S.box) if (a.proc && a.state !== 'done') { const s = a.steps[a.pc] || {}; ram += 0.45 + (s.k === 'cpu' ? 0.7 * s.par : 0); }
+  ram = Math.min(ram, S.V * 2);
+  $('#ramTxt').textContent = `${ram.toFixed(1)} / ${S.V * 2} GB`;
+  $('#ramBar').style.width = `${(ram / (S.V * 2)) * 100}%`;
+
+  $('#creditTxt').textContent = `${money(S.credit)} left`;
+  $('#creditBar').style.width = `${Math.min(100, (S.credit / S.cap) * 100)}%`;
+  $('#creditMeter').classList.toggle('low', S.credit < S.cap * 0.2);
+  const rate = S.status === 'paused' ? parkH : runH;
+  $('#burnTxt').textContent = `burning ${money(rate)}/h (${S.status === 'paused' ? 'paused' : 'running'}, any load)`;
+  $('#emptyTxt').textContent = S.credit > 0 && S.status !== 'paused' ? `$0 at ~${clock(S.t + (S.credit / rate) * 3600)}` : S.credit > 0 ? 'paused' : 'empty';
+
+  $('#ps').innerHTML = procRows();
+  $('#disk').innerHTML = S.box.map(a => {
+    const d = [...a.dirty];
+    return `<tr><td class="mono">${esc(a.branch)}</td><td class="num">${a.commits}</td><td class="mono">${d.length ? esc(d.slice(0, 2).join(', ')) + (d.length > 2 ? ` +${d.length - 2}` : '') : '<span style="color:var(--dim)">clean</span>'}</td><td>${a.loop ? '<span class="gone">' + esc(a.saved) + '</span>' : esc(a.saved)}</td></tr>`;
+  }).join('');
+  $('#cmp').innerHTML = S.box.map((a, i) => {
+    const l = S.lap[i];
+    return `<tr><td>${esc(a.cli)}</td><td class="num">${a.commits}</td><td class="num">${l.commits}</td><td>${closed ? '<span class="gone">frozen: laptop asleep</span>' : esc(STATE_TXT[l.state])}</td></tr>`;
+  }).join('');
+  if (render.jn !== S.jn) { render.jn = S.jn; $('#journal').innerHTML = S.journal.slice(-40).reverse().map(e => `<li><span class="ts">${clock(e.t)}</span><span class="${e.cls}">${esc(e.txt)}</span></li>`).join(''); }
+}
+
+// ---- wiring ----------------------------------------------------------------------------
+buildTerms();
+S.box.forEach(start);
+log(`Box running at ${S.V} vCPU. Three agents started, each in its own worktree.`, 'ok');
+
+$('#lidBtn').onclick = () => { setLid(S.lid === 'open'); render(); };
+$('#sleepBtn').onclick = sleepUntil;
+$('#speed').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.speed = +b.dataset.s; $('#speed').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+};
+$('#preapprove').onchange = e => { S.preapprove = e.target.checked; log(`Agent permission settings: ${S.preapprove ? 'pre-approve the commands tasks need' : 'ask before risky commands'}.`); };
+$('#replay').onchange = e => { S.replay = e.target.checked; log(`On resume: ${S.replay ? 'replay each terminal\'s last command' : 'leave terminals idle'}.`); };
+$('#pauseBtn').onclick = () => { if (S.status === 'paused') resumeBox(); else if (S.status === 'running') pauseBox('paused by you'); render(); };
+$('#restartAll').onclick = () => { S.box.forEach(a => { if (a.state === 'exited') restart(a, 'manual'); }); render(); };
+$('#topup').onclick = () => { S.credit += 0.5; S.cap = Math.max(S.cap, S.credit); log('Topped up $0.50 of sample credit.', 'ok'); render(); };
+$('#slider').oninput = e => { if (S.status !== 'paused') return; S.V = +e.target.value; render(); };
+$('#slider').onchange = () => log(`Box resized to ${S.V} vCPU / ${S.V * 2} GB while paused.`);
+$('#terms').onclick = e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const a = S.box.find(x => x.id === b.dataset.id);
+  if (b.dataset.act === 'approve' && a.state === 'waiting') {
+    S.approved.add(a.id); say(a, 'y', 'cmd'); a.state = 'running'; finish(a); log(`You approved ${a.cli}'s migration.`);
+  }
+  if (b.dataset.act === 'restart') restart(a, 'manual');
+  render();
+};
+
+let last = performance.now(), acc = 0, drawn = 0;
+function frame(now) {
+  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  if (!$('#away').open) { acc += dt * S.speed; const n = Math.floor(acc); acc -= n; for (let i = 0; i < n; i++) simStep(1); }
+  if (now - drawn > 90) { drawn = now; render(); }
+  requestAnimationFrame(frame);
+}
+render(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
