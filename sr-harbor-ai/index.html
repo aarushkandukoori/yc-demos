@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pitwall · a toy detect, diagnose, approve, verify loop for a GPU fleet</title>
+<style>
+:root{--bg:#f3f1eb;--panel:#fffefb;--line:#e2ddd2;--ink:#1d1e21;--muted:#6b6e74;--faint:#a2a4a8;--amber:#b4600a;--amber-bg:#fcefdc;--red:#b3261e;--red-bg:#fbe7e4;--green:#2c7448;--green-bg:#e4f2e8;--violet:#5848b0;--violet-bg:#efecfb;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}button{font:inherit;color:inherit}button:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+body{margin:0;background:var(--bg);color:var(--ink);font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1440px;margin:0 auto;padding:18px 20px 26px}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}.brand b{font-size:19px;letter-spacing:-.02em}.brand .tag{display:block;color:var(--muted);font-size:12px}
+.ctl{display:flex;gap:8px;align-items:center}.clock{font:600 13px var(--mono);padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.btn{font-weight:600;font-size:12.5px;padding:6px 11px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}.btn.small{padding:4px 9px;font-size:12px}
+.btn:hover:not(:disabled){border-color:#c9c2b2}.btn:disabled{opacity:.45;cursor:not-allowed}.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.lede{margin:12px 0 14px;color:#3a3c41;max-width:920px}.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.k-l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.k-v{font:650 22px/1.25 var(--mono);letter-spacing:-.02em;margin-top:2px}.k-s{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi.good .k-v{color:var(--green)}.kpi.warn .k-v{color:var(--amber)}.kpi.bad .k-v{color:var(--red)}
+.grid{display:grid;grid-template-columns:350px minmax(0,1fr) 330px;gap:12px;align-items:start}.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}h2{font-size:13.5px;margin:0 0 10px}
+h2 small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:1px}h4{font-size:12.5px;margin:12px 0 6px}
+h3,h5{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 0 6px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}.seg button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.seg button{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:none;cursor:pointer;color:var(--muted)}
+.fleet{display:grid;gap:5px}.nrow{display:grid;grid-template-columns:54px repeat(8,minmax(0,1fr));gap:4px;align-items:center}.nlab{font:10.5px/1.2 var(--mono);color:var(--muted)}
+.tile{font:600 10.5px var(--mono);height:30px;border-radius:6px;border:0;padding:0;cursor:pointer;font-variant-numeric:tabular-nums;overflow:hidden}
+.tile.good{background:var(--green-bg);color:var(--green)}.tile.warn{background:var(--amber-bg);color:var(--amber)}.tile.bad{background:var(--red-bg);color:var(--red)}.tile.off{background:#ece9e2;color:var(--faint)}
+.tile.sel{box-shadow:0 0 0 2px var(--ink)}.hint{font-size:12px;color:var(--muted);margin:10px 0 8px}
+.mono{font:11.5px/1.5 var(--mono);background:#f7f5f0;border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:#3a3c41;margin-top:6px}
+.faults{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fault{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 9px;cursor:pointer}
+.fault b{display:block;font-size:12.5px}.fault span{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.fault:hover:not(:disabled){border-color:var(--amber);background:#fffaf1}.fault:disabled{opacity:.42;cursor:not-allowed}.frow{display:flex;align-items:center;gap:10px;margin-top:8px}.frow .hint{margin:0}
+.stepper{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;list-style:none;padding:0;margin:0 0 12px;counter-reset:s}
+.stepper li{counter-increment:s;font-size:12px;font-weight:600;padding:7px 9px;border-radius:9px;background:#f3f1eb;color:var(--faint)}
+.stepper li::before{content:counter(s);display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;margin-right:6px;font-size:10.5px;background:#e3dfd5;color:var(--muted)}
+.stepper li.active{background:var(--violet-bg);color:var(--violet)}.stepper li.active::before{background:var(--violet);color:#fff}.stepper li.done{color:var(--ink)}.stepper li.done::before{content:"✓";background:var(--green);color:#fff}
+.incident{min-height:220px}.idle{padding:14px;border:1px dashed var(--line);border-radius:10px;color:#3a3c41}.idle.warn{border-color:#ecc58f;background:var(--amber-bg)}
+.ihead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ihead span{color:var(--muted);font-size:12px}.ihead .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:auto}
+.pill.v{background:var(--violet-bg);color:var(--violet)}.pill.a{background:var(--amber-bg);color:var(--amber)}.pill.g{background:var(--green-bg);color:var(--green)}.pill.r{background:var(--red-bg);color:var(--red)}.pill.n{background:#ece9e2}
+.det{margin:8px 0 4px}.hyp{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}.hyp.top{border-color:#d6cff4;background:#fbfaff}
+.hrow{display:grid;grid-template-columns:1fr 90px 48px;gap:8px;align-items:center;font-weight:600;font-size:12.5px}.hrow b{font:600 12px var(--mono);text-align:right}
+.bar{height:6px;background:#eeebe4;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--violet)}
+.ev{list-style:none;margin:6px 0 0;padding:0;font-size:12px;color:#3a3c41}.ev li{margin:2px 0}
+.w{display:inline-block;min-width:40px;font:600 11px var(--mono);margin-right:6px}.w.p{color:var(--green)}.w.n{color:var(--red)}.w.m{color:var(--amber)}
+.fix{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}.fix.rec{border-color:var(--ink);box-shadow:0 1px 0 var(--ink)}
+.fix.alt{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px}.ftag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--amber)}
+.fname{font-weight:650;margin:3px 0}.nums{font:11.5px var(--mono);color:#3a3c41}.why{font-size:12px;color:var(--muted);margin-top:4px}.btns{display:flex;gap:8px;margin-top:9px}
+.steps{list-style:none;padding:0;margin:0;font-size:12.5px}.steps li{padding:2px 0 2px 20px;position:relative;color:var(--faint)}
+.steps li::before{content:"";position:absolute;left:3px;top:8px;width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor}
+.steps li.ok{color:var(--ink)}.steps li.ok::before{background:var(--green);border-color:var(--green)}@keyframes pulse{50%{opacity:.3}}
+.steps li.now{color:var(--violet);font-weight:600}.steps li.now::before{background:var(--violet);border-color:var(--violet);animation:pulse 1s infinite}
+.dots{display:flex;gap:5px;margin:4px 0 6px}.dot{width:22px;height:8px;border-radius:4px;background:#e6e2d9}.dot.on{background:var(--violet)}
+.dot.w{background:repeating-linear-gradient(135deg,#e6e2d9 0 3px,#f6f4ef 3px 6px)}.dot.w.on{background:repeating-linear-gradient(135deg,#a2a4a8 0 3px,#d9d6cf 3px 6px)}
+.att{border-left:3px solid var(--line);padding:6px 10px;margin:8px 0;background:#faf9f6;border-radius:0 8px 8px 0;font-size:12.5px}.att.win{border-color:var(--green)}.att.miss{border-color:var(--red)}.att.nocredit{border-color:#c49600}
+.closed,.esc{margin-top:10px;padding:10px;border-radius:10px;background:var(--green-bg);font-size:12.5px}.esc{background:var(--red-bg)}
+.warnline{color:var(--amber);font-weight:600;font-size:12px;margin:4px 0}.muted{color:var(--muted)}.small{font-size:12px}canvas{display:block;width:100%;height:190px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--muted);margin-top:6px}.legend i{display:inline-block;width:12px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.legend .dash{height:0;border-top:2px dashed var(--muted);border-radius:0}.legend .hatch{background:repeating-linear-gradient(135deg,#a2a4a8 0 2px,#ece9e2 2px 4px)}
+.log{font:11.5px/1.6 var(--mono);margin-top:10px;border-top:1px solid var(--line);padding-top:8px;max-height:150px;overflow:auto}.log time,.changes time{color:var(--faint);margin-right:8px}
+.who{font-weight:600;margin-right:6px}.who.engine{color:var(--violet)}.who.you,.who.demo{color:var(--amber)}.who.fleet{color:var(--green)}
+.kv{display:grid;grid-template-columns:66px 1fr;gap:3px 10px;margin:0;font-size:12px}.kv dt{color:var(--muted)}.kv dd{margin:0}
+.changes{list-style:none;margin:0;padding:0;font-size:12px}.changes li{display:grid;grid-template-columns:38px 64px 1fr;gap:6px;padding:3px 6px;border-radius:6px}
+.changes li .where{font:11px var(--mono);color:var(--muted)}.changes li.cited{background:var(--violet-bg);box-shadow:inset 3px 0 var(--violet)}.changes li.k-fix{color:var(--green)}
+.hist{width:100%;border-collapse:collapse;font-size:12px}.hist th{text-align:left;font-weight:600;color:var(--muted);font-size:11px;padding:2px 4px}.hist tr.flash td{background:#fff1c9}
+.hist td{padding:2px 4px}.hist td:nth-child(2){font-family:var(--mono);text-align:right;width:44px}
+.hist tr.grp td{padding-top:7px;font-weight:650}.hist tr.grp span{font-weight:400;color:var(--faint);font-size:11px;margin-left:4px}
+.mini{display:block;height:5px;background:#eeebe4;border-radius:3px;overflow:hidden;width:70px}.mini i{display:block;height:100%;background:var(--green)}
+.toggle{display:flex;gap:8px;align-items:flex-start;margin-top:14px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:12px;color:#3a3c41;cursor:pointer}.toggle input{margin-top:2px}
+footer{margin-top:18px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);text-align:center}
+@media (max-width:1220px){.grid{grid-template-columns:340px minmax(0,1fr)}.grid>.col:last-child{grid-column:1/-1}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:780px){.grid{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.faults{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12" fill="none" stroke="#1d1e21" stroke-width="2.4" stroke-dasharray="56 20" transform="rotate(130 15 15)"/><path d="M15 15 L22 9" stroke="#b4600a" stroke-width="2.6" stroke-linecap="round"/><circle cx="15" cy="15" r="2.6" fill="#1d1e21"/></svg>
+    <div><b>pitwall</b><span class="tag">a toy remediation loop for one GPU training fleet</span></div>
+  </div>
+  <div class="ctl">
+    <span class="clock" id="clock">13:00</span>
+    <button class="btn" id="play">Pause</button>
+    <button class="btn" id="speed">Speed 1×</button>
+    <button class="btn" id="reset">Reset</button>
+  </div>
+</header>
+<p class="lede">Every node in this toy fleet can stay up and answer its liveness check while the training job runs 15% slow. <b>Break something</b>, approve the fix the engine proposes, and watch it <b>measure whether throughput actually came back</b> before it closes the incident. A sample fault starts by itself in a few seconds.</p>
+<section class="kpis">
+  <div class="kpi" id="k-health"><div class="k-l">Nodes up</div><div class="k-v"></div><div class="k-s"></div></div><div class="kpi" id="k-tput"><div class="k-l">Training throughput</div><div class="k-v"></div><div class="k-s"></div></div>
+  <div class="kpi" id="k-step"><div class="k-l">Step time</div><div class="k-v"></div><div class="k-s"></div></div><div class="kpi" id="k-lost"><div class="k-l">Compute lost</div><div class="k-v"></div><div class="k-s"></div></div>
+  <div class="kpi" id="k-spare"><div class="k-l">Spare pool</div><div class="k-v"></div><div class="k-s"></div></div>
+</section>
+<main class="grid">
+<div class="col">
+  <section class="panel">
+    <h2>Fleet<small>4 nodes × 8 GPUs · job train-3b · 32 ranks, synchronous data parallel</small></h2>
+    <div class="seg" id="lens">
+      <button data-act="lens" data-id="health">Liveness</button><button data-act="lens" data-id="util">Utilization</button><button data-act="lens" data-id="clock">SM clock</button><button data-act="lens" data-id="temp">Temp</button><button data-act="lens" data-id="compute">Rank compute</button>
+    </div>
+    <div class="fleet" id="fleet"></div>
+    <p class="hint" id="hint"></p>
+    <div class="mono" id="detail"></div>
+    <div class="mono" id="fabric"></div>
+  </section>
+  <section class="panel">
+    <h2>Break something<small>The engine only sees telemetry, the change log and its own history.</small></h2>
+    <div class="faults" id="faults"></div>
+    <div class="frow"><button class="btn small" data-act="inject" data-id="random">Surprise me</button><span class="hint" id="fault-note"></span></div>
+  </section>
+</div>
+<div class="col">
+  <section class="panel">
+    <h2>Remediation loop<small>Detect, diagnose, fix with your approval, then measure whether throughput came back.</small></h2>
+    <ol class="stepper" id="stepper"><li>Detect</li><li>Diagnose</li><li>Approve fix</li><li>Verify</li></ol>
+    <div class="incident" id="incident"></div>
+  </section>
+  <section class="panel">
+    <h2>Throughput vs expected<small>Last two simulated hours, one point per minute</small></h2>
+    <canvas id="chart"></canvas>
+    <div class="legend"><span><i style="background:#1d1e21;height:2px"></i>throughput</span><span><i class="dash"></i>expected</span><span><i style="background:rgba(180,96,10,.35)"></i>under expected</span><span><i style="background:rgba(107,110,116,.4)"></i>downtime for a fix</span><span><i class="hatch"></i>warm-up, excluded</span><span><i style="background:rgba(44,116,72,.4)"></i>verified</span><span><i style="background:rgba(179,38,30,.35)"></i>not recovered</span><span><i style="background:rgba(196,150,0,.45)"></i>no credit</span></div>
+    <div class="log" id="log"></div>
+  </section>
+</div>
+<div class="col">
+  <section class="panel">
+    <h2>Context engine<small>What this toy remembers about the fleet</small></h2>
+    <h3>Setup</h3><dl class="kv" id="setup"></dl>
+    <h3>What changed</h3><ul class="changes" id="changes"></ul>
+    <h3>What worked before</h3><table class="hist" id="hist"></table>
+    <label class="toggle"><input type="checkbox" id="confound"><span><b>Land an unrelated change during the next verification.</b> Verify results are the labels "what worked before" learns from, so if any other change lands inside the window, the engine records no credit instead of guessing.</span></label>
+  </section>
+</div>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Harbor AI. Not affiliated with Harbor AI. Every node, job, change and past fix on this page is synthetic and simulated in your browser.</footer>
+</div>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+const NODES = 4, PER = 8, RANKS = 32, TOK = 524288, CLK = 1980, COMPUTE = 0.95, COMM = 0.30;
+const EXPECTED = TOK / (COMPUTE + COMM), DETECT = 0.06, DETECT_N = 3, WARM_N = 2, VERIFY_N = 6, PASS = 0.97, SHOW = 120;
+const HYP = { thermal: { name: 'Cooling failure throttling one GPU', short: 'Cooling failure' }, clocks: { name: 'Clocks left locked low after maintenance', short: 'Clocks locked low' },
+  pcie: { name: 'PCIe link trained below spec', short: 'PCIe link degraded' }, nccl: { name: 'NCCL fell back from InfiniBand to sockets', short: 'NCCL off InfiniBand' },
+  congestion: { name: 'Another job congesting the fabric', short: 'Fabric congestion' }, gpuLost: { name: 'GPU fell off the bus (XID 79)', short: 'GPU fell off bus' },
+  dataloader: { name: 'Input pipeline starving the GPUs', short: 'Input pipeline stall' } };
+const FIX = {
+  resetClocks: { short: 'reset clocks', drain: false, mins: 1, scope: 'node', label: t => `Reset GPU clocks and power limit on ${host(t.n)}` },
+  reboot: { short: 'drain + reboot', drain: true, mins: 6, scope: 'node', label: t => `Drain and reboot ${host(t.n)}` },
+  swap: { short: 'swap for spare', drain: true, mins: 9, scope: 'node', spare: true, label: t => `Swap ${host(t.n)} for ${S.spares[0]} and open a hardware ticket` },
+  resetGpu: { short: 'power-cycle + burn-in', drain: true, mins: 7, scope: 'gpu', label: t => `Drain ${host(t.n)}, power-cycle it, burn-in ${gid(t.i)}` },
+  rollback: { short: 'roll back image', drain: true, mins: 5, scope: 'fleet', label: () => `Roll back ${S.image} to ${S.prevImage}, restart from checkpoint` },
+  throttle: { short: 'cap the other job', drain: false, mins: 1, scope: 'fleet', label: () => 'Cap nightly-snapshot at 50 Gb/s per node' },
+  workers: { short: 'more loader workers', drain: true, mins: 4, scope: 'fleet', label: () => 'Double dataloader workers, restart from checkpoint' }
+};
+const HIST0 = { thermal: { swap: [9, 10], reboot: [1, 5] }, clocks: { resetClocks: [5, 5], reboot: [4, 4], swap: [3, 3] }, pcie: { reboot: [3, 5], swap: [4, 4] },
+  nccl: { rollback: [4, 4] }, congestion: { throttle: [3, 4] }, gpuLost: { resetGpu: [5, 7], swap: [6, 6] }, dataloader: { workers: [2, 3] } };
+const SEEN0 = { thermal: 10, clocks: 12, pcie: 7, nccl: 4, congestion: 4, gpuLost: 11, dataloader: 3 };
+const SCEN = [['thermal', 'Heatsink unseated on one GPU', 'Poor contact makes it overheat and throttle. The whole job slows to its pace.'],
+  ['clocks', 'Clocks left locked after maintenance', 'A burn-in script leaves one node slow. It still answers liveness checks.'],
+  ['pcie', 'PCIe link comes up at x8', 'After a reboot one GPU trains its link at half width.'], ['nccl', 'Image rollout breaks the fast path', 'A dropped NCCL setting sends all-reduce over sockets.'],
+  ['congestion', 'Backup job floods the fabric', "Another team's snapshot competes for InfiniBand."], ['gpuLost', 'GPU falls off the bus', 'XID 79. A GPU vanishes and the job crashes.']];
+const BENIGN = ['log rotation config updated', 'node exporter upgraded', 'SSH host keys rotated', 'monitoring agent restarted', 'DNS resolver config pushed', 'disk cleanup job ran'];
+const HINTS = {
+  health: 'Liveness only asks whether each GPU answers. A throttled or half-width GPU still answers, so this view stays green while the job slows.',
+  util: 'Every rank reads about 99% busy: NCCL kernels spin while they wait for the slowest rank, so utilization cannot find a straggler.',
+  clock: 'SM clock in MHz. Full speed in this toy is 1980.',
+  temp: 'GPU temperature in °C. Above 85 it throttles.',
+  compute: "Seconds of compute per step on each rank. Synchronous training runs at the slowest rank's pace."
+};
+const BAND = { watch: 'rgba(180,96,10,.10)', open: 'rgba(180,96,10,.20)', apply: 'rgba(88,72,176,.12)', down: 'rgba(107,110,116,.24)', warm: 'hatch',
+  verify: 'rgba(88,72,176,.10)', pass: 'rgba(44,116,72,.20)', fail: 'rgba(179,38,30,.16)', unsure: 'rgba(196,150,0,.24)' };
+const PILL = { diagnose: ['diagnosing', 'v'], approve: ['waiting for your approval', 'a'], apply: ['applying fix', 'v'], warm: ['warming up', 'v'],
+  verify: ['verifying', 'v'], escalated: ['escalated', 'r'], closed: ['recovered', 'g'], manual: ['resolved by hand', 'n'] };
+let S, tiles = [], timer = 0, seed = 1, warmFill = null;
+const cache = {};
+
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 2;
+const median = a => { if (!a.length) return 0; const s = [...a].sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const pct = p => (p > 0 && p < 0.001 ? '<0.1%' : (p * 100).toFixed(1) + '%');
+const kt = v => Math.round(v / 1000) + 'k';
+const sgn = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(0);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const gid = i => `n${Math.floor(i / PER) + 1}·g${i % PER}`;
+const host = n => S.nodeName[n];
+const clock = t => { const m = 740 + t; return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const freshGpu = () => ({ clock: CLK, temp: 60, power: 560, util: 98, lock: 0, hot: false, pcie: 'Gen5 x16', extra: 0, gone: false });
+const healthy = () => S.ib && !S.congestion && !S.gpus.some(x => x.hot || x.lock || x.extra || x.gone);
+const drainedNode = () => { const i = S.inc; return i && i.stage === 'apply' && FIX[i.fix.id].drain && FIX[i.fix.id].scope !== 'fleet' ? i.fix.t.n : -1; };
+const passing = () => [0, 1, 2, 3].filter(n => n !== drainedNode() && !S.gpus.slice(n * PER, n * PER + PER).some(x => x.gone)).length;
+const pFix = (h, id) => { const r = S.hist[h][id]; return r ? (r[0] + 1) / (r[1] + 2) : 0.02; };
+
+function fresh() {
+  seed = 20261207;
+  S = { tick: 0, running: true, fast: S ? S.fast : false, lens: 'health', sel: -1, watch: 0, lost: 0, incN: 1040,
+    gpus: Array.from({ length: RANKS }, freshGpu), nodeName: ['node-1', 'node-2', 'node-3', 'node-4'], spares: ['spare-1'], repair: [],
+    ib: true, congestion: 0, image: 'train:v41', prevImage: 'train:v40', fault: null, truth: '', inc: null, lastInc: null,
+    series: [], events: [], changes: [], chId: 0, hist: JSON.parse(JSON.stringify(HIST0)), seen: { ...SEEN0 },
+    flash: null, pcieRebootSeen: false, confound: false, touched: false, last: null };
+  for (let k = 0; k < 40; k++) { S.tick++; physics(); S.series.push({ v: S.last.tput, ph: 'ok', mk: '', t: S.tick }); }
+  addChange('all', 'image', 'image train:v41 rolled out', -52);
+  addChange(3, 'config', 'firmware inventory check passed', -37);
+  addChange(1, 'config', 'log rotation config updated', -19);
+  log('engine', `baseline learned from healthy runs: ${kt(EXPECTED)} tok/s, noise about ±1.2%`);
+  $('#confound').checked = false;
+}
+function addChange(scope, kind, text, off = 0) {
+  const where = scope === 'all' ? 'all nodes' : typeof scope === 'number' ? host(scope) : scope;
+  S.changes.push({ id: ++S.chId, tick: S.tick + off, scope, kind, text, where });
+  S.changes.sort((a, b) => b.tick - a.tick || b.id - a.id);
+  if (S.changes.length > 40) S.changes.length = 40;
+}
+function log(who, text) { S.events.unshift({ t: S.tick, who, text }); if (S.events.length > 30) S.events.length = 30; }
+function mark(txt) { const p = S.series[S.series.length - 1]; if (!p) return; if (!p.mk) p.row = S.mkRow = 1 - (S.mkRow || 0); p.mk = p.mk ? p.mk + ' · ' + txt : txt; }
+
+// ---------- the simulated fleet ----------
+function physics() {
+  const inc = S.inc, drainFix = !!(inc && inc.stage === 'apply' && FIX[inc.fix.id].drain), dn = drainedNode();
+  S.gpus.forEach(x => { x.clock = x.hot ? Math.round(1340 + 30 * gauss()) : (x.lock || CLK); });
+  const ct = S.gpus.map(x => (x.gone ? Infinity : COMPUTE * CLK / x.clock + x.extra));
+  const comm = COMM * (S.ib ? 1 : 3.2) * (1 + S.congestion), crashed = S.gpus.some(x => x.gone);
+  const slow = Math.max(...ct.filter(Number.isFinite)), stepT = (slow + comm) * (1 + 0.012 * gauss());
+  let tput = crashed || drainFix ? 0 : TOK / stepT;
+  if (inc && inc.stage === 'warm') tput *= inc.warm ? 0.85 : 0.55;
+  S.gpus.forEach((x, i) => {
+    const off = x.gone || !tput || Math.floor(i / PER) === dn, busy = off ? 0 : Math.min(1, ct[i] / stepT);
+    x.util = off ? 0 : Math.round(97 + 2.6 * rnd());
+    x.power = x.gone ? 0 : off ? 90 : Math.round(170 + 520 * busy * Math.pow(x.clock / CLK, 1.5) + 6 * gauss());
+    x.temp = x.gone ? 0 : x.hot ? Math.round(90 + 1.5 * gauss()) : Math.round(38 + 30 * busy + gauss());
+  });
+  const ib = !S.ib ? 0.3 : tput ? 210 * tput / EXPECTED + (S.congestion ? 170 : 0) : 2, eth = !S.ib && tput ? 46 : 3;
+  S.last = { ct, comm, slow, stepT, tput, crashed, ib, eth };
+  if (S.fault || S.inc) S.lost += Math.max(0, 1 - tput / EXPECTED) * RANKS / 60;
+}
+function phaseNow() {
+  const inc = S.inc;
+  if (!inc) return S.last.tput < EXPECTED * (1 - DETECT) ? 'watch' : 'ok';
+  if (inc.stage === 'apply') return FIX[inc.fix.id].drain ? 'down' : 'apply';
+  return inc.stage === 'warm' || inc.stage === 'verify' ? inc.stage : 'open';
+}
+function background() {
+  let back = false;
+  S.repair = S.repair.filter(r => {
+    if (S.tick < r.back) return true;
+    S.spares.push(r.name); back = true;
+    addChange(r.name, 'config', 'repaired, passed burn-in, back in the spare pool');
+    log('fleet', `${r.name} repaired and passed burn-in: back in the spare pool`);
+    return false;
+  });
+  const inc = S.inc;   // a returning spare can re-open options for an incident that is waiting or escalated
+  if (back && inc && (inc.stage === 'escalated' || inc.stage === 'approve')) { inc.cands = candidates(inc); if (inc.cands.length) inc.stage = 'approve'; }
+  if (rnd() < 0.015) addChange(rnd() < 0.3 ? 'all' : Math.floor(rnd() * NODES), 'config', BENIGN[Math.floor(rnd() * BENIGN.length)]);
+}
+function inject(kind, fixed, who = 'you') {
+  if (S.fault || S.inc) return;
+  const n = fixed ? fixed[0] : Math.floor(rnd() * NODES), g = fixed ? fixed[1] : Math.floor(rnd() * PER), i = n * PER + g, x = S.gpus[i];
+  let where = gid(i);
+  if (kind === 'thermal') x.hot = true;
+  if (kind === 'clocks') { S.gpus.slice(n * PER, n * PER + PER).forEach(y => { y.lock = 1410; }); addChange(n, 'maint', 'maintenance: burn-in script run by on-call', -1); where = host(n); }
+  if (kind === 'pcie') { x.pcie = 'Gen4 x8'; x.extra = 0.22; addChange(n, 'reboot', 'rebooted for a kernel update', -1); }
+  if (kind === 'nccl') { S.prevImage = S.image; S.image = 'train:v42'; S.ib = false; addChange('all', 'image', 'image train:v42 rolled out, job restarted', -1); where = 'all nodes'; }
+  if (kind === 'congestion') { S.congestion = 0.85; addChange('all', 'job', 'nightly-snapshot started on the shared fabric', -1); where = 'shared fabric'; }
+  if (kind === 'gpuLost') x.gone = true;
+  S.fault = kind; S.truth = `${SCEN.find(s => s[0] === kind)[1]} (${where})`; S.running = true; S.lastInc = null;
+  mark('fault');
+  log(who, `broke something: ${S.truth}. The engine is not told.`);
+}
+
+// ---------- the engine: detect, diagnose, approve, verify ----------
+function engine() {
+  const L = S.last, inc = S.inc;
+  if (!inc) {
+    S.watch = 1 - L.tput / EXPECTED > DETECT ? S.watch + 1 : 0;
+    if (L.crashed || S.watch >= DETECT_N) open();
+    return;
+  }
+  if (inc.stage === 'diagnose') { if (--inc.wait <= 0) diagnose(); }
+  else if (inc.stage === 'apply') { if (++inc.done >= inc.need) applied(); }
+  else if (inc.stage === 'warm') { noteConfound(inc); if (++inc.warm >= WARM_N) { inc.stage = 'verify'; inc.samples = []; } }
+  else if (inc.stage === 'verify') {
+    inc.samples.push(L.tput);
+    if (S.confound && inc.samples.length === 3) {
+      addChange(((inc.fix.t ? inc.fix.t.n : 0) + 1) % NODES, 'config', 'kernel live-patch auto-applied');
+      S.confound = false; $('#confound').checked = false;
+    }
+    noteConfound(inc);
+    if (inc.samples.length >= VERIFY_N) verified();
+  }
+}
+// Any change to the running fleet inside the warm-up or measurement window, other than the fix itself, means the result can't be credited to the fix.
+function noteConfound(inc) {
+  const c = S.changes.find(x => x.tick === S.tick && x.kind !== 'fix' && (x.scope === 'all' || typeof x.scope === 'number'));
+  if (!c || inc.confounded) return;
+  inc.confounded = `"${c.text}" on ${c.where}`;
+  log('fleet', `${c.where}: ${c.text}, inside the verification window`);
+}
+function open() {
+  const crashed = S.last.crashed, d = crashed ? 1 : 1 - median(S.series.slice(-DETECT_N).map(p => p.v)) / EXPECTED;
+  S.inc = { id: 'INC-' + (++S.incN), opened: S.tick, deficit: d, d0: d, crashed, pass0: passing(), truth: S.truth, stage: 'diagnose', wait: 2,
+    hyps: [], cands: [], attempts: [], rejected: [], cited: new Set(), fix: null, t: null, f: null, confounded: false };
+  S.lastInc = null;
+  mark('detected');
+  log('engine', `${S.inc.id} opened: ${crashed ? 'job crashed' : `throughput ${pct(d)} under expected for ${DETECT_N} min`}, ${S.inc.pass0}/4 nodes up`);
+}
+function features() {
+  const L = S.last, med = median(L.ct.filter(Number.isFinite));
+  let strag = -1, mx = 0;
+  L.ct.forEach((v, i) => { if (Number.isFinite(v) && v > mx) { mx = v; strag = i; } });
+  if (mx / med < 1.08) strag = -1;
+  const fleet = median(S.gpus.filter(x => !x.gone).map(x => x.clock));
+  let slowNode = -1;
+  for (let n = 0; n < NODES; n++) if (median(S.gpus.slice(n * PER, n * PER + PER).filter(x => !x.gone).map(x => x.clock)) < fleet * 0.93) slowNode = n;
+  const ci = slowNode >= 0 ? slowNode * PER : strag;
+  return { med, mx, strag, slowNode, lost: S.gpus.findIndex(x => x.gone), pcie: S.gpus.findIndex(x => x.pcie !== 'Gen5 x16'),
+    cul: ci >= 0 ? S.gpus[ci] : null, culName: slowNode >= 0 ? host(slowNode) : gid(ci), commR: L.comm / COMM,
+    ibIdle: L.tput > 0 && L.ib < 5, ibG: Math.round(L.ib), ethG: Math.round(L.eth) };
+}
+function recentChange(kind, f) {
+  const n = f.slowNode >= 0 ? f.slowNode : f.pcie >= 0 ? Math.floor(f.pcie / PER) : f.strag >= 0 ? Math.floor(f.strag / PER) : -1;
+  return S.changes.find(c => c.kind === kind && c.tick >= S.inc.opened - 30 && c.tick <= S.tick && (c.scope === 'all' || c.scope === n));
+}
+function ctx(c) {
+  if (!c) return '';
+  S.inc.cited.add(c.id);
+  return `change log: "${c.text}" on ${c.where}, ${S.inc.opened - c.tick} min before detection`;
+}
+function evidence(h, f) {
+  const c = f.cul, cn = f.culName, rc = k => ctx(recentChange(k, f));
+  const ar = `all-reduce ${f.commR.toFixed(1)}× its usual time on every rank`;
+  switch (h) {
+    case 'thermal': return [
+      [f.strag >= 0 && f.slowNode < 0, 2, `${gid(f.strag)} is the straggler: ${f.mx.toFixed(2)} s compute per step vs ${f.med.toFixed(2)} s median`],
+      [!!c && c.temp > 85, 3, `${cn} running at ${c ? c.temp : 0} °C`],
+      [!!c && c.temp > 85 && c.clock < CLK * 0.93, 1, `its clock fell to ${c ? c.clock : 0} MHz under heat`],
+      [f.slowNode >= 0, -1.5, 'a whole node is slow, not one GPU'],
+      [!!c && c.temp <= 85, -2, `${cn} temperature normal`],
+      [!c && f.lost < 0, -3, 'no rank is slower than the rest']];
+    case 'clocks': { const m = rc('maint'); return [
+      [!!c && c.clock < CLK * 0.93 && c.temp <= 85, 3, `${cn} clock ${c ? c.clock : 0} MHz at a normal temperature`],
+      [f.slowNode >= 0, 2, `all 8 GPUs on ${cn} share the same low clock`],
+      [!!m, 2.5, m],
+      [!!c && c.temp > 85, -2, 'heat explains the low clock'],
+      [!c || c.clock >= CLK * 0.93, -3, 'clocks at full speed']]; }
+    case 'pcie': { const r = rc('reboot'); return [
+      [f.pcie >= 0, 4, `${gid(f.pcie)} link trained at ${f.pcie >= 0 ? S.gpus[f.pcie].pcie : ''} (spec: Gen5 x16)`],
+      [f.pcie >= 0 && f.strag === f.pcie, 1, 'the same GPU is the straggler'],
+      [!!r, 1, r],
+      [f.pcie < 0, -4, 'every PCIe link at Gen5 x16']]; }
+    case 'nccl': { const im = rc('image'); return [
+      [f.commR > 1.4, 2, ar],
+      [f.ibIdle, 3, `InfiniBand idle (${f.ibG} Gb/s) while Ethernet carries ${f.ethG} Gb/s`],
+      [!!im, 2, im],
+      [f.commR > 1.4 && !f.ibIdle, -3, `InfiniBand busy (${f.ibG} Gb/s), so NCCL is on it`],
+      [f.commR <= 1.4, -3, 'all-reduce time normal']]; }
+    case 'congestion': { const j = rc('job'); return [
+      [f.commR > 1.4, 2, ar],
+      [f.commR > 1.4 && f.ibG > 300, 2, `InfiniBand near line rate (${f.ibG} of 400 Gb/s per port)`],
+      [!!j, 1.5, j],
+      [f.ibIdle, -3, 'InfiniBand idle: the traffic is not on the fabric'],
+      [f.commR <= 1.4, -3, 'all-reduce time normal']]; }
+    case 'gpuLost': return [
+      [f.lost >= 0, 5, `${gid(f.lost)} reported XID 79 and vanished; the job crashed`],
+      [f.lost < 0, -5, 'all 32 GPUs visible']];
+    default: return [
+      [!c && f.lost < 0, 1, 'every GPU is evenly underused'],
+      [f.commR > 1.4, -1.5, 'the lost time is in all-reduce, not input'],
+      [!!c, -2, 'one GPU or node explains the slowdown'],
+      [f.lost >= 0, -3, 'a GPU is missing']];
+  }
+}
+function diagnose() {
+  const inc = S.inc, f = features();
+  inc.f = f;
+  const ti = f.lost >= 0 ? f.lost : f.pcie >= 0 ? f.pcie : f.slowNode >= 0 ? f.slowNode * PER : f.strag;
+  inc.t = ti >= 0 ? { i: ti, n: Math.floor(ti / PER) } : null;
+  const rows = Object.keys(HYP).map(h => {
+    const ev = evidence(h, f).filter(e => e[0]).map(e => ({ w: e[1], text: e[2] }));
+    ev.push({ w: Math.round(6 * Math.log((S.seen[h] + 1) / 4)) / 10, text: `seen ${S.seen[h]}× in this fleet's past incidents` });
+    return { h, ev, score: ev.reduce((s, e) => s + e.w, 0) };
+  });
+  const top = Math.max(...rows.map(r => r.score));
+  rows.forEach(r => {
+    r.p = Math.exp((r.score - top) / 1.3);
+    inc.attempts.filter(a => a.result === 'miss').forEach(a => {
+      const q = pFix(r.h, a.id);
+      if (q > 0.1) { r.p *= 1 - q; r.ev.push({ m: 1 - q, text: `${FIX[a.id].short} already failed in this incident` }); }
+    });
+  });
+  const Z = rows.reduce((s, r) => s + r.p, 0);
+  rows.forEach(r => { r.p /= Z; });
+  inc.hyps = rows.sort((a, b) => b.p - a.p);
+  inc.cands = candidates(inc);
+  inc.stage = inc.cands.length ? 'approve' : 'escalated';
+  const r0 = inc.hyps[0];
+  log('engine', `diagnosis: ${HYP[r0.h].short} ${pct(r0.p)}` + (inc.cands.length ? `. Asking approval for: ${inc.cands[0].label}` : '. No supported fix left, escalating'));
+}
+function candidates(inc) {
+  const gain = Math.max(inc.deficit, 0.02) * RANKS * 24;
+  return Object.keys(FIX).filter(id => {
+    const F = FIX[id];
+    if (inc.attempts.some(a => a.id === id)) return false;
+    if (F.scope !== 'fleet' && !inc.t) return false;
+    if (F.scope === 'gpu' && inc.f.lost < 0) return false;
+    return !(F.spare && !S.spares.length);
+  }).map(id => {
+    const F = FIX[id], parts = inc.hyps.map(r => ({ h: r.h, p: r.p, v: r.p * pFix(r.h, id) }));
+    const pr = parts.reduce((s, x) => s + x.v, 0), best = parts.reduce((a, b) => (b.v > a.v ? b : a));
+    const cost = (F.drain ? RANKS : 2) * F.mins / 60 + (F.spare ? 40 : 0);
+    return { id, t: inc.t, pr, cost, ev: pr * gain - cost, hyp: best.h, hp: best.p, label: F.label(inc.t) };
+  }).filter(c => c.pr >= 0.05).sort((a, b) => (inc.rejected.includes(a.id) - inc.rejected.includes(b.id)) || b.ev - a.ev);
+}
+function approve(id) {
+  const inc = S.inc;
+  if (!inc || inc.stage !== 'approve') return;
+  const c = inc.cands.find(k => k.id === id);
+  if (!c) return;
+  Object.assign(inc, { fix: c, stage: 'apply', done: 0, need: FIX[id].mins, steps: stepsFor(c) });
+  S.running = true;
+  mark('approved');
+  log('you', `approved: ${c.label}`);
+}
+function reject(id) {
+  const inc = S.inc;
+  if (!inc || inc.stage !== 'approve') return;
+  if (!inc.rejected.includes(id)) inc.rejected.push(id);
+  inc.cands = candidates(inc);
+  log('you', `rejected: ${FIX[id].short}`);
+}
+function stepsFor(c) {
+  const F = FIX[c.id], h = c.t ? host(c.t.n) : '';
+  const act = { resetClocks: [`Reset application clocks on ${h}`, 'Restore the default power limit'], reboot: [`Reboot ${h}`, 'Wait for it to rejoin'],
+    swap: [`Move ${S.spares[0]} into slot n${c.t ? c.t.n + 1 : ''}`, `Send ${h} to repair with a hardware ticket`], resetGpu: [`Power-cycle ${h} through its BMC`, `Run a 2 minute burn-in on ${c.t ? gid(c.t.i) : ''}`],
+    rollback: [`Pin image ${S.prevImage} on all nodes`], throttle: ['Apply a 50 Gb/s cap to nightly-snapshot'], workers: ['Raise dataloader workers from 8 to 16'] }[c.id];
+  return F.drain ? [S.inc.crashed ? 'Job already crashed: resume from its last saved checkpoint' : 'Checkpoint train-3b', F.scope === 'fleet' ? 'Stop all 32 ranks' : `Cordon and drain ${h}`, ...act, 'Health check', 'Restart the job from checkpoint']
+    : [...act, 'Confirm the setting took effect'];
+}
+function applied() {
+  const inc = S.inc, c = inc.fix, t = c.t, F = FIX[c.id], nodeGpus = t ? S.gpus.slice(t.n * PER, t.n * PER + PER) : [];
+  addChange(t && F.scope !== 'fleet' ? t.n : 'all', 'fix', `${F.short} (approved, ${inc.id})`);
+  if (c.id === 'resetClocks') nodeGpus.forEach(x => { x.lock = 0; });
+  if (c.id === 'reboot') nodeGpus.forEach(x => {
+    x.lock = 0;
+    if (x.extra) { const ok = S.pcieRebootSeen && rnd() < 0.5; S.pcieRebootSeen = true; if (ok) { x.pcie = 'Gen5 x16'; x.extra = 0; } }
+    if (x.gone && rnd() < 0.5) x.gone = false;
+  });
+  if (c.id === 'swap') { S.repair.push({ name: host(t.n), back: S.tick + 30 }); S.nodeName[t.n] = S.spares.shift(); nodeGpus.forEach(x => Object.assign(x, freshGpu())); }
+  if (c.id === 'resetGpu' && S.gpus[t.i].gone && rnd() < 0.7) S.gpus[t.i].gone = false;
+  if (c.id === 'rollback') { const broken = S.image === 'train:v42'; S.image = S.prevImage; S.prevImage = 'train:v' + (parseInt(S.image.slice(7), 10) - 1); if (broken) S.ib = true; }
+  if (c.id === 'throttle') S.congestion = 0;
+  if (healthy()) S.fault = null;
+  if (F.drain) { inc.stage = 'warm'; inc.warm = 0; } else { inc.stage = 'verify'; inc.samples = []; }
+  log('engine', `applied: ${F.short}. ${inc.id} stays open until throughput is measured back.`);
+}
+function verified() {
+  const inc = S.inc, c = inc.fix, med = median(inc.samples), ratio = med / EXPECTED, ok = ratio >= PASS;
+  const rec = S.hist[c.hyp][c.id] || (S.hist[c.hyp][c.id] = [0, 0]), before = rec.join('/');
+  let note;
+  if (inc.confounded) note = `${inc.confounded} landed inside the window, so the engine can't tell which change helped: no credit, history stays ${before}.`;
+  else {
+    rec[1]++; if (ok) rec[0]++;
+    S.flash = { key: c.hyp + '.' + c.id, until: S.tick + 10 };
+    note = `${ok ? '' : 'Recorded as a miss. '}History for ${HYP[c.hyp].short} → ${FIX[c.id].short}: ${before} → ${rec.join('/')}.`;
+  }
+  const result = ok ? (inc.confounded ? 'nocredit' : 'win') : 'miss';
+  inc.attempts.push({ id: c.id, label: c.label, med, ratio, result, note });
+  S.series.slice(-VERIFY_N).forEach(p => { p.ph = result === 'win' ? 'pass' : result === 'miss' ? 'fail' : 'unsure'; });
+  mark(ok ? (inc.confounded ? 'recovered, no credit' : 'verified') : 'not recovered');
+  inc.confounded = false; inc.fix = null;
+  if (ok) {
+    if (result === 'win') S.seen[c.hyp]++;
+    Object.assign(inc, { stage: 'closed', closed: S.tick });
+    S.lastInc = inc; S.inc = null; S.watch = 0;
+    log('engine', `${inc.id} closed: median ${kt(med)} tok/s, ${Math.round(ratio * 100)}% of expected over ${VERIFY_N} min.`);
+  } else {
+    inc.deficit = 1 - ratio;
+    log('engine', `not recovered: median ${kt(med)} tok/s, ${Math.round(ratio * 100)}% of expected. Re-ranking causes.`);
+    diagnose();
+  }
+}
+function manual() {
+  const inc = S.inc;
+  if (!inc) return;
+  S.gpus.forEach(x => Object.assign(x, { hot: false, lock: 0, pcie: 'Gen5 x16', extra: 0, gone: false }));
+  if (S.image === 'train:v42') { S.image = 'train:v41'; S.prevImage = 'train:v40'; }
+  S.ib = true; S.congestion = 0; S.fault = null;
+  Object.assign(inc, { stage: 'closed', manual: true, closed: S.tick });
+  S.lastInc = inc; S.inc = null; S.watch = 0;
+  log('you', `resolved ${inc.id} by hand. Nothing recorded in fix history.`);
+}
+
+// ---------- rendering ----------
+function incidentHTML() {
+  const inc = S.inc || (S.watch ? null : S.lastInc);
+  if (!inc) {
+    if (S.watch) return `<div class="idle warn"><b>Detecting.</b> Throughput ${pct(1 - S.last.tput / EXPECTED)} under expected, ${S.watch} of ${DETECT_N} minutes. Nodes up: ${passing()}/4.</div>`;
+    return `<div class="idle">All 32 ranks at expected throughput. <b>Break something</b> and the engine opens an incident once throughput stays ${DETECT * 100}% under expected for ${DETECT_N} minutes, even while every node is still up.</div>`;
+  }
+  const st = PILL[inc.manual ? 'manual' : inc.stage];
+  let h = `<div class="ihead"><b>${inc.id}</b><span>opened ${clock(inc.opened)}</span><span class="pill ${st[1]}">${st[0]}</span></div>`;
+  h += `<p class="det">${inc.crashed ? `Job crashed: a GPU disappeared. ${inc.pass0}/4 nodes up.` : `Throughput ${pct(inc.d0)} under expected for ${DETECT_N} straight minutes while <b>${inc.pass0}/4 nodes stayed up</b>.`}</p>`;
+  inc.attempts.forEach(a => { h += attemptHTML(a); });
+  if (inc.stage === 'diagnose') h += '<p class="muted">Collecting evidence: per-rank telemetry, fabric counters, the change log, past incidents...</p>';
+  else if (inc.stage !== 'closed') h += hypsHTML(inc);
+  if (inc.stage === 'approve') h += candsHTML(inc);
+  if (inc.stage === 'apply') h += applyHTML(inc);
+  if (inc.stage === 'warm' || inc.stage === 'verify') h += verifyHTML(inc);
+  if (inc.stage === 'escalated') h += `<div class="esc"><b>No supported fix with a real chance left.</b> ${S.spares.length ? '' : 'The spare pool is empty. '}In production this would page on-call with everything above.<div class="btns"><button class="btn" data-act="manual">Resolve by hand</button></div></div>`;
+  if (inc.stage === 'closed') h += `<div class="closed">${inc.manual ? 'Resolved by hand.' : `<b>Closed ${clock(inc.closed)}</b>, ${inc.closed - inc.opened} min after detection, ${inc.attempts.length} fix ${inc.attempts.length > 1 ? 'attempts' : 'attempt'}. Diagnosis was ${HYP[inc.hyps[0].h].short} (${pct(inc.hyps[0].p)}).`} What you broke: ${esc(inc.truth)}.</div>`;
+  return h;
+}
+function attemptHTML(a) {
+  const head = { win: 'Recovered', miss: 'Not recovered', nocredit: 'Recovered, no credit' }[a.result];
+  return `<div class="att ${a.result}"><b>${head}:</b> ${esc(a.label)}<br><span class="small">Median ${kt(a.med)} tok/s, ${Math.round(a.ratio * 100)}% of expected. ${esc(a.note)}</span></div>`;
+}
+function hypsHTML(inc) {
+  const miss = inc.attempts.filter(a => a.result === 'miss').length;
+  let h = `<h4>Diagnosis${miss ? ` <span class="muted">· re-ranked after ${miss} failed fix${miss > 1 ? 'es' : ''}</span>` : ''}</h4>`;
+  inc.hyps.slice(0, 3).forEach((r, k) => {
+    h += `<div class="hyp${k ? '' : ' top'}"><div class="hrow"><span>${HYP[r.h].name}</span><span class="bar"><i style="width:${(r.p * 100).toFixed(1)}%"></i></span><b>${pct(r.p)}</b></div><ul class="ev">` +
+      r.ev.filter(e => e.w !== 0).slice(0, 5).map(e => `<li><span class="w ${e.m ? 'm' : e.w > 0 ? 'p' : 'n'}">${e.m ? '×' + e.m.toFixed(2) : (e.w > 0 ? '+' : '−') + Math.abs(e.w)}</span>${esc(e.text)}</li>`).join('') + '</ul></div>';
+  });
+  return h + `<p class="muted small">Also scored: ${inc.hyps.slice(3).map(r => `${HYP[r.h].short} ${pct(r.p)}`).join(' · ')}</p>`;
+}
+function candsHTML(inc) {
+  const [rec, ...alt] = inc.cands, allRej = inc.rejected.includes(rec.id);
+  const nums = c => `p(recover) ${c.pr.toFixed(2)} · cost ${c.cost.toFixed(1)} GPU-h · EV ${sgn(c.ev)} GPU-h/24h`;
+  let h = `<div class="fix rec"><div class="ftag">${allRej ? 'You rejected every option. Approve one or resolve by hand.' : 'Recommended fix · needs your approval'}</div>` +
+    `<div class="fname">${esc(rec.label)}</div><div class="nums">${nums(rec)}</div><div class="why">${why(rec)}</div><div class="btns">` +
+    `<button class="btn primary" data-act="approve" data-id="${rec.id}">Approve and run</button>` +
+    (allRej ? '<button class="btn" data-act="manual">Resolve by hand</button>' : `<button class="btn" data-act="reject" data-id="${rec.id}">Reject</button>`) + '</div></div>';
+  if (alt.length) h += '<h5>Other supported fixes</h5>' + alt.map(c => `<div class="fix alt"><div><div class="fname">${esc(c.label)}</div><div class="nums">${nums(c)}</div></div><button class="btn small" data-act="approve" data-id="${c.id}">Approve</button></div>`).join('');
+  return h;
+}
+function why(c) {
+  const r = S.hist[c.hyp][c.id], F = FIX[c.id];
+  return `Mostly covers "${HYP[c.hyp].short}" (${pct(c.hp)}): ${r ? `worked ${r[0]} of ${r[1]} times before` : 'never tried for this cause'}. ` +
+    (F.drain ? `${F.scope === 'fleet' ? 'Stops the job' : `Drains ${host(c.t.n)}`} for about ${F.mins} min.` : 'No drain.') + (F.spare ? ' Uses a spare node.' : '');
+}
+function applyHTML(inc) {
+  const k = Math.floor(inc.done / inc.need * inc.steps.length), F = FIX[inc.fix.id];
+  return `<h4>Applying · ${esc(inc.fix.label)}</h4><ul class="steps">` + inc.steps.map((s, i) => `<li class="${i < k ? 'ok' : i === k ? 'now' : ''}">${esc(s)}</li>`).join('') +
+    `</ul><p class="muted small">${F.drain ? 'Job paused: this downtime is part of the fix cost.' : 'Applied live, no restart.'}</p>`;
+}
+function verifyHTML(inc) {
+  const n = inc.stage === 'verify' ? inc.samples.length : 0, warmDone = inc.stage === 'verify' ? WARM_N : inc.warm;
+  let dots = '';
+  if (FIX[inc.fix.id].drain) for (let k = 0; k < WARM_N; k++) dots += `<i class="dot w${k < warmDone ? ' on' : ''}" title="warm-up, excluded"></i>`;
+  for (let k = 0; k < VERIFY_N; k++) dots += `<i class="dot${k < n ? ' on' : ''}"></i>`;
+  return `<h4>Verify · ${esc(inc.fix.label)}</h4><div class="dots">${dots}</div><p class="small">` +
+    (inc.stage === 'warm' ? 'Job restarting. Warm-up minutes are excluded from the measurement.' : `Measured ${n}/${VERIFY_N} min · median ${n ? kt(median(inc.samples)) : '...'} tok/s · pass line ${kt(EXPECTED * PASS)} (97% of expected)`) +
+    '</p>' + (inc.confounded ? `<p class="warnline">Another change landed inside this window: ${esc(inc.confounded)}. This result won't be credited.</p>` : '');
+}
+function setupHTML() {
+  const rows = [['Nodes', [0, 1, 2, 3].map(n => `n${n + 1} ${host(n)}`).join(' · ')], ['GPUs', '8 per node, 80 GB, NVLink inside each node'],
+    ['Fabric', '4 × 400G InfiniBand per node, Ethernet for control'], ['Job', 'train-3b · 32 ranks · 512k tokens per step'], ['Image', S.image],
+    ['Spares', (S.spares.join(', ') || 'none') + (S.repair.length ? ` · in repair: ${S.repair.map(r => `${r.name} (back ${clock(r.back)})`).join(', ')}` : '')],
+    ['Baseline', `${kt(EXPECTED)} tok/s ±1.2%, learned from healthy runs`]];
+  return rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+}
+function changesHTML() {
+  const cited = (S.inc || S.lastInc || {}).cited || new Set();
+  return S.changes.slice(0, 9).map(c => `<li class="${cited.has(c.id) ? 'cited ' : ''}k-${c.kind}"><time>${clock(c.tick)}</time><span class="where">${esc(c.where)}</span><span>${esc(c.text)}</span></li>`).join('');
+}
+function histHTML() {
+  let h = '<tr><th>Cause → fix</th><th>worked</th><th></th></tr>';
+  Object.keys(HYP).forEach(k => {
+    h += `<tr class="grp"><td colspan="3">${HYP[k].short}<span>seen ${S.seen[k]}×</span></td></tr>`;
+    Object.entries(S.hist[k]).forEach(([fx, r]) => {
+      const fl = S.flash && S.flash.key === k + '.' + fx && S.tick < S.flash.until;
+      h += `<tr class="${fl ? 'flash' : ''}"><td>${FIX[fx].short}</td><td>${r[0]}/${r[1]}</td><td><span class="mini"><i style="width:${Math.round((r[0] + 1) / (r[1] + 2) * 100)}%"></i></span></td></tr>`;
+    });
+  });
+  return h;
+}
+function logHTML() { return S.events.slice(0, 8).map(e => `<div><time>${clock(e.t)}</time><b class="who ${e.who}">${e.who}</b>${esc(e.text)}</div>`).join(''); }
+function tileView(x, i, L, dn) {
+  const drained = Math.floor(i / PER) === dn;
+  if (x.gone) return ['XID', 'bad'];
+  if (S.lens === 'health') return drained ? ['off', 'off'] : ['OK', 'good'];
+  if (drained || !L.tput) return ['idle', 'off'];
+  if (S.lens === 'util') return [x.util + '%', 'good'];
+  if (S.lens === 'clock') return [String(x.clock), x.clock < 1600 ? 'bad' : x.clock < 1900 ? 'warn' : 'good'];
+  if (S.lens === 'temp') return [x.temp + '°', x.temp > 85 ? 'bad' : x.temp > 74 ? 'warn' : 'good'];
+  const r = L.ct[i] / median(L.ct.filter(Number.isFinite));
+  return [L.ct[i].toFixed(2), r > 1.08 ? 'bad' : r > 1.03 ? 'warn' : 'good'];
+}
+function detail(i) {
+  const x = S.gpus[i], where = `${gid(i)} on ${host(Math.floor(i / PER))}`;
+  if (x.gone) return `${where} · XID 79, fell off the bus · not visible to the driver`;
+  return `${where} · ${x.clock} MHz · ${x.temp} °C · ${x.power} W · util ${x.util}% · PCIe ${x.pcie} · ${S.last.ct[i].toFixed(2)} s compute/step`;
+}
+function buildFleet() {
+  const f = $('#fleet'); f.innerHTML = ''; tiles = [];
+  for (let n = 0; n < NODES; n++) {
+    const row = document.createElement('div'), lab = document.createElement('div');
+    row.className = 'nrow'; lab.className = 'nlab'; row.appendChild(lab);
+    for (let g = 0; g < PER; g++) {
+      const b = document.createElement('button'), i = n * PER + g;
+      Object.assign(b.dataset, { act: 'sel', id: i }); b.title = gid(i); b.setAttribute('aria-label', 'GPU ' + gid(i));
+      row.appendChild(b); tiles.push(b);
+    }
+    f.appendChild(row);
+  }
+}
+function buildFaults() { $('#faults').innerHTML = SCEN.map(s => `<button class="fault" data-act="inject" data-id="${s[0]}"><b>${s[1]}</b><span>${s[2]}</span></button>`).join(''); }
+function put(sel, html) { if (cache[sel] !== html) { cache[sel] = html; $(sel).innerHTML = html; } }
+function kpi(id, v, cls, sub) { const el = $('#k-' + id); el.className = 'kpi ' + cls; el.children[1].textContent = v; el.children[2].textContent = sub; }
+function render() {
+  const L = S.last, def = Math.max(0, 1 - L.tput / EXPECTED), pass = passing(), dn = drainedNode(), inc = S.inc;
+  $('#clock').textContent = clock(S.tick);
+  $('#play').textContent = S.running ? 'Pause' : 'Play';
+  $('#speed').textContent = S.fast ? 'Speed 4×' : 'Speed 1×';
+  kpi('health', `${pass}/4`, pass < 4 ? 'bad' : 'good', 'answering liveness checks');
+  kpi('tput', L.tput ? kt(L.tput) : '0', def > DETECT ? (L.tput ? 'warn' : 'bad') : 'good', `tok/s · expected ${kt(EXPECTED)} · ${Math.round((1 - def) * 100)}%`);
+  kpi('step', L.tput ? L.stepT.toFixed(2) + ' s' : 'stopped', '', L.tput ? `slowest rank ${L.slow.toFixed(2)} + all-reduce ${L.comm.toFixed(2)} s` : L.crashed ? 'job crashed' : 'job paused for a fix');
+  kpi('lost', S.lost.toFixed(1), S.lost >= 0.1 ? 'warn' : '', `GPU-hours · ${(def * RANKS).toFixed(1)} GPUs idle now`);
+  kpi('spare', String(S.spares.length), S.spares.length ? '' : 'warn', S.repair.length ? `${S.repair.map(r => r.name).join(', ')} in repair` : `${S.spares.join(', ')} ready`);
+  $$('.nlab').forEach((el, n) => { el.innerHTML = `n${n + 1}<br>${esc(host(n))}`; });
+  S.gpus.forEach((x, i) => { const [t, c] = tileView(x, i, L, dn); tiles[i].textContent = t; tiles[i].className = `tile ${c}${S.sel === i ? ' sel' : ''}`; });
+  $$('#lens button').forEach(b => b.classList.toggle('on', b.dataset.id === S.lens));
+  $('#hint').textContent = HINTS[S.lens];
+  $('#detail').textContent = S.sel < 0 ? 'Click any GPU for its raw telemetry.' : detail(S.sel);
+  $('#fabric').textContent = `InfiniBand ${Math.round(L.ib)} Gb/s per port · Ethernet ${Math.round(L.eth)} Gb/s · all-reduce ${L.comm.toFixed(2)} s/step`;
+  const busy = !!(S.fault || inc);
+  $$('[data-act="inject"]').forEach(b => { b.disabled = busy; });
+  $('#fault-note').textContent = busy ? 'One incident at a time. This one closes once a fix is verified.' : 'Or let it pick a fault at random.';
+  let active = -1, done = -1;
+  if (inc) { active = inc.stage === 'diagnose' ? 1 : ['approve', 'apply', 'escalated'].includes(inc.stage) ? 2 : 3; done = active - 1; }
+  else if (S.watch) active = 0;
+  else if (S.lastInc && !S.lastInc.manual) done = 3;
+  $$('#stepper li').forEach((li, k) => { li.className = k === active ? 'active' : k <= done ? 'done' : ''; });
+  put('#incident', incidentHTML()); put('#setup', setupHTML()); put('#changes', changesHTML()); put('#hist', histHTML()); put('#log', logHTML());
+  drawChart();
+}
+function drawChart() {
+  const cv = $('#chart'), dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 600, h = cv.clientHeight || 190;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  if (!warmFill) { const p = document.createElement('canvas'); p.width = p.height = 6; const q = p.getContext('2d'); q.strokeStyle = 'rgba(107,110,116,.5)'; q.beginPath(); q.moveTo(0, 6); q.lineTo(6, 0); q.stroke(); warmFill = g.createPattern(p, 'repeat'); }
+  const Lp = 40, R = 8, T = 28, B = 18, top = 480000, pts = S.series, step = (w - Lp - R) / (SHOW - 1);
+  const X = i => Lp + (i + SHOW - pts.length) * step, Y = v => T + (1 - v / top) * (h - T - B);
+  pts.forEach((p, i) => { const c = BAND[p.ph]; if (c) { g.fillStyle = c === 'hatch' ? warmFill : c; g.fillRect(X(i) - step / 2, T, step + 0.6, h - T - B); } });
+  g.font = '10px ui-monospace, Menlo, monospace'; g.lineWidth = 1;
+  [0, 200000, 400000].forEach(v => { g.strokeStyle = '#ece8df'; g.beginPath(); g.moveTo(Lp, Y(v)); g.lineTo(w - R, Y(v)); g.stroke(); g.fillStyle = '#a2a4a8'; g.fillText(v ? v / 1000 + 'k' : '0', 6, Y(v) + 3); });
+  pts.forEach((p, i) => { if (p.t % 30 === 0) { g.fillStyle = '#a2a4a8'; g.fillText(clock(p.t), Math.max(Lp, X(i) - 14), h - 4); } });
+  g.setLineDash([5, 4]); g.strokeStyle = '#6b6e74'; g.beginPath(); g.moveTo(Lp, Y(EXPECTED)); g.lineTo(w - R, Y(EXPECTED)); g.stroke();
+  g.setLineDash([2, 3]); g.strokeStyle = '#bdb7aa'; g.beginPath(); g.moveTo(Lp, Y(EXPECTED * PASS)); g.lineTo(w - R, Y(EXPECTED * PASS)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#1d1e21'; g.lineWidth = 1.7; g.lineJoin = 'round'; g.beginPath();
+  pts.forEach((p, i) => (i ? g.lineTo(X(i), Y(p.v)) : g.moveTo(X(i), Y(p.v)))); g.stroke();
+  g.font = '600 10px -apple-system, "Segoe UI", sans-serif';
+  pts.forEach((p, i) => {
+    if (!p.mk) return;
+    g.strokeStyle = 'rgba(29,30,33,.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(i), T); g.lineTo(X(i), h - B); g.stroke();
+    const tw = g.measureText(p.mk).width; g.fillStyle = '#1d1e21';
+    g.fillText(p.mk, Math.min(Math.max(2, X(i) - tw / 2), w - R - tw), p.row ? 22 : 11);
+  });
+}
+function tick() {
+  S.tick++;
+  background();
+  physics();
+  S.series.push({ v: S.last.tput, ph: phaseNow(), mk: '', t: S.tick });
+  if (S.series.length > SHOW) S.series.shift();
+  engine();
+}
+function schedule() { clearInterval(timer); timer = setInterval(() => { if (S.running) { tick(); render(); } }, S.fast ? 140 : 550); }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const act = b.dataset.act, id = b.dataset.id;
+  if (act !== 'lens' && act !== 'sel') S.touched = true;
+  if (act === 'inject') inject(id === 'random' ? SCEN[Math.floor(rnd() * SCEN.length)][0] : id);
+  else if (act === 'approve') approve(id);
+  else if (act === 'reject') reject(id);
+  else if (act === 'manual') manual();
+  else if (act === 'lens') S.lens = id;
+  else if (act === 'sel') S.sel = S.sel === +id ? -1 : +id;
+  render();
+});
+$('#play').addEventListener('click', () => { S.touched = true; S.running = !S.running; render(); });
+$('#speed').addEventListener('click', () => { S.fast = !S.fast; schedule(); render(); });
+$('#reset').addEventListener('click', () => { fresh(); S.touched = true; buildFleet(); render(); });
+$('#confound').addEventListener('change', e => { S.confound = e.target.checked; });
+window.addEventListener('resize', drawChart);
+fresh(); buildFleet(); buildFaults(); render(); schedule();
+setTimeout(() => { if (!S.touched && !S.fault && !S.inc) { inject('pcie', [1, 3], 'demo'); render(); } }, 2500);
+})();
+</script>
+</body>
+</html>

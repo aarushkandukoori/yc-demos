@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unanswered: a toy gap finder for AI agent traffic</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #eef1f5; --card: #ffffff; --ink: #121821; --mute: #5b6676; --line: #dfe4eb;
+  --hit: #1f8a52; --part: #cf8a00; --miss: #d4451f;
+  --live: #2f62e0; --index: #8a4fd8; --train: #7f8a99; --bad: #c42a5a;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 22px 20px 6px; }
+header { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
+h1 { margin: 0; font-size: 27px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; }
+h1 small { font-size: 13px; font-weight: 600; color: var(--mute); letter-spacing: 0; margin-left: 6px; }
+.sub { margin: 6px 0 0; color: var(--mute); max-width: 680px; }
+.sub b { color: var(--ink); }
+.controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.daytag { font: 600 13px var(--mono); padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+button { font: inherit; cursor: pointer; border: 1px solid var(--ink); background: var(--ink); color: #fff; padding: 7px 13px; border-radius: 8px; }
+button.ghost { background: var(--card); color: var(--ink); border-color: var(--line); }
+button.mini { padding: 2px 9px; font-size: 12px; margin-left: 6px; }
+button:disabled { opacity: .5; cursor: default; }
+button:hover:not(:disabled) { filter: brightness(1.2); }
+:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.kpi span { color: var(--mute); font-size: 12px; }
+.kpi b { display: block; font-size: 25px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.kpi i { font-style: normal; font-size: 12px; }
+.up { color: var(--hit); } .down { color: var(--miss); }
+.grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+.card h2 { margin: 0 0 3px; font-size: 15px; }
+.hint { color: var(--mute); font-size: 12.5px; margin: 0 0 10px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--mute); margin-top: 4px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+svg { width: 100%; height: auto; display: block; }
+svg .ax { font: 10px var(--mono); fill: #8a94a3; }
+svg .tot { font: 600 10px var(--mono); fill: var(--ink); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.tab { background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+.tab[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.log { background: #10151d; color: #dfe6f0; border-radius: 10px; font: 12px/1.6 var(--mono); height: 310px; overflow: auto; padding: 8px 10px; }
+.log > div { white-space: pre; min-width: max-content; animation: rise .3s both; }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+.log .t { color: #7d8898; } .log .ip { color: #a9b4c3; } .log .path { color: #fff; }
+.k-live { color: #8db0ff; } .k-index { color: #c9a5ff; } .k-train { color: #9aa5b4; } .k-bad { color: #ff8fac; text-decoration: line-through; }
+.s200 { color: #8fdcab; } .s404 { color: #ffa47f; }
+.inf { color: #8a96a8; } .o-answered { color: #8fdcab; } .o-partial { color: #ffd27a; } .o-missed { color: #ffa47f; }
+.q { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.q:first-child { border-top: 0; padding-top: 2px; }
+.q .txt { font-weight: 650; }
+.q .cnt { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+.q.sel .txt { color: var(--live); }
+.bar { grid-column: 1 / -1; display: flex; height: 7px; border-radius: 4px; overflow: hidden; background: #edf0f4; }
+.bar i { display: block; transition: width .4s; }
+.meta { grid-column: 1 / -1; font-size: 12.5px; color: var(--mute); }
+.meta .who { display: block; font: 11px var(--mono); margin-top: 3px; color: #7f8a99; }
+.badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
+.c-js { color: var(--index); } .c-404 { color: var(--miss); } .c-thin { color: var(--part); } .c-ok { color: var(--hit); }
+.warn { margin-top: 10px; background: #fff6e5; border: 1px solid #f3dca8; border-radius: 10px; padding: 9px 11px; font-size: 12.5px; }
+.qline { font-weight: 650; margin: 2px 0 6px; }
+.fix label { display: block; font-size: 12px; color: var(--mute); margin: 9px 0 3px; }
+.fix input, .fix textarea { width: 100%; font: 12.5px/1.45 var(--mono); padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: #fbfcfd; }
+.fix textarea { min-height: 96px; resize: vertical; }
+.checks { list-style: none; padding: 0; margin: 9px 0 4px; font-size: 12.5px; }
+.checks li::before { content: "\2717  "; color: var(--miss); font-weight: 700; }
+.checks li.ok::before { content: "\2713  "; color: var(--hit); }
+.raw { font: 12px/1.5 var(--mono); background: #f3f5f8; border-radius: 8px; padding: 9px 10px; white-space: pre-wrap; margin: 0 0 10px; }
+.note { background: #eaf6ef; border: 1px solid #bfe3cd; border-radius: 10px; padding: 9px 11px; font-size: 12.5px; }
+.pubrow { padding: 8px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+.pubrow:first-child { border-top: 0; padding-top: 0; }
+.pubrow code { font: 600 12.5px var(--mono); }
+.chips { margin-top: 4px; display: flex; gap: 5px; flex-wrap: wrap; }
+.chip { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #f0f2f5; color: var(--mute); }
+.chip.on { background: #e5f4ec; color: var(--hit); }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); }
+th { color: var(--mute); font-weight: 600; border-top: 0; }
+td.mono { font-family: var(--mono); font-size: 12px; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { font-size: 11px; padding: 1px 8px; border-radius: 999px; color: #fff; white-space: nowrap; }
+.p-live { background: var(--live); } .p-index { background: var(--index); } .p-train { background: var(--train); }
+.spoof { color: var(--bad); font-size: 11px; }
+details summary { cursor: pointer; font-weight: 700; }
+details ul { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 12.5px; }
+details li { margin-bottom: 5px; }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 14px; border-radius: 9px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+.toast.on { opacity: 1; }
+footer { max-width: 1240px; margin: 0 auto; padding: 4px 20px 28px; color: var(--mute); font-size: 12px; }
+.tablewrap { overflow-x: auto; }
+@media (max-width: 920px) { .grid { grid-template-columns: minmax(0, 1fr); } .kpis { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .log > div { animation: none; } .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Unanswered <small>a toy gap finder for AI agent traffic</small></h1>
+      <p class="sub">The access log of a made-up invoicing site, <b>tallyrook.example</b>: which AI agents came, what they were trying to find, and what they could not. <b>Try it:</b> press <b>Fix this</b> on a question, publish, then <b>Run next day</b> and watch the next agents.</p>
+    </div>
+    <div class="controls">
+      <span class="daytag" id="day">Day 1</span>
+      <button id="next">Run next day &#9656;</button>
+      <button class="ghost" id="five">Run 5 days</button>
+      <button class="ghost" id="reset">Reset</button>
+    </div>
+  </header>
+
+  <section class="kpis" aria-live="polite">
+    <div class="kpi"><span>Live agent sessions today</span><b id="k-live">0</b><i id="d-live"></i></div>
+    <div class="kpi"><span>Answered from your pages</span><b id="k-ans">0%</b><i id="d-ans"></i></div>
+    <div class="kpi"><span>Open gaps</span><b id="k-gaps">0</b><i id="d-gaps"></i></div>
+    <div class="kpi"><span>Spoofed requests dropped</span><b id="k-drop">0</b><i id="d-drop"></i></div>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="card">
+        <h2>Live agent sessions per day</h2>
+        <p class="hint">Only user-triggered fetches count as traffic: a person asked an assistant something just now. Crawls are logged, not counted.</p>
+        <div id="chart"></div>
+        <div class="legend"><span><i style="background:var(--hit)"></i>answered</span><span><i style="background:var(--part)"></i>partly</span><span><i style="background:var(--miss)"></i>not found</span></div>
+      </section>
+      <section class="card">
+        <h2>Access log, today</h2>
+        <p class="hint">Raw requests as a server sees them. Each indented &#8627; line is the analyzer's guess at the question behind a burst of requests.</p>
+        <div class="tabs" id="tabs"></div>
+        <div class="log" id="log" tabindex="0" role="log" aria-live="off" aria-label="Access log for today"></div>
+      </section>
+      <section class="card">
+        <h2>Who came</h2>
+        <p class="hint">User-agent claims checked against each operator's IP range. A "GPTBot" from the wrong network is counted as spoofed.</p>
+        <div class="tablewrap"><table id="who"></table></div>
+      </section>
+    </div>
+    <div>
+      <section class="card">
+        <h2>What they asked, and what they could not find</h2>
+        <p class="hint" id="acc"></p>
+        <div id="asked"></div>
+        <div class="warn" id="warn" hidden></div>
+      </section>
+      <section class="card fix" id="fix"></section>
+      <section class="card">
+        <h2>Published fixes</h2>
+        <div id="pub"></div>
+      </section>
+      <details class="card">
+        <summary>How this toy works</summary>
+        <ul>
+          <li>Agent names are real user-agent tokens; every request is synthetic. IPs come from documentation-only ranges (RFC 5737), and each operator gets a made-up published range.</li>
+          <li>The question an assistant was asked never appears in a plain page fetch. About 30% of sessions here also call the site's ask endpoint and declare it; for the rest, the analyzer groups one agent's requests within 30 seconds into a burst and picks the catalog question whose pages best match it.</li>
+          <li>A question counts as answered when the raw HTML of the fetched pages contains every fact it needs. Agents here never run JavaScript, so a page built in the browser reads as an empty shell.</li>
+          <li>Agents find pages by guessing a URL or through their operator's search index. A new URL enters an index only after that operator's search crawler visits it (60% chance per day here).</li>
+          <li>Toy growth model: a question answered today gets cited, so it draws 22% more live fetches tomorrow; an unanswered one draws 8% fewer.</li>
+        </ul>
+      </details>
+    </div>
+  </div>
+</div>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Lazyweb. Not affiliated with Lazyweb. Every agent visit, IP address, page and number on this page is synthetic and simulated in your browser.</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+
+  // Seeded randomness, so the same clicks always produce the same days.
+  const mulberry32 = (a) => () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  let rnd;
+  const ri = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+  const pickW = (xs, w) => {
+    let r = rnd() * xs.reduce((s, x) => s + w(x), 0);
+    for (const x of xs) { r -= w(x); if (r <= 0) return x; }
+    return xs[xs.length - 1];
+  };
+
+  // ---- Agents: real user-agent tokens, synthetic IPs from RFC 5737 ranges ----
+  const OPS = {
+    OpenAI: ['192.0.2.', 10, 59], Anthropic: ['198.51.100.', 10, 59], Perplexity: ['203.0.113.', 10, 59],
+    Amazon: ['198.51.100.', 100, 129], 'Common Crawl': ['192.0.2.', 100, 129], ByteDance: ['203.0.113.', 100, 129],
+  };
+  const AGENTS = [
+    { ua: 'ChatGPT-User/1.0', op: 'OpenAI', kind: 'live', w: 5 },
+    { ua: 'Claude-User', op: 'Anthropic', kind: 'live', w: 3 },
+    { ua: 'Perplexity-User/1.0', op: 'Perplexity', kind: 'live', w: 3 },
+    { ua: 'Amzn-User', op: 'Amazon', kind: 'live', w: 1 },
+    { ua: 'OAI-SearchBot/1.4', op: 'OpenAI', kind: 'index' },
+    { ua: 'Claude-SearchBot', op: 'Anthropic', kind: 'index' },
+    { ua: 'PerplexityBot/1.0', op: 'Perplexity', kind: 'index' },
+    { ua: 'GPTBot/1.4', op: 'OpenAI', kind: 'train' },
+    { ua: 'ClaudeBot', op: 'Anthropic', kind: 'train' },
+    { ua: 'CCBot/2.0', op: 'Common Crawl', kind: 'train' },
+    { ua: 'Bytespider', op: 'ByteDance', kind: 'train' },
+  ];
+  const KIND = { live: 'user-triggered', index: 'search indexer', train: 'training crawler' };
+  const SEARCH_OPS = ['OpenAI', 'Anthropic', 'Perplexity'];
+  const UA = Object.fromEntries(AGENTS.map((a) => [a.ua, a]));
+  const ipFor = (op) => OPS[op][0] + ri(OPS[op][1], OPS[op][2]);
+  const verified = (ua, ip) => {
+    const a = UA[ua]; if (!a) return false;
+    const [block, lo, hi] = OPS[a.op], n = Number(ip.slice(block.length));
+    return ip.startsWith(block) && n >= lo && n <= hi;
+  };
+
+  // ---- The made-up site: what each page says in its raw HTML ----
+  const SHELL = '<div id="root"></div>   (filled in later by JavaScript)';
+  const BASE_PAGES = {
+    '/': ['Tallyrook: invoicing for small studios', 'Tallyrook sends invoices, chases late payments and shows which clients still owe you.'],
+    '/pricing': ['Pricing', 'Solo is free for up to 3 clients. Studio is $24 a month with unlimited clients and SSO.'],
+    '/features/recurring': ['Recurring invoices', 'Schedule recurring invoices weekly, monthly or yearly and Tallyrook sends each one on time.'],
+    '/integrations': ['Integrations', 'Two-way sync with QuickBooks Online and Xero, plus Stripe payouts.', 'js'],
+    '/security': ['Security', 'Customer data is encrypted at rest and in transit. Single sign-on is included on the Studio plan.'],
+    '/docs/api': ['API reference', 'A REST API with JSON responses. The rate limit is 120 requests per minute per key.'],
+    '/blog/late-fees': ['Charging late fees', 'Tallyrook can add a late fee automatically once an invoice passes its due date.'],
+  };
+
+  // ---- Question catalog: what people ask assistants about the site ----
+  // need: every group must appear (any one phrase per group) in the HTML an agent read.
+  const INTENTS = [
+    { id: 'qb', q: 'Does Tallyrook sync with QuickBooks?', need: [['quickbooks'], ['sync']], guess: ['/integrations'], base: 9 },
+    { id: 'team', q: 'How much is Tallyrook for a team of 5?', need: [['per seat', 'per user', 'per member'], ['$']], guess: ['/pricing'], base: 8,
+      fix: { path: '/pricing', title: 'Pricing', add: 'Each extra team member is $8 per seat per month, so a team of 5 on Studio pays $56 a month.' } },
+    { id: 'soc', q: 'Is Tallyrook SOC 2 compliant?', need: [['soc 2', 'soc2'], ['audit', 'report']], guess: ['/security'], base: 7,
+      fix: { path: '/security', title: 'Security', add: 'Tallyrook completed a SOC 2 Type II audit in 2026, and any customer can request the audit report.' } },
+    { id: 'eur', q: 'Can Tallyrook invoice clients in euros?', need: [['euro'], ['currency', 'currencies']], guess: ['/help/currencies', '/pricing'], base: 6,
+      fix: { path: '/help/currencies', title: 'Invoicing in other currencies', add: 'Tallyrook invoices in 36 currencies, including euros and pounds. Set a currency per client and your reports convert totals automatically.' } },
+    { id: 'rec', q: 'Can I schedule recurring invoices?', need: [['recurring'], ['monthly', 'weekly', 'schedule']], guess: ['/features/recurring'], base: 5 },
+    { id: 'sso', q: 'Does Tallyrook support SAML SSO with Okta?', need: [['saml', 'okta'], ['sso', 'single sign on']], guess: ['/security'], base: 4,
+      fix: { path: '/security', title: 'Security', add: 'SAML single sign-on works with Okta and Microsoft Entra ID on the Studio plan.' } },
+    { id: 'late', q: 'Can Tallyrook add late fees automatically?', need: [['late fee'], ['automatic']], guess: ['/blog/late-fees'], base: 4 },
+    { id: 'api', q: 'What is the Tallyrook API rate limit?', need: [['rate limit'], ['per minute']], guess: ['/docs/api'], base: 3 },
+  ];
+  const IT = Object.fromEntries(INTENTS.map((i) => [i.id, i]));
+  const CAUSE = { js: 'client-rendered', 404: '404', thin: 'page lacks it' };
+
+  let S; // the whole state: day, pages, question volumes, history, today's log + report
+
+  // ---- Matching: the same check runs for simulated agents, the analyzer and the editor ----
+  const norm = (s) => ' ' + s.toLowerCase().replace(/[^a-z0-9$]+/g, ' ') + ' ';
+  const missing = (need, text) => { const t = norm(text); return need.filter((g) => !g.some((p) => t.includes(p))); };
+  const STOP = new Set('a an the is are do does can i in of for with to my your what how much tallyrook'.split(' '));
+  const words = (s) => norm(s).trim().split(' ').filter((w) => w && !STOP.has(w));
+  const served = (p) => { const pg = S.pages[p]; return !pg ? null : pg.render === 'js' ? '' : pg.title + ' ' + pg.text; };
+  // Some agents call the site's ask endpoint and declare the question; plain page fetches never carry it.
+  const ASK = '/ask?q=', ASK_RATE = 0.3;
+  const askPath = (q) => ASK + encodeURIComponent(q).replace(/%20/g, '+');
+  const isAsk = (p) => p.startsWith(ASK);
+
+  // An agent's search step: best page in its operator's index (at least 2 matching words).
+  function search(op, q) {
+    let best = null, top = 1;
+    for (const [p, pg] of Object.entries(S.pages)) {
+      if (!(op in pg.idx)) continue;
+      const txt = norm(pg.title + ' ' + (pg.render === 'js' ? '' : pg.text));
+      const score = words(q).filter((w) => txt.includes(w)).length;
+      if (score > top) { top = score; best = p; }
+    }
+    return best;
+  }
+
+  // Did the pages an agent fetched answer the question? If not, why not?
+  function judge(it, paths) {
+    const seen = paths.map(served).filter(Boolean).join(' ');
+    const miss = missing(it.need, seen);
+    const outcome = !miss.length ? 'answered' : miss.length < it.need.length ? 'partial' : 'missed';
+    let cause = null, where = null;
+    if (outcome !== 'answered') {
+      const js = paths.find((p) => S.pages[p] && S.pages[p].render === 'js' && missing(it.need, seen + ' ' + S.pages[p].text).length < miss.length);
+      const nf = paths.find((p) => !S.pages[p]);
+      if (js) { cause = 'js'; where = js; } else if (nf) { cause = '404'; where = nf; } else { cause = 'thin'; where = paths.find((p) => S.pages[p]); }
+    }
+    return { outcome, cause, where, miss };
+  }
+
+  // ---- The simulated world: one day of requests ----
+  function simulate() {
+    const lines = [], truth = new Map(), all = Object.keys(S.pages);
+    let sid = 0;
+    const line = (t, ip, ua, path, s) => {
+      const pg = S.pages[path], st = pg || isAsk(path) || path === '/robots.txt' || path === '/sitemap.xml' ? 200 : 404;
+      const kb = st === 404 ? 0.4 : !pg ? 0.6 : pg.render === 'js' ? 0.9 : 1.5 + pg.text.length / 40;
+      lines.push({ t, ip, ua, path, st, kb, sid: s });
+    };
+    for (const ag of AGENTS.filter((a) => a.kind === 'index')) { // search crawlers run first: a new URL gets indexed with p = 0.6
+      const ip = ipFor(ag.op); let t = ri(0, 18000);
+      line(t, ip, ag.ua, '/sitemap.xml', 0);
+      for (const [p, pg] of Object.entries(S.pages)) {
+        if (rnd() < (ag.op in pg.idx ? 0.25 : 0.6)) { t += ri(1, 40); line(t, ip, ag.ua, p, 0); pg.idx[ag.op] = S.day; }
+      }
+    }
+    const live = AGENTS.filter((a) => a.kind === 'live');
+    for (const it of INTENTS) {
+      const n = Math.max(0, Math.round(S.vol[it.id] + rnd() * 2 - 1));
+      for (let k = 0; k < n; k++) {
+        const ag = pickW(live, (a) => a.w), ip = ipFor(ag.op), paths = [...it.guess];
+        const found = search(ag.op, it.q);
+        if (found && !paths.includes(found)) paths.push(found);
+        let t = ri(0, 86300); sid++;
+        if (rnd() < ASK_RATE) { line(t, ip, ag.ua, askPath(it.q), sid); t += ri(0, 2); }
+        for (const p of paths) { line(t, ip, ag.ua, p, sid); t += ri(0, 3); }
+        truth.set(sid, { id: it.id, outcome: judge(it, paths).outcome });
+      }
+    }
+    for (const ag of AGENTS.filter((a) => a.kind === 'train')) {
+      const ip = ipFor(ag.op); let t = ri(0, 80000);
+      line(t, ip, ag.ua, '/robots.txt', 0);
+      for (let k = ri(3, 7); k > 0; k--) { t += ri(2, 90); line(t, ip, ag.ua, all[ri(0, all.length - 1)], 0); }
+    }
+    for (let k = ri(2, 4); k > 0; k--) { // a scraper wearing GPTBot's name from outside OpenAI's range
+      const ip = '203.0.113.' + ri(200, 250); let t = ri(0, 86000);
+      for (let j = ri(2, 4); j > 0; j--) { line(t, ip, 'GPTBot/1.4', all[ri(0, all.length - 1)], 0); t += 1; }
+    }
+    lines.sort((a, b) => a.t - b.t);
+    return { lines, truth };
+  }
+
+  // ---- The analyzer: works only from log lines and the live site. `truth` is used only to score its guesses ----
+  function analyze(lines, truth) {
+    const who = new Map(), bursts = [], open = new Map();
+    let dropped = 0;
+    for (const L of lines) {
+      const a = UA[L.ua], ok = verified(L.ua, L.ip);
+      const w = who.get(L.ua) || { a, ok: 0, bad: 0 };
+      if (ok) w.ok++; else w.bad++;
+      who.set(L.ua, w);
+      L.kind = ok ? a.kind : 'bad';
+      if (!ok) { dropped++; continue; }
+      if (a.kind !== 'live') continue;
+      const key = L.ip + ' ' + L.ua, b = open.get(key);
+      if (b && L.t - b.end <= 30) { b.lines.push(L); b.end = L.t; if (!b.paths.includes(L.path)) b.paths.push(L.path); }
+      else { const nb = { ua: L.ua, lines: [L], paths: [L.path], end: L.t }; open.set(key, nb); bursts.push(nb); }
+    }
+    // Each question's page signature: URLs its askers request, plus pages that fully answer it.
+    const sig = new Map(INTENTS.map((it) => [it.id, new Set(it.guess)]));
+    for (const [p, pg] of Object.entries(S.pages)) {
+      if (pg.render === 'js') continue;
+      for (const it of INTENTS) if (!missing(it.need, pg.title + ' ' + pg.text).length) sig.get(it.id).add(p);
+    }
+    const per = new Map(), conf = new Map();
+    let right = 0, declared = 0;
+    for (const b of bursts) {
+      const ask = b.paths.find(isAsk), pages = b.paths.filter((p) => !isAsk(p));
+      let best = ask ? INTENTS.find((it) => it.q === decodeURIComponent(ask.slice(ASK.length).replace(/\+/g, ' '))) : null, top = -1;
+      b.declared = !!best;
+      if (!best) {
+        for (const it of INTENTS) { // Jaccard overlap; ties go to the question that is usually more common
+          const s = sig.get(it.id), inter = pages.filter((p) => s.has(p)).length;
+          const score = inter / new Set([...pages, ...s]).size + it.base * 1e-4;
+          if (score > top) { top = score; best = it; }
+        }
+      }
+      b.it = best; b.v = judge(best, pages);
+      const g = per.get(best.id) || { n: 0, answered: 0, partial: 0, missed: 0, causes: {}, nf: {}, ua: {} };
+      g.n++; g[b.v.outcome]++;
+      if (b.v.cause) { const c = g.causes[b.v.cause] || (g.causes[b.v.cause] = { n: 0, where: b.v.where, miss: b.v.miss }); c.n++; }
+      for (const p of pages) if (!S.pages[p]) g.nf[p] = (g.nf[p] || 0) + 1;
+      g.ua[b.ua] = (g.ua[b.ua] || 0) + 1;
+      per.set(best.id, g);
+      if (b.declared) { declared++; continue; }
+      const tr = truth.get(b.lines[0].sid); // scoring only: compare the guess with the simulator's hidden label
+      if (tr && tr.id === best.id) right++;
+      else if (tr) conf.set(tr.id + '>' + best.id, (conf.get(tr.id + '>' + best.id) || 0) + 1);
+    }
+    const guessed = bursts.length - declared;
+    return { who, bursts, per, conf, dropped, declared, acc: guessed ? right / guessed : 1 };
+  }
+
+  function step() {
+    const { lines, truth } = simulate();
+    const rep = analyze(lines, truth);
+    const tally = {};
+    for (const tr of truth.values()) {
+      const x = tally[tr.id] || (tally[tr.id] = { n: 0, a: 0 });
+      x.n++; if (tr.outcome === 'answered') x.a++;
+    }
+    for (const it of INTENTS) { // toy growth model: answered questions get cited and draw more agents
+      const x = tally[it.id]; if (!x) continue;
+      const r = x.a / x.n;
+      S.vol[it.id] = Math.min(it.base * 3, Math.max(1, S.vol[it.id] * (1 + 0.22 * r - 0.08 * (1 - r))));
+    }
+    const h = { day: S.day, answered: 0, partial: 0, missed: 0 };
+    for (const b of rep.bursts) h[b.v.outcome]++;
+    S.hist.push(h); S.lines = lines; S.rep = rep; S.shipped = new Set();
+  }
+
+  function init() {
+    rnd = mulberry32(20261207);
+    S = { day: 1, pages: {}, vol: {}, hist: [], published: [], fix: null, note: '', filter: 'all' };
+    for (const [p, [title, text, render]] of Object.entries(BASE_PAGES)) {
+      S.pages[p] = { title, text, render: render || 'html', idx: { OpenAI: 0, Anthropic: 0, Perplexity: 0 } };
+    }
+    for (const it of INTENTS) S.vol[it.id] = it.base;
+    step(); renderAll(true);
+  }
+
+  // ---- Rendering ----
+  const tot = (h) => h.answered + h.partial + h.missed;
+  const hms = (t) => [t / 3600, (t / 60) % 60, t % 60].map((v) => String(Math.floor(v)).padStart(2, '0')).join(':');
+  const gapsOf = () => [...S.rep.per.entries()].filter(([, g]) => g.answered / g.n < 0.8);
+  const badge = (text, cls) => el('span', 'badge ' + cls, text);
+  let toastTimer;
+  const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2800); };
+
+  function setK(id, val, delta, good) {
+    $('#k-' + id).textContent = val;
+    const i = $('#d-' + id);
+    i.textContent = delta || '';
+    i.className = delta ? (good ? 'up' : 'down') : '';
+  }
+
+  function renderKPIs() {
+    const h = S.hist[S.hist.length - 1], p = S.hist[S.hist.length - 2];
+    const n = tot(h), rate = n ? h.answered / n : 0;
+    if (p && tot(p)) {
+      const pct = Math.round((n - tot(p)) / tot(p) * 100), pts = Math.round((rate - p.answered / tot(p)) * 100);
+      setK('live', n, (pct >= 0 ? '+' : '') + pct + '% vs day ' + p.day, pct >= 0);
+      setK('ans', Math.round(rate * 100) + '%', (pts >= 0 ? '+' : '') + pts + ' pts', pts >= 0);
+    } else { setK('live', n); setK('ans', Math.round(rate * 100) + '%'); }
+    setK('gaps', gapsOf().length);
+    setK('drop', S.rep.dropped);
+  }
+
+  function renderChart() {
+    const H = S.hist.slice(-14), W = 560, B = 150, L = 34;
+    const max = Math.max(10, ...H.map(tot)) * 1.15, stepX = (W - L - 10) / Math.max(H.length, 7), bw = Math.min(30, stepX * 0.62);
+    const y = (v) => B - (v / max) * (B - 12);
+    let s = '<svg viewBox="0 0 ' + W + ' 172" role="img" aria-label="Live agent sessions per day by outcome">';
+    for (const f of [0, 0.5, 1]) {
+      const v = Math.round((max / 1.15) * f);
+      s += '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e6eaf0"/><text class="ax" x="' + (L - 6) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + v + '</text>';
+    }
+    H.forEach((h, i) => {
+      const x = L + 8 + i * stepX; let base = 0;
+      for (const [k, c] of [['answered', '#1f8a52'], ['partial', '#cf8a00'], ['missed', '#d4451f']]) {
+        if (!h[k]) continue;
+        s += '<rect x="' + x + '" y="' + y(base + h[k]) + '" width="' + bw + '" height="' + (y(base) - y(base + h[k])) + '" fill="' + c + '"><title>Day ' + h.day + ': ' + h[k] + ' ' + k + '</title></rect>';
+        base += h[k];
+      }
+      s += '<text class="ax" x="' + (x + bw / 2) + '" y="' + (B + 15) + '" text-anchor="middle">D' + h.day + '</text>';
+      s += '<text class="tot" x="' + (x + bw / 2) + '" y="' + (y(base) - 4) + '" text-anchor="middle">' + base + '</text>';
+    });
+    $('#chart').innerHTML = s + '</svg>';
+  }
+
+  const TABS = [['all', 'All'], ['live', 'Live fetches'], ['index', 'Search indexers'], ['train', 'Training crawlers'], ['bad', 'Spoofed']];
+  function renderTabs() {
+    const box = $('#tabs'); box.textContent = '';
+    for (const [k, label] of TABS) {
+      const n = k === 'all' ? S.lines.length : S.lines.filter((L) => L.kind === k).length;
+      const b = el('button', 'tab', label + ' ' + n);
+      b.setAttribute('aria-pressed', String(S.filter === k));
+      b.onclick = () => { S.filter = k; renderTabs(); renderLog(false); };
+      box.append(b);
+    }
+  }
+
+  function renderLog(animate) {
+    const box = $('#log'), frag = document.createDocumentFragment();
+    const first = new Map(S.rep.bursts.map((b) => [b.lines[0], b]));
+    let i = 0;
+    const add = (node) => { if (animate) node.style.animationDelay = Math.min(i, 180) * 8 + 'ms'; else node.style.animation = 'none'; frag.append(node); i++; };
+    for (const L of S.lines) {
+      if (S.filter !== 'all' && L.kind !== S.filter) continue;
+      const ln = el('div');
+      ln.append(el('span', 't', hms(L.t)), ' ', el('span', 'ip', L.ip.padEnd(15)), ' ', el('span', 'k-' + L.kind, L.ua.padEnd(21)),
+        ' GET ', el('span', 'path', L.path.padEnd(20)), ' ', el('span', 's' + L.st, String(L.st)), ' ', el('span', 't', L.kb.toFixed(1) + 'kB'));
+      add(ln);
+      const b = first.get(L);
+      if (b) {
+        const inf = el('div', 'inf', '         ↳ ' + (b.declared ? 'declared: ' : 'inferred: ') + b.it.q + '  ');
+        inf.append(el('span', 'o-' + b.v.outcome, { answered: 'answered', partial: 'partly answered', missed: 'not found' }[b.v.outcome]));
+        add(inf);
+      }
+    }
+    box.textContent = ''; box.append(frag); box.scrollTop = 0;
+  }
+
+  function renderWho() {
+    const t = $('#who'); t.textContent = '';
+    const head = el('tr');
+    for (const h of ['Agent', 'Operator', 'Purpose', 'Requests']) head.append(el('th', null, h));
+    t.append(head);
+    const order = { live: 0, index: 1, train: 2 };
+    [...S.rep.who.values()].sort((x, y) => order[x.a.kind] - order[y.a.kind] || y.ok - x.ok).forEach((w) => {
+      const tr = el('tr'), purpose = el('td'), n = el('td', 'n', String(w.ok));
+      purpose.append(el('span', 'pill p-' + w.a.kind, KIND[w.a.kind]));
+      if (w.bad) n.append(el('span', 'spoof', ' +' + w.bad + ' spoofed'));
+      tr.append(el('td', 'mono', w.a.ua), el('td', null, w.a.op), purpose, n);
+      t.append(tr);
+    });
+  }
+
+  function explain(cause, c, g) {
+    if (cause === 'js') return c.where + ' has the answer, but only after JavaScript runs.';
+    if (cause === '404') {
+      const [p, n] = Object.entries(g.nf).sort((a, b) => b[1] - a[1])[0] || [c.where, c.n];
+      return 'Agents asked for ' + p + ' ' + n + 'x and got a 404.';
+    }
+    return 'Agents read ' + c.where + ', but it never says ' + c.miss.map((m) => '"' + m[0] + '"').join(' or ') + '.';
+  }
+
+  function renderAsked() {
+    const n = S.rep.bursts.length, share = n ? Math.round((S.rep.declared / n) * 100) : 0;
+    $('#acc').textContent = 'A plain page fetch never carries the question. Today ' + share + '% of sessions declared it through the site\'s ask endpoint; for the rest it was inferred from the pages one agent fetched in a burst, matching the simulator\'s hidden truth ' + Math.round(S.rep.acc * 100) + '% of the time.';
+    const box = $('#asked'); box.textContent = '';
+    const rows = [...S.rep.per.entries()].sort((a, b) => (b[1].n - b[1].answered) - (a[1].n - a[1].answered) || b[1].n - a[1].n);
+    for (const [id, g] of rows) {
+      const it = IT[id], row = el('div', 'q' + (S.fix === id ? ' sel' : '')), bar = el('div', 'bar'), meta = el('div', 'meta');
+      row.append(el('div', 'txt', it.q), el('div', 'cnt', g.n + (g.n === 1 ? ' session' : ' sessions')));
+      for (const [k, c] of [['answered', 'var(--hit)'], ['partial', 'var(--part)'], ['missed', 'var(--miss)']]) {
+        const seg = el('i'); seg.style.width = (g[k] / g.n) * 100 + '%'; seg.style.background = c; bar.append(seg);
+      }
+      if (g.answered / g.n >= 0.8) meta.append(badge('answered ' + g.answered + '/' + g.n, 'c-ok'));
+      else {
+        const [cause, c] = Object.entries(g.causes).sort((a, b) => b[1].n - a[1].n)[0];
+        meta.append(badge(CAUSE[cause], 'c-' + cause), explain(cause, c, g));
+        const btn = el('button', 'mini', S.shipped.has(id) ? 'Fix published' : 'Fix this');
+        btn.disabled = S.shipped.has(id);
+        btn.onclick = () => openFix(id);
+        meta.append(btn);
+      }
+      meta.append(el('span', 'who', Object.entries(g.ua).sort((a, b) => b[1] - a[1]).map(([u, n]) => u.split('/')[0] + ' ' + n).join('  ·  ')));
+      row.append(bar, meta); box.append(row);
+    }
+    const warn = $('#warn'); warn.textContent = '';
+    const top = [...S.rep.conf.entries()].sort((a, b) => b[1] - a[1])[0];
+    warn.hidden = !top;
+    if (!top) return;
+    const [t, i] = top[0].split('>'), shared = IT[t].guess.filter((p) => IT[i].guess.includes(p));
+    warn.append(el('b', null, top[1] + (top[1] === 1 ? ' session' : ' sessions') + ' misread. '),
+      '"' + IT[t].q + '" was booked as "' + IT[i].q + '"' + (shared.length ? ': both send agents to ' + shared.join(', ') + ', so their requests can look identical.' : '.') +
+      (S.rep.per.has(t) ? '' : ' It never shows up as its own question.'));
+    if (!S.shipped.has(t) && !S.published.some((x) => x.id === t)) { const b = el('button', 'mini', 'Fix that question'); b.onclick = () => openFix(t); warn.append(b); }
+  }
+
+  function openFix(id) { S.fix = id; S.note = ''; renderAsked(); renderFix(); $('#fix').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+
+  function field(label, value, multi) {
+    const wrap = el('div'), lab = el('label', null, label), inp = el(multi ? 'textarea' : 'input');
+    const id = 'f-' + label.split(' ')[0].toLowerCase();
+    inp.id = id; lab.htmlFor = id; inp.value = value; inp.spellcheck = false;
+    wrap.append(lab, inp);
+    return [wrap, inp];
+  }
+
+  function renderFix() {
+    const box = $('#fix'); box.textContent = '';
+    box.append(el('h2', null, 'Publish a fix'));
+    if (S.note) { box.append(el('p', 'note', S.note)); return; }
+    if (!S.fix) { box.append(el('p', 'hint', 'Press "Fix this" on any question agents could not answer.')); return; }
+    const it = IT[S.fix], g = S.rep.per.get(it.id);
+    box.append(el('p', 'qline', it.q));
+    const jsPath = it.guess.find((p) => S.pages[p] && S.pages[p].render === 'js');
+    if (jsPath) { // a rendering gap, not a content gap: new copy would not help
+      const pg = S.pages[jsPath];
+      box.append(el('p', 'hint', 'The answer already exists on ' + jsPath + ', but the page is assembled in the browser. Agents that read raw HTML get an empty shell, so writing new copy would not help. Serve the page as HTML instead.'));
+      box.append(el('div', 'raw', 'What agents receive:\n' + SHELL + '\n\nWhat people see after JavaScript runs:\n' + pg.text));
+      const b = el('button', null, 'Serve ' + jsPath + ' as static HTML');
+      b.onclick = () => {
+        pg.render = 'html'; S.shipped.add(it.id); S.published.push({ path: jsPath, id: it.id, day: S.day, how: 'now served as HTML' });
+        S.fix = null; S.note = jsPath + ' now ships its text in the HTML. Run the next day to see who finds it.';
+        toast(jsPath + ' is now server-rendered.'); renderAll(false);
+      };
+      box.append(b);
+      return;
+    }
+    const f = it.fix || { path: it.guess[0], title: (S.pages[it.guess[0]] || {}).title || 'Answer', add: '' };
+    const cur = S.pages[f.path];
+    const body = cur ? (cur.text.includes(f.add) ? cur.text : (cur.text + ' ' + f.add).trim()) : f.add;
+    const [pW, pIn] = field('Path', f.path), [tW, tIn] = field('Title', cur ? cur.title : f.title), [bW, bIn] = field('Page text (what agents will read)', body, true);
+    const checks = el('ul', 'checks'), disc = el('p', 'hint'), pub = el('button', null, 'Publish');
+    const update = () => {
+      const miss = missing(it.need, tIn.value + ' ' + bIn.value), p = pIn.value.trim();
+      checks.textContent = '';
+      for (const grp of it.need) checks.append(el('li', miss.includes(grp) ? '' : 'ok', 'says ' + grp.map((s) => '"' + s + '"').join(' or ')));
+      const valid = /^\/[a-z0-9\-/.]*$/i.test(p), known = S.pages[p] || it.guess.includes(p) || (g && g.nf[p]);
+      disc.textContent = !valid ? 'A path starts with / and uses letters, numbers, dashes and slashes.'
+        : known ? 'Agents already request ' + p + ', so they read the new text on their next visit.'
+        : p + ' is a new URL: agents only find it after a search crawler indexes it, and each operator crawls on its own schedule.';
+      pub.disabled = !valid;
+      pub.textContent = miss.length ? 'Publish anyway (' + (it.need.length - miss.length) + ' of ' + it.need.length + ' facts)' : 'Publish';
+    };
+    for (const x of [pIn, tIn, bIn]) x.addEventListener('input', update);
+    pub.onclick = () => {
+      const p = pIn.value.trim(), old = S.pages[p];
+      S.pages[p] = { title: tIn.value.trim() || p, text: bIn.value.trim(), render: 'html', idx: old ? old.idx : {} };
+      S.published.push({ path: p, id: it.id, day: S.day, how: old ? 'page updated' : 'new page' });
+      S.shipped.add(it.id); S.fix = null;
+      S.note = 'Published ' + p + '. Run the next day to see which agents find it.';
+      toast('Published ' + p); renderAll(false);
+    };
+    box.append(pW, tW, bW, checks, disc, pub);
+    update();
+  }
+
+  function renderPub() {
+    const box = $('#pub'); box.textContent = '';
+    if (!S.published.length) { box.append(el('p', 'hint', 'Nothing yet. Each fix shows which search indexes have picked it up and how many agents it answered today.')); return; }
+    for (const x of S.published) {
+      const pg = S.pages[x.path], row = el('div', 'pubrow'), chips = el('div', 'chips');
+      const wins = S.rep.bursts.filter((b) => b.it.id === x.id && b.paths.includes(x.path) && b.v.outcome === 'answered').length;
+      const status = x.day === S.day ? 'waiting for the next day' : 'answered ' + wins + ' agent' + (wins === 1 ? '' : 's') + ' today';
+      row.append(el('code', null, x.path), ' ', el('span', 'hint', x.how + ' on day ' + x.day + ' · ' + status));
+      for (const op of SEARCH_OPS) chips.append(el('span', 'chip' + (op in pg.idx ? ' on' : ''), (op in pg.idx ? '✓ ' : '… ') + op + ' index'));
+      row.append(chips); box.append(row);
+    }
+  }
+
+  function renderAll(animate) {
+    $('#day').textContent = 'Day ' + S.day;
+    renderKPIs(); renderChart(); renderTabs(); renderLog(animate); renderWho(); renderAsked(); renderFix(); renderPub();
+  }
+
+  $('#next').onclick = () => { S.day++; S.note = ''; step(); renderAll(true); };
+  $('#five').onclick = () => { for (let k = 0; k < 5; k++) { S.day++; step(); } S.note = ''; renderAll(true); };
+  $('#reset').onclick = () => { init(); toast('Back to day 1'); };
+  init();
+})();
+</script>
+</body>
+</html>

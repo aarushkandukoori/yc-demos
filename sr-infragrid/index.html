@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>twice: a toy memory that turns repeated clicks into suggested automations</title>
+<style>
+:root{--bg:#f4f1ea;--paper:#fffdf8;--soft:#f8f5ee;--ink:#1c1a17;--muted:#6f695f;--line:#e3ddd1;--acc:#d9480f;--bind:#0b7285;--str:#8a5a12;--weak:#c2410c;--ask:#6741d9;
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
+.wrap{max-width:1260px;margin-inline:auto;padding:0 20px}
+header.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding-top:22px}
+.brand{display:flex;gap:12px;align-items:center}
+.mark{position:relative;width:36px;height:24px}
+.mark i{position:absolute;top:0;left:0;width:24px;height:24px;border-radius:50%;border:2.5px solid var(--ink)}
+.mark i+i{left:12px;border-color:var(--acc)}
+h1{margin:0;font-size:24px;letter-spacing:-.03em;line-height:1}
+.tag{margin:3px 0 0;color:var(--muted)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--paper);padding:7px 12px;border-radius:8px}
+button:hover{border-color:#cbbfa9}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.nudge{animation:nudge 1.8s ease-in-out infinite}
+@keyframes nudge{50%{box-shadow:0 0 0 5px rgba(217,72,15,.22)}}
+.pressed{transform:scale(.96)}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.how div{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--muted);font-size:12.5px}
+.how b{display:block;color:var(--ink);font-size:13px;margin-bottom:2px}
+#hint{margin:12px 0 0;padding:9px 12px;border-radius:8px;background:#fff1e6;border:1px solid #ffd3b0;color:#7a2e0b;font-size:13px}
+#hint code{font:12px var(--mono)}
+main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;margin-top:12px;align-items:start}
+.win{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:600px;overflow:hidden}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--soft)}
+.dots{flex:none}
+.dots i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#dcd4c4;margin-right:4px}
+.tabs{display:flex;gap:4px}
+.tabs button{border:0;background:none;padding:5px 10px;color:var(--muted)}
+.tabs button.on{background:var(--ink);color:#fff}
+.tabs small{background:var(--acc);color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:5px}
+.rec{margin-left:auto;font:11.5px var(--mono);color:var(--muted);text-align:right}
+.rec.on::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#e03131;margin-right:6px;animation:blink 1.5s infinite}
+@keyframes blink{50%{opacity:.2}}
+.app{flex:1;overflow:auto}
+.win.busy .app,.win.busy .bar{pointer-events:none}
+.inbox{display:grid;grid-template-columns:230px 1fr;min-height:100%}
+.list{list-style:none;margin:0;padding:0;border-right:1px solid var(--line)}
+.list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 12px}
+.list button.sel{background:#f1ebdf}
+.list b{display:block;font-size:13px}
+.list button.unread b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-right:6px;vertical-align:1px}
+.list span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.read,.pane{padding:16px 18px}
+.read h3{margin:0 0 2px;font-size:16px}
+.from{color:var(--muted);font-size:12.5px;margin-bottom:10px}
+.read p{margin:0 0 14px;max-width:62ch}
+.lbl{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+textarea,input,select{width:100%;border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:#fff}
+textarea{resize:vertical}
+.acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.sent{background:#edf6f0;border:1px solid #cde5d5;border-radius:8px;padding:8px 10px;font-size:13px}
+.empty{color:var(--muted);padding:16px;font-size:13px}
+.row{display:flex;gap:8px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;background:#fff}
+.kv{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;font-size:13px;margin-bottom:12px}
+.kv span{color:var(--muted)}
+.err{color:#c92a2a;font-size:12.5px;margin:8px 0 0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500;font-size:12px}
+tr.new td{animation:hi 2s}
+@keyframes hi{from{background:#ffec99}}
+.form{display:grid;grid-template-columns:1.4fr 1fr .8fr 1fr auto;gap:6px;margin-top:12px}
+.toast{position:absolute;right:12px;bottom:12px;width:min(350px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;box-shadow:0 12px 30px rgba(40,30,10,.16);padding:12px 14px;font-size:13px;display:none;z-index:5}
+.toast.show{display:block;animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(8px);opacity:0}}
+.toast h4{margin:0 0 6px;font-size:13px}
+.toast p{margin:6px 0}
+.toast code{font:11.5px var(--mono)}
+.meter{height:6px;background:#f1ebdf;border-radius:4px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--acc)}
+.why{color:var(--muted);font:11.5px/1.4 var(--mono);margin:4px 0}
+.toast blockquote{margin:6px 0;padding:6px 9px;background:var(--soft);border-left:3px solid #e0d6c3;font-size:12.5px}
+.toast label{display:block;font:12px var(--mono);margin-top:8px}
+.toast input[readonly]{background:var(--soft);color:var(--muted)}
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.panel h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.panel h2 small{text-transform:none;letter-spacing:0;font-weight:400}
+.log{list-style:none;margin:0;padding:0;font:11.5px/1.5 var(--mono);height:190px;overflow:auto}
+.log li{padding:2px 0;border-bottom:1px dashed #ece5d8;overflow-wrap:anywhere}
+.log time{color:var(--muted);margin-right:6px}
+.log .who{display:inline-block;min-width:44px;color:var(--muted)}
+.log li.agent .who,.log li.agent code{color:var(--bind);font-weight:700}
+.log li.nav{opacity:.5}
+.log .obs{color:var(--muted)}
+.log li.note{color:var(--acc)}
+.legend{font-size:11.5px;color:var(--muted);margin:0 0 4px}
+.routine{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;margin-top:8px}
+.routine.flash{animation:fl 1.8s}
+@keyframes fl{from{box-shadow:0 0 0 4px #ffc078}}
+.routine header{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.routine header span{color:var(--muted);font-size:12px}
+.chips{margin:6px 0;display:flex;gap:4px;flex-wrap:wrap}
+.chip{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:1px 7px;color:var(--muted)}
+.chip.agent{border-color:#99d5dd;color:var(--bind)}
+pre.code{margin:6px 0 0;font:11.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:8px;padding:9px 10px;max-height:340px;overflow:auto}
+.code .k{color:#9c36b5}.code .f{font-weight:700}.code .s{color:var(--str)}.code .b{color:var(--bind)}
+.code .weak{color:var(--weak);text-decoration:underline dotted}.code .a{color:var(--ask);font-weight:700}.code .c{color:var(--muted);font-style:italic}
+.code .now{background:#ffec99;display:inline-block;width:100%}
+.changes{margin:6px 0 0;font-size:12px;color:var(--weak)}
+.pend{font-size:12.5px;color:var(--muted);margin:0}
+footer{margin:18px auto 30px;color:var(--muted);font-size:12.5px}
+#ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none;transition:transform .28s ease;display:none}
+#ghost span{font:10px var(--mono);background:var(--ink);color:#fff;padding:1px 5px;border-radius:4px}
+@media (max-width:980px){main,.how{grid-template-columns:1fr}.win{height:640px}}
+@media (max-width:620px){.inbox{grid-template-columns:1fr}.list{border-right:0}.form{grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i></div>
+    <div><h1>twice</h1><p class="tag">Show it a task twice. It offers to do the third.</p></div></div>
+  <div class="ctl">
+    <button id="demo" class="pri" title="Starts from a clean slate and does two refunds by hand">&#9654; Demonstrate 2 refunds</button>
+    <button id="fast">Speed: normal</button><button id="cap">&#9679; Capture on</button><button id="reset">Reset</button>
+  </div>
+</header>
+<section class="how wrap">
+  <div><b>1 &middot; Capture</b>Every click, app switch and typed value in the three fake apps is logged, together with what was on screen at that moment.</div>
+  <div><b>2 &middot; Compile</b>Finished tasks that line up are aligned step by step. Typed values that match something seen earlier become variables; the rest become constants.</div>
+  <div><b>3 &middot; Suggest</b>When a new task starts the same way, it offers to finish it, and pauses on any value it only has weak evidence for.</div>
+</section>
+<div class="wrap"><p id="hint" aria-live="polite"></p></div>
+<main class="wrap">
+  <section class="win" id="desk" aria-label="Simulated desktop">
+    <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><nav class="tabs" id="tabs"></nav><span class="rec" id="rec"></span></div>
+    <div class="app" id="app"></div>
+    <div class="toast" id="toast" aria-live="polite"></div>
+  </section>
+  <aside class="side">
+    <section class="panel"><h2>What it sees <small id="logc"></small></h2><ol class="log" id="log"></ol></section>
+    <section class="panel"><h2>What it remembers <small id="memc"></small></h2>
+      <p class="legend"><span style="color:var(--bind)">teal</span> = copied from an earlier step &middot; <span style="color:var(--str)">brown</span> = constant &middot; <span style="color:var(--weak)">dotted</span> = weak guess &middot; <span style="color:var(--ask)">ask</span> = runs disagree</p>
+      <div id="mem"></div></section>
+  </aside>
+</main>
+<footer class="wrap">Independent demo built by Aarush Kandukoori, inspired by Infragrid. Not affiliated with Infragrid.
+  Every person, order and address on this page is made up, and nothing leaves your browser.</footer>
+<div id="ghost" aria-hidden="true"><svg viewBox="0 0 16 16" width="18" height="18"><path d="M2 1l11 6.5-4.6 1.2L6.6 14z" fill="#1c1a17" stroke="#fff" stroke-width="1.2"/></svg><span></span></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+let RUN = 0, S;
+const sleep = ms => new Promise((ok, no) => { const my = RUN; setTimeout(() => (my === RUN ? ok() : no('reset')), ms * (S.fast ? 0.3 : 1)); });
+
+// ---------- a synthetic little shop: every person, order and address is made up ----------
+const ORDERS0 = [['A-1042', 'Priya Natarajan', 'Stoneware pour-over set', 42, 5], ['A-1057', 'Marcus Bell', 'Walnut desk tray', 18.5, 4],
+  ['A-1063', 'Dana Okafor', 'Linen floor lamp', 48, 6], ['A-1071', 'Lena Ortiz', 'Wool throw blanket', 64, 7], ['A-1080', 'Sam Whitaker', 'Brass bookends', 36, 5]];
+const MSGS0 = [
+  { id: 'm1', from: 'Priya Natarajan', email: 'priya.n@lumen.example', subj: 'Refund for order A-1042', body: 'Hi there, the pour-over set from order A-1042 arrived with a cracked carafe. Could I get a refund? Priya' },
+  { id: 'm2', from: 'Marcus Bell', email: 'marcus@harbor.example', subj: 'Order A-1057 refund', body: 'Hello, the desk tray in order A-1057 is the wrong size and I have already mailed it back. Please refund it. Marcus' },
+  { id: 'm3', from: 'Dana Okafor', email: 'd.okafor@acme.example', subj: 'Refund on order A-1063, shipping only', body: 'Hi, I love the lamp from order A-1063, but it showed up four days late. Could you refund just the shipping ($6.00)? Thanks, Dana' },
+  { id: 'm4', from: 'Lena Ortiz', email: 'lena@fernway.example', subj: 'Refund please: order A-1071', body: 'Hi, the throw blanket in order A-1071 pilled after one wash. I would like a refund for the whole order. Lena' },
+  { id: 'm5', from: 'Sam Whitaker', email: 'sam@kiln.example', subj: 'Two more seats for our team plan', body: 'Hey, can we add two seats before Friday? Same card as last time. Sam' }];
+const ROWS0 = [{ customer: 'Theo Park', order: 'A-1019', amount: '22.00', status: 'Replaced' }, { customer: 'Ines Duarte', order: 'A-1033', amount: '15.00', status: 'Refunded' }];
+const DEMO = [['m1', 'A-1042', '42.00', 'Priya Natarajan'], ['m2', 'A-1057', '18.50', 'Marcus Bell']];
+const replyText = (name, amt, ord) => `Hi ${name.split(' ')[0]}, your refund of $${amt} for order ${ord} is on its way. Sorry about the trouble!`;
+
+// ---------- vocabulary of the memory ----------
+const VAR = { 'inbox.open': 'msg', 'billing.find': 'order', 'billing.refund': 'refund', 'tracker.add': 'row', 'inbox.reply': 'reply', 'inbox.archive': null };
+const DRAFTS = { 'billing.find': ['order'], 'billing.refund': ['amt'], 'tracker.add': ['cust', 'tord', 'tamt', 'tst'], 'inbox.reply': ['reply'] };
+const STOP = new Set(('the and for you your with from this that have has was were are can could would please thanks thank there just get got our its not but all any ' +
+  'one two after before last same like already back hello hey into been very also some what when where which will want').split(' '));
+const TRUST = 3; // a number copied off the screen is trusted only after this many agreeing runs
+const toks = t => [...new Set((String(t).toLowerCase().match(/[a-z]+/g) || []).filter(w => w.length > 2 && !STOP.has(w)))];
+const N = v => { const s = String(v ?? '').trim().replace(/^\$/, ''); return /^\d+(\.\d+)?$/.test(s) ? (+s).toFixed(2) : s.toLowerCase(); };
+const isNum = v => /^\$?\d+(\.\d+)?$/.test(String(v ?? '').trim());
+const money = v => parseFloat(String(v).replace(/[$,\s]/g, ''));
+const msgOf = id => S.msgs.find(m => m.id === id);
+const note = t => S.log.push({ note: t });
+
+function reset() {
+  RUN++;
+  S = { app: 'inbox', openId: null, found: null, err: null, ok: true, newRow: -1, capture: S ? S.capture : true, fast: S ? S.fast : false,
+    busy: false, demo: false, stop: false, actor: 'you', log: [], ep: null, epN: 0, pending: [], routines: [], suggest: null, dismissed: 0,
+    draft: {}, review: null, running: null, dana: '', msgs: MSGS0.map(m => ({ ...m })), rows: ROWS0.map(r => ({ ...r })),
+    orders: Object.fromEntries(ORDERS0.map(([id, customer, item, total, ship]) => [id, { id, customer, item, total, ship, refunded: 0 }])) };
+  hideGhost(); renderAll();
+}
+
+// ---------- the three apps: every action goes through act(), whoever clicked ----------
+function act(key, a) {
+  let obs = {}, err = '', text;
+  const o = S.orders[S.found], m = msgOf(S.openId);
+  if (key === 'inbox.open') {
+    const x = msgOf(a.id); x.read = true; if (x.id !== S.openId) S.draft = {}; S.openId = x.id; text = `${x.subj} ${x.body}`;
+    const id = text.match(/A-\d{4}/);
+    obs = { from: x.from, ...(id && { orderId: id[0] }), firstName: x.from.split(' ')[0], email: x.email };
+  } else if (key === 'billing.find') {
+    const f = S.orders[a.orderId.trim().toUpperCase()];
+    if (!f) { S.found = null; err = a.orderId.trim() ? `No order "${a.orderId.trim()}".` : 'Type an order ID first.'; }
+    else { S.found = a.orderId = f.id; obs = { total: f.total.toFixed(2), shipping: f.ship.toFixed(2), orderId: f.id, customer: f.customer, item: f.item }; }
+  } else if (key === 'billing.refund') {
+    const x = money(a.amount), left = o ? o.total - o.refunded : 0;
+    if (!o) err = 'Find an order first.';
+    else if (!(x > 0) || x > left + 1e-9) err = left > 0 ? `Refund must be between 0.01 and ${left.toFixed(2)}.` : 'This order is already fully refunded.';
+    else { o.refunded += x; a.amount = x.toFixed(2); }
+  } else if (key === 'tracker.add') {
+    if (!a.customer.trim() || !a.order.trim()) err = 'Customer and order are required.';
+    else { if (isNum(a.amount)) a.amount = money(a.amount).toFixed(2); S.rows.push({ ...a }); }
+  } else if (key === 'inbox.reply') {
+    if (!m) err = 'Open a message first.'; else if (!a.text.trim()) err = 'Write a reply first.'; else m.reply = a.text = a.text.trim();
+  } else if (key === 'inbox.archive') {
+    if (!m) err = 'Open a message first.'; else { m.archived = true; S.openId = null; }
+  }
+  S.err = err ? { app: key.split('.')[0], text: err } : null; S.ok = !err;
+  S.newRow = key === 'tracker.add' && !err ? S.rows.length - 1 : -1;
+  if (!err) { (DRAFTS[key] || []).forEach(k => delete S.draft[k]); record({ key, args: a, obs, text, by: S.actor }); }
+  renderAll();
+}
+
+// ---------- capture: the event stream, cut into tasks (open a message ... archive it) ----------
+function record(ev) {
+  if (!S.capture) return;
+  ev.t = new Date().toLocaleTimeString([], { hour12: false });
+  S.log.push(ev);
+  if (ev.key === 'nav') return;
+  if (ev.key === 'inbox.open') { closeEp(); S.ep = { id: ++S.epN, steps: [ev], by: ev.by }; }
+  else if (S.ep) { S.ep.steps.push(ev); if (ev.by === 'agent') S.ep.by = 'agent'; if (ev.key === 'inbox.archive') closeEp(); }
+  suggest();
+}
+function closeEp() {
+  const ep = S.ep; if (!ep) return; S.ep = null;
+  if (ep.steps.length < 3) { if (ep.steps.length > 1) note(`task ${ep.id}: only ${ep.steps.length} steps, not learned`); return; }
+  const rf = ep.steps.find(s => s.key === 'billing.refund');
+  learn(ep);
+  const home = S.routines.find(r => r.eps.includes(ep));
+  if (ep.steps[0].args.id === 'm3' && rf) { S.dana = N(rf.args.amount) === '6.00' ? 'right' : 'wrong'; S.danaPrior = home ? home.eps.length - 1 : 0; }
+}
+
+// ---------- memory: align tasks that look alike, then compile them ----------
+function lcs(a, b) {
+  const T = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) T[i][j] = a[i] === b[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
+  const out = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length;) { if (a[i] === b[j]) { out.push(a[i]); i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) i++; else j++; }
+  return out;
+}
+function align(skel, steps) { // latest matching step wins, so a retried search counts once
+  const out = []; let j = steps.length;
+  for (let i = skel.length - 1; i >= 0; i--) { do j--; while (steps[j].key !== skel[i]); out[i] = steps[j]; }
+  return out;
+}
+function learn(ep) {
+  const keys = ep.steps.map(s => s.key), sim = k => lcs(k, keys).length / Math.max(k.length, keys.length);
+  const best = S.routines.map(r => [r, sim(r.skel)]).sort((x, y) => y[1] - x[1])[0];
+  if (best && best[1] >= 0.7) {
+    const r = best[0], before = specs(r); r.eps.push(ep); compile(r);
+    const ch = changes(before, r); r.changes = ch.length ? `Run ${r.eps.length} changed it: ${ch.join('; ')}` : '';
+    flash(r); return note(`task ${ep.id} matched the ${r.name}, now ${r.eps.length} runs${ch.length ? '. ' + ch.join('; ') : ''}`);
+  }
+  const i = S.pending.findIndex(p => sim(p.steps.map(s => s.key)) >= 0.7);
+  if (i < 0) { S.pending.push(ep); return note(`task ${ep.id} remembered: ${keys.length} steps, seen once`); }
+  const r = { eps: [S.pending.splice(i, 1)[0], ep], changes: '' };
+  compile(r); S.routines.push(r); flash(r);
+  note(`tasks ${r.eps[0].id} and ${ep.id} line up: compiled the ${r.name} (${r.skel.length} steps)`);
+}
+const flash = r => { r.flash = true; setTimeout(() => { r.flash = false; renderSide(); }, 1800); };
+function sources(al, i) { // everything known before step i: typed values first, then what was on screen
+  const args = [], obs = [];
+  for (let j = 0; j < i; j++) {
+    const s = al[j], v = VAR[s.key]; if (!v) continue;
+    if (j) for (const k in s.args) args.push([`${v}.${k}`, s.args[k], 'arg']);
+    for (const k in s.obs) obs.push([`${v}.${k}`, s.obs[k], 'obs']);
+  }
+  return args.concat(obs);
+}
+function compile(r) {
+  r.skel = r.eps.slice(1).reduce((k, e) => lcs(k, e.steps.map(s => s.key)), r.eps[0].steps.map(s => s.key));
+  const al = r.eps.map(e => align(r.skel, e.steps)), sets = r.eps.map(e => new Set(toks(e.steps[0].text)));
+  r.keywords = toks(r.eps[0].steps[0].text).filter(w => sets.every(s => s.has(w))).slice(0, 4);
+  r.steps = r.skel.map((key, i) => {
+    const spec = {};
+    if (i) for (const k of new Set(al.flatMap(a => Object.keys(a[i].args)))) spec[k] = inferArg(al.map(a => ({ v: a[i].args[k], src: sources(a, i) })));
+    return { key, spec };
+  });
+  r.name = r.keywords.length ? `"${r.keywords[0]}" routine` : 'routine ' + r.skel.slice(1).map(k => k.split('.')[0]).join(' > ');
+}
+function inferArg(runs) {
+  const n = runs.length, vals = runs.map(r => String(r.v ?? ''));
+  if (vals.some(v => v.length > 30)) { const t = template(runs); if (t) return t; }
+  let cand = null;
+  for (const r of runs) { const c = r.src.filter(s => s[1] !== '' && N(s[1]) === N(r.v)).map(s => s[0]); cand = cand ? cand.filter(k => c.includes(k)) : c; }
+  if (cand.length) { // the same source explains every run: data flow (or a coincidence)
+    const kind = runs[0].src.find(s => s[0] === cand[0])[2];
+    return { type: 'bind', src: cand[0], n, weak: n < TRUST && isNum(vals[0]) && kind === 'obs' };
+  }
+  if (vals.every(v => N(v) === N(vals[0]))) return { type: 'const', value: vals[n - 1], n };
+  const tally = {};
+  runs.forEach(r => { const s = r.src.find(s => N(s[1]) === N(r.v)); const k = s ? s[0] : 'typed'; tally[k] = (tally[k] || 0) + 1; });
+  const def = Object.entries(tally).sort((x, y) => y[1] - x[1])[0][0];
+  return { type: 'ask', n, tally, def: def === 'typed' ? null : def, last: vals[n - 1], tpl: vals[n - 1].length > 30 ? template(runs.slice(-1)) : null };
+}
+function segs(text, src) { // cut on-screen values out of a sentence
+  const vals = src.filter(s => String(s[1]).length >= 3), out = []; let lit = '', i = 0;
+  while (i < text.length) {
+    let len = 0;
+    for (const s of vals) { const x = String(s[1]); if (x.length > len && text.substr(i, x.length).toLowerCase() === x.toLowerCase() && !/\w/.test(text[i - 1] || '') && !/\w/.test(text[i + x.length] || '')) len = x.length; }
+    if (!len) { lit += text[i++]; continue; }
+    const hit = text.substr(i, len).toLowerCase();
+    if (lit) out.push(lit); lit = '';
+    out.push(vals.filter(s => String(s[1]).toLowerCase() === hit).map(s => s[0])); i += len;
+  }
+  if (lit) out.push(lit);
+  return out;
+}
+function template(runs) {
+  const all = runs.map(r => segs(String(r.v ?? ''), r.src)), base = all[0];
+  if (!base.some(Array.isArray)) return null;
+  if (!all.every(s => s.length === base.length && s.every((p, i) => (Array.isArray(p) ? Array.isArray(base[i]) : p === base[i])))) return null;
+  const parts = base.map((p, i) => (typeof p === 'string' ? p : all.reduce((acc, s) => acc.filter(k => s[i].includes(k)), p)[0]));
+  return parts.includes(undefined) ? null : { type: 'tpl', parts, n: runs.length };
+}
+const tallyText = a => Object.entries(a.tally).map(([k, c]) => `${c}x ${k}`).join(', ');
+const desc = a => (a.type === 'bind' ? a.src + (a.weak ? ' (weak)' : '') : a.type === 'const' ? `"${a.value}"` : a.type === 'tpl' ? 'template' : `ask (${tallyText(a)})`);
+function specs(r) { const o = {}; r.steps.forEach(s => Object.entries(s.spec).forEach(([k, a]) => (o[`${VAR[s.key]}.${k}`] = desc(a)))); return o; }
+function changes(b, r) { const a = specs(r); return Object.keys(a).filter(k => b[k] && b[k] !== a[k]).map(k => `${k} ${b[k]} -> ${a[k]}`); }
+
+// ---------- recall: score every routine against the task in progress ----------
+function suggest() {
+  S.suggest = null; const ep = S.ep;
+  if (!ep || S.busy || !S.capture || S.dismissed === ep.id) return;
+  const words = new Set(toks(ep.steps[0].text)), keys = ep.steps.map(s => s.key);
+  for (const r of S.routines) {
+    const ctx = r.keywords.length ? r.keywords.filter(k => words.has(k)).length / r.keywords.length : 0;
+    let m = 0; for (const k of keys) if (k === r.skel[m]) m++;
+    const conf = (0.7 * ctx + 0.3 * m / keys.length) * (1 - 0.5 ** r.eps.length); // each run halves the doubt
+    if (m < r.skel.length && conf >= 0.6 && (!S.suggest || conf > S.suggest.conf)) S.suggest = { r, ctx, m, k: keys.length, conf };
+  }
+}
+function ctxOf(ep) {
+  const c = {};
+  ep.steps.forEach((s, j) => { const v = VAR[s.key]; if (!v) return; if (j) for (const k in s.args) c[`${v}.${k}`] = s.args[k]; for (const k in s.obs) c[`${v}.${k}`] = s.obs[k]; });
+  return c;
+}
+function resolve(a, c) {
+  const fill = t => t.parts.map(p => (typeof p === 'string' ? p : c[p] ?? '')).join('');
+  if (a.type === 'bind') return c[a.src] == null ? { value: '', why: `${a.src} is not on screen`, check: true }
+    : { value: c[a.src], why: a.weak ? `= ${a.src}, matched in ${a.n}/${a.n} runs, but amounts can match by coincidence` : `= ${a.src} (${a.n}/${a.n} runs)`, check: a.weak };
+  if (a.type === 'const') return { value: a.value, why: `same in all ${a.n} runs` };
+  if (a.type === 'tpl') return { value: fill(a), why: `template, ${a.n}/${a.n} runs` };
+  return { value: a.def && c[a.def] != null ? c[a.def] : a.tpl ? fill(a.tpl) : a.last, why: `runs disagree: ${tallyText(a)}`, check: true };
+}
+
+// ---------- the agent replays a routine through the same buttons a person uses ----------
+const G = $('#ghost');
+function hideGhost() { G.style.display = 'none'; }
+async function reach(sel) {
+  const el = $(sel); if (!el) throw `could not find ${sel}`;
+  const pane = $('#app'), pr = pane.getBoundingClientRect(); let b = el.getBoundingClientRect();
+  if (pane.contains(el) && (b.top < pr.top || b.bottom > pr.bottom)) { pane.scrollTop += b.top - pr.top - pr.height / 3; b = el.getBoundingClientRect(); } // scroll the app pane only, never the page
+  G.style.display = 'block'; G.lastChild.textContent = S.actor === 'agent' ? 'agent' : 'demo';
+  G.style.transform = `translate(${b.left + Math.min(b.width / 2, 40)}px, ${b.top + b.height / 2}px)`;
+  await sleep(220); return el;
+}
+async function type(sel, text) {
+  const el = await reach(sel); el.focus({ preventScroll: true }); text = String(text ?? '');
+  if (el.tagName === 'SELECT') el.value = text;
+  else { el.value = ''; for (const ch of text) { el.value += ch; await sleep(text.length > 40 ? 5 : 16); } }
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+async function press(sel) {
+  const el = await reach(sel); el.classList.add('pressed'); await sleep(90);
+  if (S.stop) throw 'you stopped it';
+  el.click(); await sleep(110);
+}
+async function perform(key, a) {
+  const app = key.split('.')[0];
+  if (S.app !== app) await press(`[data-tab="${app}"]`);
+  if (key === 'inbox.open') return press(`[data-msg="${a.id}"]`);
+  if (key === 'billing.find') { await type('#f-order', a.orderId); return press('#b-find'); }
+  if (key === 'billing.refund') { await type('#f-amt', a.amount); return press('#b-refund'); }
+  if (key === 'tracker.add') { await type('#t-cust', a.customer); await type('#t-ord', a.order); await type('#t-amt', a.amount); await type('#t-st', a.status); return press('#t-add'); }
+  if (key === 'inbox.reply') { await type('#r-text', a.text); return press('#r-send'); }
+  if (key === 'inbox.archive') return press('#r-arch');
+}
+async function demo() {
+  reset(); S.capture = true; S.busy = S.demo = true; renderAll();
+  try {
+    for (const [id, ord, amt, cust] of DEMO) {
+      await perform('inbox.open', { id }); await sleep(350);
+      await perform('billing.find', { orderId: ord });
+      await perform('billing.refund', { amount: amt });
+      await perform('tracker.add', { customer: cust, order: ord, amount: amt, status: 'Refunded' });
+      await perform('inbox.reply', { text: replyText(cust, amt, ord) });
+      await perform('inbox.archive', {});
+    }
+  } catch (e) { if (e === 'reset') return; note(`demo stopped: ${e}`); }
+  S.busy = S.demo = false; hideGhost(); suggest(); renderAll();
+}
+async function runAgent() {
+  const sg = S.suggest; if (!sg || S.busy) return;
+  const r = sg.r, ep = S.ep;
+  S.busy = true; S.stop = false; S.actor = 'agent'; S.suggest = null; S.running = { r, i: sg.m }; renderAll();
+  try {
+    for (let i = sg.m; i < r.skel.length; i++) {
+      if (S.stop) throw 'you stopped it';
+      S.running.i = i; renderSide(); renderToast();
+      const st = r.steps[i], c = ctxOf(ep);
+      const fields = Object.entries(st.spec).map(([k, a]) => { const f = { k, ...resolve(a, c) }; f.orig = f.value; return f; });
+      if (fields.some(f => f.check)) {
+        hideGhost();
+        const got = await new Promise(res => { S.review = { key: st.key, fields, res }; renderAll(); });
+        S.review = null; renderToast();
+        if (!got) throw 'you stopped it';
+        fields.forEach(f => { if (N(got[f.k]) !== N(f.orig)) { ep.corrected = true; note(`you changed ${VAR[st.key]}.${f.k}: ${f.orig} -> ${got[f.k]}`); } f.value = got[f.k]; });
+      }
+      await perform(st.key, Object.fromEntries(fields.map(f => [f.k, f.value])));
+      if (!S.ok) throw S.err ? S.err.text : 'a step failed';
+    }
+  } catch (e) {
+    if (e === 'reset') return;
+    note(`agent stopped (${e}). The rest is yours.`); S.dismissed = ep.id;
+  }
+  S.busy = false; S.actor = 'you'; S.running = null; hideGhost(); suggest(); renderAll();
+}
+
+// ---------- rendering ----------
+function renderAll() { renderTop(); renderApp(); renderSide(); renderToast(); }
+function hint() {
+  if (S.demo) return 'Demonstrating two refunds by hand. Watch <b>What it sees</b> fill up: nothing is learned until the second refund lines up with the first.';
+  if (S.review) return 'The agent paused because it is not sure about a value. Compare it with what the customer wrote, fix it if needed, then Continue.';
+  if (S.running) return 'The agent is replaying the routine through the same buttons you use. Its steps show in teal in the log.';
+  if (!S.capture) return 'Capture is paused: nothing is recorded, learned or suggested.';
+  const r = S.routines[0], dana = msgOf('m3');
+  if (!r) return S.pending.length ? 'Seen once. Do another refund the same way, or press <b>Demonstrate 2 refunds</b>.'
+    : 'Press <b>Demonstrate 2 refunds</b> to watch it learn, or do one yourself: open an email, find the order in Billing, refund it, log it in Tracker, reply, archive.';
+  if (!dana.archived) return S.openId !== 'm3' ? `Learned the ${esc(r.name)}. Now open <b>Dana Okafor</b>'s email: she only wants the shipping refunded.`
+    : S.suggest ? 'Press <b>Run it</b> and watch what it proposes for the refund amount.' : 'Finish Dana\'s refund by hand: she asked for $6.00 back.';
+  const amount = ((r.steps.find(s => s.key === 'billing.refund') || {}).spec || {}).amount;
+  const next = 'Try <b>Lena Ortiz</b> (a full refund) or <b>Sam Whitaker</b> (not a refund, so no suggestion).';
+  if (S.dana === 'wrong') return `Dana got the full total back: ${S.danaPrior} matching runs made <code>order.total</code> look like the rule. Reset to try again, or keep going.`;
+  if (amount && amount.type === 'ask') return `The runs now disagree on the refund amount, so it is asked every time. ${next}`;
+  return next;
+}
+function renderTop() {
+  $('#hint').innerHTML = hint();
+  $('#cap').innerHTML = S.capture ? '&#9679; Capture on' : '&#9675; Capture paused'; $('#cap').disabled = S.busy;
+  $('#fast').textContent = S.fast ? 'Speed: fast' : 'Speed: normal';
+  $('#demo').classList.toggle('nudge', !S.busy && !S.log.length);
+  const rec = $('#rec'); rec.className = 'rec' + (S.capture ? ' on' : '');
+  rec.textContent = !S.capture ? 'capture paused' : S.ep ? `recording task ${S.ep.id}: ${S.ep.steps.length} step${S.ep.steps.length > 1 ? 's' : ''}` : 'watching';
+  $('#desk').classList.toggle('busy', S.busy);
+}
+function renderApp() {
+  const unread = S.msgs.filter(m => !m.read && !m.archived).length;
+  $('#tabs').innerHTML = [['inbox', 'Inbox'], ['billing', 'Billing'], ['tracker', 'Tracker']].map(([k, l]) =>
+    `<button data-tab="${k}" class="${S.app === k ? 'on' : ''}">${l}${k === 'inbox' && unread ? `<small>${unread}</small>` : ''}</button>`).join('');
+  const er = S.err && S.err.app === S.app ? `<p class="err">${esc(S.err.text)}</p>` : '';
+  $('#app').innerHTML = (S.app === 'inbox' ? inboxV() : S.app === 'billing' ? billingV() : trackerV()).replace('<!--err-->', () => er);
+}
+const field = (id, k, label, ph) => `<input id="${id}" data-k="${k}" aria-label="${label}" placeholder="${ph}" value="${esc(S.draft[k] || '')}">`;
+function inboxV() {
+  const m = msgOf(S.openId), live = S.msgs.filter(x => !x.archived), done = S.msgs.length - live.length;
+  const list = live.map(x => `<li><button data-msg="${x.id}" class="${x.id === S.openId ? 'sel' : ''}${x.read ? '' : ' unread'}"><b>${esc(x.from)}</b><span>${esc(x.subj)}</span></button></li>`).join('');
+  const read = !m ? '<div class="empty">Open a message. Customer requests land here.</div><!--err-->'
+    : `<h3>${esc(m.subj)}</h3><div class="from">${esc(m.from)} &lt;${esc(m.email)}&gt;</div><p>${esc(m.body)}</p>
+      ${m.reply ? `<div class="sent"><b>Replied:</b> ${esc(m.reply)}</div>` : `<label class="lbl" for="r-text">Reply</label><textarea id="r-text" data-k="reply" rows="3" placeholder="Write a reply">${esc(S.draft.reply || '')}</textarea>`}
+      <div class="acts">${m.reply ? '' : '<button id="r-send" class="pri">Send reply</button>'}<button id="r-arch">Archive</button></div><!--err-->`;
+  return `<div class="inbox"><ul class="list">${list || '<li class="empty">Inbox zero.</li>'}${done ? `<li class="empty">${done} archived</li>` : ''}</ul><div class="read">${read}</div></div>`;
+}
+function billingV() {
+  const o = S.orders[S.found];
+  return `<div class="pane"><div class="row">${field('f-order', 'order', 'Order ID', 'Order ID, e.g. A-1042')}<button id="b-find" class="pri">Find</button></div>
+    ${o ? `<div class="card"><div class="kv"><span>Order</span><b>${o.id}</b><span>Customer</span><b>${esc(o.customer)}</b><span>Item</span><b>${esc(o.item)}</b>
+      <span>Total</span><b>$${o.total.toFixed(2)}</b><span>Shipping</span><b>$${o.ship.toFixed(2)}</b><span>Refunded</span><b>${o.refunded ? '$' + o.refunded.toFixed(2) : 'nothing yet'}</b></div>
+      <div class="row">${field('f-amt', 'amt', 'Refund amount', 'Refund amount')}<button id="b-refund" class="pri">Issue refund</button></div></div>` : '<div class="empty">Look up an order to refund it.</div>'}<!--err--></div>`;
+}
+function trackerV() {
+  const rows = S.rows.map((r, i) => `<tr class="${i === S.newRow ? 'new' : ''}"><td>${esc(r.customer)}</td><td>${esc(r.order)}</td><td>${r.amount ? '$' + esc(r.amount) : ''}</td><td>${esc(r.status)}</td></tr>`).join('');
+  return `<div class="pane"><table><thead><tr><th>Customer</th><th>Order</th><th>Amount</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="form">${field('t-cust', 'cust', 'Customer', 'Customer')}${field('t-ord', 'tord', 'Order', 'Order')}${field('t-amt', 'tamt', 'Amount', 'Amount')}
+    <select id="t-st" data-k="tst" aria-label="Status">${['Refunded', 'Replaced', 'Escalated'].map(s => `<option${S.draft.tst === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
+    <button id="t-add" class="pri">Add row</button></div><!--err--></div>`;
+}
+const kv = (o, max = 9) => Object.entries(o).slice(0, max).map(([k, v]) => { v = String(v); return esc(`${k}="${v.length > 26 ? v.slice(0, 25) + '...' : v}"`); }).join(' ');
+function renderSide() {
+  const log = $('#log');
+  log.innerHTML = S.log.slice(-80).map(e => e.note ? `<li class="note">${esc(e.note)}</li>`
+    : `<li class="${e.by}${e.key === 'nav' ? ' nav' : ''}"><time>${e.t}</time><span class="who">${e.by}</span><code>${e.key === 'nav' ? 'nav &gt; ' + e.args.to : e.key}</code> ${kv(e.args)}${Object.keys(e.obs).length ? ` <span class="obs">sees ${kv(e.obs, 4)}</span>` : ''}</li>`).join('')
+    || '<li class="note">Nothing yet. Click anything in the apps, or press Demonstrate.</li>';
+  log.scrollTop = log.scrollHeight;
+  const tasks = S.pending.length + S.routines.reduce((n, r) => n + r.eps.length, 0);
+  $('#logc').textContent = `${S.log.filter(e => e.key && e.key !== 'nav').length} actions`;
+  $('#memc').textContent = `${tasks} task${tasks === 1 ? '' : 's'}, ${S.routines.length} routine${S.routines.length === 1 ? '' : 's'}`;
+  $('#mem').innerHTML = (S.pending.length ? `<p class="pend">${S.pending.map(p => `Task ${p.id} (${p.steps.length} steps, ${esc(p.steps[0].obs.firstName)}) seen once.`).join(' ')} Repeat it and the shared steps compile.</p>` : '')
+    + (S.routines.map(card).join('') || (S.pending.length ? '' : '<p class="pend">Empty. Finish the same kind of task twice and it shows up here as code.</p>'));
+}
+function card(r) {
+  return `<article class="routine${r.flash ? ' flash' : ''}"><header><b>${esc(r.name)}</b><span>${r.eps.length} runs, numbers trusted after ${TRUST}</span></header>
+    <div class="chips">${r.eps.map(e => `<span class="chip ${e.by}">${esc(e.steps[0].obs.firstName)}, by ${e.by}${e.corrected ? ', corrected' : ''}</span>`).join('')}</div>
+    <pre class="code">${code(r)}</pre>${r.changes ? `<p class="changes">${esc(r.changes)}</p>` : ''}</article>`;
+}
+const val = a => a.type === 'bind'
+  ? `<span class="b${a.weak ? ' weak' : ''}" title="${esc(a.weak ? `equal to ${a.src} in ${a.n}/${a.n} runs, but a number seen fewer than ${TRUST} times, so the agent asks first` : `equal to ${a.src} in every run (${a.n}/${a.n})`)}">${a.src}</span>`
+  : a.type === 'const' ? `<span class="s" title="same in all ${a.n} runs and not copied from anywhere, so a constant">"${esc(a.value)}"</span>`
+  : a.type === 'tpl' ? `<span class="s" title="the same sentence in all ${a.n} runs once on-screen values are cut out">\`${a.parts.map(p => (typeof p === 'string' ? esc(p) : `<span class="b">\${${p}}</span>`)).join('')}\`</span>`
+  : `<span class="a" title="${esc(`runs disagree: ${tallyText(a)}`)}">ask(${a.def || '"' + esc(a.last.slice(0, 20)) + '"'})</span>`;
+const why = a => (a.type === 'bind' && a.weak ? ` <span class="c">// ${a.n} runs: data flow or coincidence?</span>` : a.type === 'ask' ? ` <span class="c">// ${esc(tallyText(a))}</span>` : '');
+function code(r) {
+  const now = S.running && S.running.r === r ? S.running.i : -1;
+  const out = [`<span class="c">// ${r.eps.length} runs aligned. Hover a value for its evidence.</span>`,
+    `<span class="k">on</span>(inbox.<span class="f">open</span>, msg =&gt; msg.mentions(${r.keywords.map(k => `<span class="s">"${esc(k)}"</span>`).join(', ')}), <span class="k">async</span> msg =&gt; {`];
+  r.steps.forEach((st, i) => {
+    if (!i) return;
+    const [app, verb] = st.key.split('.'), v = VAR[st.key], args = Object.entries(st.spec);
+    let s = `  ${v ? `<span class="k">const</span> ${v} = ` : ''}<span class="k">await</span> ${app}.<span class="f">${verb}</span>(`;
+    if (!args.length) s += ');';
+    else if (args.length === 1 && args[0][1].type !== 'tpl') s += `{ ${args[0][0]}: ${val(args[0][1])} });${why(args[0][1])}`;
+    else s += `{\n${args.map(([k, a]) => `    ${k}: ${val(a)},${why(a)}`).join('\n')}\n  });`;
+    out.push(`<span class="${i === now ? 'now' : ''}">${s}</span>`);
+  });
+  return out.concat('});').join('\n');
+}
+function renderToast() {
+  const t = $('#toast'), sg = S.suggest, rv = S.review; let h = '';
+  if (rv) {
+    const m = S.ep && msgOf(S.ep.steps[0].args.id);
+    h = `<h4>Paused before <code>${rv.key}</code></h4>${m ? `<blockquote>${esc(m.from)}: "${esc(m.body)}"</blockquote>` : ''}
+      ${rv.fields.map(f => `<label>${f.k}${f.check ? ' (check this)' : ''}<input data-rv="${f.k}" value="${esc(f.value)}"${f.check ? '' : ' readonly'}></label><div class="why">${esc(f.why)}</div>`).join('')}
+      <div class="acts"><button id="rv-go" class="go">Continue</button><button id="rv-stop">Stop, I will finish</button></div>`;
+  } else if (S.running) {
+    const r = S.running.r;
+    h = `<h4>Agent running the ${esc(r.name)}</h4><p class="why">step ${S.running.i} of ${r.skel.length - 1}: ${r.skel[S.running.i]}</p><div class="acts"><button id="ag-stop">Stop</button></div>`;
+  } else if (sg) {
+    const left = sg.r.skel.slice(sg.m), pct = Math.round(sg.conf * 100);
+    h = `<h4>Suggested: ${esc(sg.r.name)} &middot; ${pct}%</h4><div class="meter"><i style="width:${pct}%"></i></div>
+      <p>You have done this ${sg.r.eps.length} times. I can do the next ${left.length} steps: ${left.map(k => `<code>${k}</code>`).join(' &gt; ')}</p>
+      <div class="why">context ${sg.ctx.toFixed(2)} (mentions ${esc(sg.r.keywords.join(', '))}) &middot; on track ${sg.m}/${sg.k} &middot; ${sg.r.eps.length} runs</div>
+      <div class="acts"><button id="sg-run" class="go">Run it</button><button id="sg-no">Not now</button></div>`;
+  }
+  t.innerHTML = h; t.classList.toggle('show', !!h);
+}
+
+// ---------- wiring ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (S.busy && e.isTrusted && b.closest('#desk .bar, #app')) return;
+  const d = b.dataset, v = s => ($(s) || {}).value || '';
+  if (d.tab) { S.app = d.tab; S.err = null; record({ key: 'nav', args: { to: d.tab }, obs: {}, by: S.actor }); return renderAll(); }
+  if (d.msg) return d.msg === S.openId ? renderAll() : act('inbox.open', { id: d.msg }); // re-clicking the open email keeps the task going
+  const H = {
+    'b-find': () => act('billing.find', { orderId: v('#f-order') }),
+    'b-refund': () => act('billing.refund', { amount: v('#f-amt') }),
+    't-add': () => act('tracker.add', { customer: v('#t-cust'), order: v('#t-ord'), amount: v('#t-amt'), status: v('#t-st') }),
+    'r-send': () => act('inbox.reply', { text: v('#r-text') }),
+    'r-arch': () => act('inbox.archive', {}),
+    demo, reset,
+    cap: () => { S.capture = !S.capture; if (!S.capture) { S.ep = null; S.suggest = null; } renderAll(); },
+    fast: () => { S.fast = !S.fast; renderTop(); },
+    'sg-run': runAgent,
+    'sg-no': () => { S.dismissed = S.ep ? S.ep.id : 0; S.suggest = null; note('suggestion dismissed for this task'); renderAll(); },
+    'rv-go': () => S.review && S.review.res(Object.fromEntries([...document.querySelectorAll('[data-rv]')].map(i => [i.dataset.rv, i.value]))),
+    'rv-stop': () => S.review && S.review.res(null),
+    'ag-stop': () => { S.stop = true; },
+  };
+  if (H[b.id]) H[b.id]();
+});
+document.addEventListener('input', e => {
+  const k = e.target.dataset.k, rv = e.target.dataset.rv;
+  if (k) S.draft[k] = e.target.value;
+  if (rv && S.review) S.review.fields.find(f => f.k === rv).value = e.target.value;
+});
+document.addEventListener('keydown', e => {
+  const go = { 'f-order': '#b-find', 'f-amt': '#b-refund' }[e.target.id];
+  if (e.key === 'Enter' && go && !S.busy) $(go).click();
+});
+reset();
+</script>
+</body>
+</html>
