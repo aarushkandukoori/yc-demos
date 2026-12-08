@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Billpack - a toy bill-readiness engine</title>
+<style>
+  :root{
+    --paper:#f5f2eb; --card:#fffdf8; --ink:#1e1d1a; --mute:#6f6a60; --line:#e2dccf;
+    --ok:#2f7a4f; --okbg:#e5f2ea; --bad:#b4442c; --badbg:#f8e6e1; --warn:#9a6a12; --warnbg:#f7eed7;
+    --acc:#3b4a8c; --accbg:#e8eaf5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  .num,.mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+  header{display:flex;align-items:center;gap:16px;padding:18px 24px 6px}
+  header h1{font-size:19px;margin:0;letter-spacing:-.01em}
+  header h1 span{font-weight:400;color:var(--mute)}
+  header .sp{flex:1}
+  button{font:inherit;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:7px 12px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  button.ghost:hover{border-color:var(--ink)}
+  button:disabled{opacity:.4;cursor:default}
+  button.sm{padding:3px 8px;font-size:12px}
+  .intro{padding:0 24px 12px;color:var(--mute);max-width:980px}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:0 24px 14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .kpi b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+  .kpi small{color:var(--mute)}
+  main{display:grid;grid-template-columns:290px 1fr 370px;gap:14px;padding:0 24px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;min-width:0}
+  section h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  section h2 .sp{flex:1}
+  .doc{padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .3s}
+  .doc:hover{background:#faf6ec}
+  .doc.sel{background:var(--accbg);box-shadow:inset 3px 0 var(--acc)}
+  .doc.flash{background:#fff3c4}
+  .doc .t{font-weight:600;font-size:13px}
+  .doc .m{color:var(--mute);font-size:12px}
+  .src{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:9px;background:#efeae0;color:var(--mute);margin-right:4px;text-transform:uppercase;letter-spacing:.04em}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;margin:2px 3px 0 0}
+  .tag.ok{background:var(--okbg);color:var(--ok)} .tag.bad{background:var(--badbg);color:var(--bad)}
+  .tag.warn{background:var(--warnbg);color:var(--warn)} .tag.acc{background:var(--accbg);color:var(--acc)}
+  .tag.mute{background:#efeae0;color:var(--mute)}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:11px;text-align:left;color:var(--mute);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line)}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr.inv{cursor:pointer} tr.inv:hover td{background:#faf6ec} tr.inv.sel td{background:var(--accbg)}
+  td.r,th.r{text-align:right}
+  .pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
+  .pill.ready{background:var(--okbg);color:var(--ok)} .pill.blocked{background:var(--badbg);color:var(--bad)}
+  .pill.review{background:var(--warnbg);color:var(--warn)} .pill.wait{background:#efeae0;color:var(--mute)}
+  .pill.paid{background:var(--accbg);color:var(--acc)}
+  .bar{height:5px;background:#efeae0;border-radius:3px;margin-top:4px;overflow:hidden}
+  .bar i{display:block;height:100%}
+  .detail{padding:14px}
+  .detail h3{margin:0 0 2px;font-size:16px}
+  .detail .sub{color:var(--mute);font-size:12px;margin-bottom:12px}
+  .req{display:flex;gap:10px;padding:8px 0;border-top:1px dashed var(--line)}
+  .req .ic{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
+  .ic.ok{background:var(--ok)} .ic.bad{background:var(--bad)} .ic.miss{background:#c9c2b3}
+  .req .why{font-size:12px;color:var(--mute)}
+  .score{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+  .box{background:#faf6ec;border:1px solid var(--line);border-radius:9px;padding:10px;margin-top:12px;font-size:12.5px}
+  .empty{padding:30px 16px;color:var(--mute);text-align:center}
+  .lower{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 24px}
+  #log{height:210px;overflow:auto;padding:8px 14px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.6}
+  #log .ok{color:var(--ok)} #log .bad{color:var(--bad)} #log .warn{color:var(--warn)} #log .acc{color:var(--acc)}
+  .hist td{padding:6px 10px;font-size:12.5px}
+  .hist .cn{font-weight:600}
+  footer{padding:16px 24px 30px;color:var(--mute);font-size:12px;text-align:center}
+  @media (max-width:1100px){main,.lower{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Billpack <span>· turn finished work into a bill the customer will actually pay</span></h1>
+  <div class="sp"></div>
+  <button class="ghost" id="arrive">Simulate new email</button>
+  <button id="run">Run matcher</button>
+</header>
+<p class="intro">Six draft invoices sit in the books. The proof each customer's AP team demands (POs, signed work orders, lien waivers, timesheets, photos) is scattered across email, a field app and a shared drive. The matcher links each document to an invoice with a scored fuzzy join, checks it against that customer's rules, and predicts rejection risk from past outcomes. All data is synthetic.</p>
+
+<div class="kpis" id="kpis"></div>
+
+<main>
+  <section>
+    <h2>Scattered documents <span class="sp"></span><span id="doccount" class="mono"></span></h2>
+    <div id="docs"></div>
+  </section>
+  <section>
+    <h2>Draft invoices <span class="sp"></span><span class="mono" style="text-transform:none;letter-spacing:0">today: Nov 28, 2026</span></h2>
+    <table>
+      <thead><tr><th>Invoice</th><th>Customer / site</th><th class="r">Amount</th><th>Status</th><th class="r">P(reject)</th><th class="r">Cash ETA</th></tr></thead>
+      <tbody id="invs"></tbody>
+    </table>
+  </section>
+  <section>
+    <h2>Invoice detail</h2>
+    <div id="detail"><div class="empty">Click an invoice to see its checklist, linked evidence and match scores.</div></div>
+  </section>
+</main>
+
+<div class="lower">
+  <section>
+    <h2>Matcher log</h2>
+    <div id="log"></div>
+  </section>
+  <section>
+    <h2>Learned: P(AP rejects | requirement missing) <span class="sp"></span><span class="mono" style="text-transform:none;letter-spacing:0">updates on every submit</span></h2>
+    <table class="hist"><tbody id="hist"></tbody></table>
+  </section>
+</div>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Ontem. Not affiliated with Ontem. Every company, person and number on this page is made up.</footer>
+
+<script>
+const TODAY = '2026-11-28';
+const REQ_LABEL = {po:'Purchase order', workorder:'Signed work order', photos:'Site photos', payapp:'Pay application', lienwaiver:'Conditional lien waiver', timesheet:'Signed timesheet'};
+
+const CUSTOMERS = {
+  hal:{name:'Halvorsen Property Group', terms:30, late:6,  reqs:['po','workorder','photos']},
+  bri:{name:'Brightwater Builders',     terms:45, late:12, reqs:['po','payapp','lienwaiver']},
+  nor:{name:'Northgate Distribution',   terms:30, late:3,  reqs:['po','timesheet']}
+};
+
+const INVOICES = [
+  {id:'INV-2041', cust:'hal', job:'H-118', site:'Elm St. Plaza',      desc:'HVAC quarterly PM',            amount:4850,  date:'2026-11-14', po:'HPG-7731'},
+  {id:'INV-2042', cust:'hal', job:'H-121', site:'Riverside Lofts',    desc:'Roof leak repair',             amount:2310,  date:'2026-11-19', po:null},
+  {id:'INV-2043', cust:'bri', job:'B-0907',site:'Cedar Hollow School',desc:'Electrical rough-in, draw 3',  amount:38400, date:'2026-11-21', po:'BW-SUB-2210'},
+  {id:'INV-2044', cust:'bri', job:'B-0912',site:'Mill Race Clinic',   desc:'Fire alarm install, draw 1',   amount:12750, date:'2026-11-25', po:'BW-SUB-2231'},
+  {id:'INV-2045', cust:'nor', job:'N-55',  site:'Dock 4 Warehouse',   desc:'Forklift operators, wk 47',    amount:6624,  date:'2026-11-22', po:'NGD-PO-5480', rate:36},
+  {id:'INV-2046', cust:'nor', job:'N-58',  site:'Cross-dock East',    desc:'Pickers, wk 47',               amount:5148,  date:'2026-11-22', po:null, rate:33}
+];
+
+// Documents as they arrive from different systems. Most do NOT carry an invoice number.
+const DOCS = [
+  {id:'D1', src:'field app', type:'workorder', title:'Work order H-118, signed', from:'R. Patel (tech)', cust:'hal', job:'H-118', site:'Elm St. Plaza', date:'2026-11-14', signed:true},
+  {id:'D2', src:'field app', type:'photos', title:'6 photos, Elm St. Plaza', from:'R. Patel (tech)', cust:'hal', site:'Elm St. Plaza', date:'2026-11-14', count:6},
+  {id:'D3', src:'email', type:'po', title:'"PO for the Riverside leak"', from:'facilities@halvorsen.example', cust:'hal', site:'Riverside Lofts', date:'2026-11-18', amount:2310, poNo:'HPG-7790'},
+  {id:'D4', src:'field app', type:'workorder', title:'Work order H-121', from:'M. Ruiz (tech)', cust:'hal', job:'H-121', site:'Riverside Lofts', date:'2026-11-19', signed:false},
+  {id:'D5', src:'drive', type:'payapp', title:'Pay app #3, Cedar Hollow', from:'shared drive /pay-apps', cust:'bri', job:'B-0907', site:'Cedar Hollow School', date:'2026-11-21', amount:38400},
+  {id:'D6', src:'email', type:'lienwaiver', title:'Conditional waiver, Cedar Hollow', from:'ap@brightwater.example', cust:'bri', site:'Cedar Hollow School', date:'2026-11-22', amount:38400, signed:true},
+  {id:'D7', src:'drive', type:'payapp', title:'Pay app #1, Mill Race', from:'shared drive /pay-apps', cust:'bri', job:'B-0912', site:'Mill Race Clinic', date:'2026-11-25', amount:12750},
+  {id:'D8', src:'email', type:'lienwaiver', title:'Conditional waiver, Mill Race', from:'ap@brightwater.example', cust:'bri', site:'Mill Race Clinic', date:'2026-11-25', amount:11900, signed:true},
+  {id:'D9', src:'drive', type:'timesheet', title:'Timesheet wk 47, Dock 4', from:'shared drive /timesheets', cust:'nor', job:'N-55', site:'Dock 4 Warehouse', date:'2026-11-22', hours:184, signed:true},
+  {id:'D10',src:'drive', type:'timesheet', title:'Timesheet wk 47, Cross-dock', from:'shared drive /timesheets', cust:'nor', site:'Cross-dock East', date:'2026-11-22', hours:156, signed:false},
+  {id:'D11',src:'email', type:'coi', title:'Insurance certificate renewal', from:'certs@lakeline-insurance.example', cust:null, date:'2026-11-20'},
+  {id:'D12',src:'field app', type:'photos', title:'4 photos, Riverside Lofts', from:'M. Ruiz (tech)', cust:'hal', site:'Riverside Lofts', date:'2026-11-19', count:4},
+  {id:'D13',src:'email', type:'timesheet', title:'"Re: wk 47 hours, supervisor signed"', from:'ops@northgate.example', cust:'nor', date:'2026-11-23', hours:156, signed:true}
+];
+
+// New mail that lands when you click "Simulate new email".
+const ARRIVALS = [
+  {id:'D14',src:'email', type:'workorder', title:'"Signed WO for Riverside, sorry!"', from:'facilities@halvorsen.example', cust:'hal', job:'H-121', site:'Riverside Lofts', date:'2026-11-27', signed:true},
+  {id:'D15',src:'email', type:'lienwaiver', title:'Revised waiver, Mill Race', from:'ap@brightwater.example', cust:'bri', site:'Mill Race Clinic', date:'2026-11-28', amount:12750, signed:true},
+  {id:'D16',src:'email', type:'po', title:'"PO for cross-dock pickers"', from:'ops@northgate.example', cust:'nor', site:'Cross-dock East', date:'2026-11-28', amount:5148, poNo:'NGD-PO-5521'}
+];
+
+// Synthetic history: n = past invoices submitted with this requirement missing, k = how many AP rejected.
+const HIST = {
+  base:{n:312,k:12},
+  hal:{po:{n:24,k:22}, workorder:{n:31,k:25}, photos:{n:18,k:8}},
+  bri:{po:{n:12,k:10}, payapp:{n:15,k:13}, lienwaiver:{n:29,k:28}},
+  nor:{po:{n:20,k:14}, timesheet:{n:40,k:38}}
+};
+
+const S = {docs:DOCS.map(d=>({...d})), links:{}, sugg:{}, unmatchedWhy:{}, matched:false, sel:null, selDoc:null, sub:{}, arrivals:0, flash:null};
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money = n => '$' + Math.round(n).toLocaleString('en-US');
+const days = (a,b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const addDays = (d,n) => new Date(Date.parse(d) + n*864e5);
+const fmtDate = dt => dt.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+const rate = h => (h.k + 1) / (h.n + 2);           // Laplace-smoothed rejection rate
+let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const inv = id => INVOICES.find(i => i.id === id);
+
+// ---------- 1. fuzzy join: score a document against an invoice ----------
+function score(d, v){
+  const parts = []; let s = 0;
+  if (d.job && d.job === v.job){ s += 50; parts.push(['job','+50']); }
+  if (d.site && d.site === v.site){ s += 25; parts.push(['site','+25']); }
+  const dd = Math.abs(days(d.date, v.date));
+  if (dd <= 2){ s += 15; parts.push([`date ±${dd}d`,'+15']); } else if (dd <= 7){ s += 8; parts.push([`date ±${dd}d`,'+8']); }
+  if (d.amount && d.amount === v.amount){ s += 15; parts.push(['amount','+15']); }
+  if (d.cust && d.cust === v.cust){ s += 10; parts.push(['sender','+10']); }
+  return {s, parts};
+}
+const AUTO = 50, MARGIN = 15, SUGGEST = 25;
+
+function matchDoc(d){
+  if (S.links[d.id]?.mode === 'human' || S.unmatchedWhy[d.id] === 'unlinked by you') return null;
+  delete S.sugg[d.id]; delete S.unmatchedWhy[d.id];
+  const cands = INVOICES.filter(v => CUSTOMERS[v.cust].reqs.includes(d.type))
+    .map(v => ({inv:v.id, ...score(d, v)})).sort((a,b) => b.s - a.s);
+  if (!cands.length){ S.unmatchedWhy[d.id] = `no customer requires "${d.type}"`; delete S.links[d.id]; return {d, kind:'none'}; }
+  const [b, c2] = cands, margin = b.s - (c2 ? c2.s : 0);
+  if (b.s >= AUTO && margin >= MARGIN){ S.links[d.id] = {inv:b.inv, mode:'auto', s:b.s, parts:b.parts}; return {d, kind:'auto', b, margin}; }
+  delete S.links[d.id];
+  if (b.s >= SUGGEST){ S.sugg[d.id] = cands.filter(c => c.s >= SUGGEST && b.s - c.s < MARGIN); return {d, kind:'review', b, margin}; }
+  S.unmatchedWhy[d.id] = `best score ${b.s} < ${SUGGEST}`; return {d, kind:'none'};
+}
+
+// ---------- 2. per-customer rules: is the bill complete and correct? ----------
+function validate(d, v){
+  switch(d.type){
+    case 'po': return d.amount >= v.amount ? [true, `${d.poNo} covers ${money(d.amount)}`] : [false, `PO ${money(d.amount)} < invoice`];
+    case 'workorder': return d.signed ? [true, `signed, ${d.from}`] : [false, 'not signed by customer'];
+    case 'photos': return d.count >= 2 ? [true, `${d.count} photos`] : [false, 'need 2+ photos'];
+    case 'payapp': return d.amount === v.amount ? [true, `${money(d.amount)} matches`] : [false, `${money(d.amount)} ≠ invoice`];
+    case 'lienwaiver':
+      if (!d.signed) return [false, 'unsigned'];
+      return d.amount === v.amount ? [true, `signed, ${money(d.amount)}`] : [false, `waiver ${money(d.amount)} ≠ invoice ${money(v.amount)}`];
+    case 'timesheet': {
+      const billed = d.hours * v.rate;
+      if (billed !== v.amount) return [false, `${d.hours}h × $${v.rate} = ${money(billed)} ≠ ${money(v.amount)}`];
+      return d.signed ? [true, `${d.hours}h × $${v.rate}, supervisor signed`] : [false, 'hours match, no supervisor signature'];
+    }
+  }
+  return [false, 'unknown'];
+}
+
+function evaluate(v){
+  const linked = S.docs.filter(d => S.links[d.id]?.inv === v.id);
+  const reqs = CUSTOMERS[v.cust].reqs.map(r => {
+    if (r === 'po' && v.po) return {r, st:'ok', why:`${v.po} on file in ERP`};
+    const ds = linked.filter(d => d.type === r);
+    if (!ds.length) return {r, st:'miss', why:'no document linked'};
+    const res = ds.map(d => [d, ...validate(d, v)]);
+    const good = res.find(x => x[1]);
+    return good ? {r, st:'ok', why:good[2], doc:good[0].id} : {r, st:'bad', why:res[res.length-1][2], doc:res[res.length-1][0].id};
+  });
+  const failing = reqs.filter(q => q.st !== 'ok');
+  const pending = S.docs.some(d => (S.sugg[d.id] || []).some(c => c.inv === v.id));
+  // 3. risk model: independent failure modes, each with a rate learned from history
+  let keep = 1 - rate(HIST.base);
+  failing.forEach(q => keep *= 1 - rate(HIST[v.cust][q.r]));
+  const p = 1 - keep;
+  const c = CUSTOMERS[v.cust];
+  const eta = addDays(TODAY, c.terms + c.late + Math.round(p * 21));
+  let status = !S.matched ? 'wait' : failing.length ? (pending ? 'review' : 'blocked') : 'ready';
+  const sub = S.sub[v.id];
+  if (sub?.ok) status = 'paid';
+  return {reqs, failing, p, eta, status, linked, sub};
+}
+
+// ---------- rendering ----------
+function render(){
+  const ev = Object.fromEntries(INVOICES.map(v => [v.id, evaluate(v)]));
+  // KPIs
+  const sum = f => INVOICES.filter(v => f(ev[v.id])).reduce((a,v) => a + v.amount, 0);
+  const total = sum(() => true), ready = sum(e => e.status === 'ready'), blocked = sum(e => e.status === 'blocked' || e.status === 'review'), approved = sum(e => e.status === 'paid');
+  const exp45 = INVOICES.reduce((a,v) => { const e = ev[v.id]; const d = e.sub?.ok ? days(TODAY, e.sub.eta.toISOString().slice(0,10)) : days(TODAY, e.eta.toISOString().slice(0,10)); return a + (S.matched && d <= 45 ? v.amount * (e.sub?.ok ? 1 : 1 - e.p) : 0); }, 0);
+  $('kpis').innerHTML = [
+    ['Drafted', money(total), `${INVOICES.length} invoices`],
+    ['Ready to bill', money(ready), 'every rule passes'],
+    ['Blocked / needs review', money(blocked), 'missing or wrong proof'],
+    ['Approved by AP', money(approved), 'submitted and accepted'],
+    ['Expected cash, next 45d', S.matched ? money(exp45) : '-', 'amount × P(accept), by ETA']
+  ].map(([a,b,c]) => `<div class="kpi"><small>${a}</small><b>${b}</b><small>${c}</small></div>`).join('');
+
+  // documents
+  $('doccount').textContent = `${Object.keys(S.links).length}/${S.docs.length} linked`;
+  $('docs').innerHTML = S.docs.map(d => {
+    const L = S.links[d.id], sg = S.sugg[d.id];
+    let st = '<span class="tag mute">not matched yet</span>';
+    if (L) st = `<span class="tag ${L.mode === 'human' ? 'acc' : 'ok'}">→ ${L.inv} · ${L.mode === 'human' ? 'linked by you' : 'auto ' + L.s}</span>`;
+    else if (sg) st = `<span class="tag warn">needs review: ${sg.map(c => c.inv).join(' or ')}</span>`;
+    else if (S.unmatchedWhy[d.id]) st = `<span class="tag mute">unmatched: ${esc(S.unmatchedWhy[d.id])}</span>`;
+    return `<div class="doc ${S.selDoc === d.id ? 'sel' : ''} ${S.flash === d.id ? 'flash' : ''}" data-doc="${d.id}">
+      <div class="t"><span class="src">${d.src}</span>${esc(d.title)}</div>
+      <div class="m">${esc(d.from)} · ${fmtDate(new Date(d.date))}${d.job ? ' · job ' + d.job : ''}</div>${st}</div>`;
+  }).join('');
+
+  // invoices
+  const label = {wait:'not checked', ready:'ready', blocked:'blocked', review:'needs review', paid:'approved'};
+  $('invs').innerHTML = INVOICES.map(v => {
+    const e = ev[v.id], c = CUSTOMERS[v.cust];
+    const chips = S.matched && e.status !== 'paid' ? e.failing.map(q => `<span class="tag ${q.st === 'bad' ? 'bad' : 'mute'}">${REQ_LABEL[q.r]}</span>`).join('') : '';
+    const col = e.p > .5 ? 'var(--bad)' : e.p > .15 ? 'var(--warn)' : 'var(--ok)';
+    const eta = e.sub?.ok ? e.sub.eta : e.eta;
+    return `<tr class="inv ${S.sel === v.id ? 'sel' : ''}" data-inv="${v.id}">
+      <td><b class="mono">${v.id}</b><div class="m" style="color:var(--mute);font-size:12px">${esc(v.desc)}</div></td>
+      <td>${esc(c.name)}<div style="color:var(--mute);font-size:12px">${esc(v.site)} · job ${v.job}</div>${chips}</td>
+      <td class="r num">${money(v.amount)}</td>
+      <td><span class="pill ${e.status}">${label[e.status]}</span>${e.sub && !e.sub.ok ? '<div><span class="tag bad">rejected once</span></div>' : ''}</td>
+      <td class="r num">${S.matched && e.status !== 'paid' ? (e.p*100).toFixed(0) + '%<div class="bar"><i style="width:' + (e.p*100) + '%;background:' + col + '"></i></div>' : '-'}</td>
+      <td class="r num">${S.matched ? fmtDate(eta) : '-'}</td></tr>`;
+  }).join('');
+
+  renderDetail(ev);
+  // history table
+  $('hist').innerHTML = Object.entries(CUSTOMERS).map(([k,c]) =>
+    `<tr><td class="cn" colspan="3">${esc(c.name)} <span style="color:var(--mute);font-weight:400">· net ${c.terms}, pays ${c.late}d late on avg</span></td></tr>` +
+    c.reqs.map(r => { const h = HIST[k][r], p = rate(h);
+      return `<tr><td>${REQ_LABEL[r]} missing</td><td class="num r">${h.k}/${h.n} rejected</td><td style="width:42%"><div class="bar" style="height:7px;margin:0"><i style="width:${p*100}%;background:${p > .7 ? 'var(--bad)' : 'var(--warn)'}"></i></div></td></tr>`; }).join('')
+  ).join('') + `<tr><td>Everything present (baseline)</td><td class="num r">${HIST.base.k}/${HIST.base.n} rejected</td><td><div class="bar" style="height:7px;margin:0"><i style="width:${rate(HIST.base)*100}%;background:var(--ok)"></i></div></td></tr>`;
+}
+
+function renderDetail(ev){
+  if (!S.sel){ if (S.selDoc) $('detail').innerHTML = `<div class="empty">Selected ${S.selDoc}. Click an invoice to link it there by hand.</div>`; return; }
+  const v = inv(S.sel), e = ev[v.id], c = CUSTOMERS[v.cust];
+  if (!S.matched){ $('detail').innerHTML = `<div class="detail"><h3>${v.id}</h3><div class="sub">${esc(c.name)} · ${money(v.amount)}</div><div class="box">Run the matcher first. Nothing is linked to this invoice yet: the proof is still sitting in email, the field app and the drive.</div></div>`; return; }
+  const ic = {ok:'✓', bad:'!', miss:'·'};
+  const reqHtml = e.reqs.map(q => {
+    const L = q.doc && S.links[q.doc];
+    const sc = L && L.parts ? `<div class="score">${L.parts.map(p => `<span class="tag mute">${p[0]} ${p[1]}</span>`).join('')}</div>` : '';
+    const unl = L && !e.sub?.ok ? ` <button class="ghost sm" data-unlink="${q.doc}">unlink ${q.doc}</button>` : '';
+    return `<div class="req"><div class="ic ${q.st}">${ic[q.st]}</div><div><b>${REQ_LABEL[q.r]}</b>${q.doc ? ` <span class="mono" style="color:var(--mute)">${q.doc}</span>` : ''}${unl}<div class="why">${esc(q.why)}</div>${sc}</div></div>`;
+  }).join('');
+  const sugg = S.docs.filter(d => (S.sugg[d.id] || []).some(x => x.inv === v.id)).map(d => {
+    const x = S.sugg[d.id].find(x => x.inv === v.id), [ok, why] = validate(d, v);
+    return `<div class="box"><b>${d.id}</b> ${esc(d.title)}<div class="score">${x.parts.map(p => `<span class="tag mute">${p[0]} ${p[1]}</span>`).join('')}<span class="tag warn">score ${x.s}, ambiguous between ${S.sugg[d.id].map(y => y.inv).join(' / ')}</span></div>
+      <div style="margin:6px 0;color:${ok ? 'var(--ok)' : 'var(--bad)'}">If linked here: ${esc(why)}</div>
+      <button class="sm" data-accept="${d.id}">Link to ${v.id}</button></div>`;
+  }).join('');
+  const sd = S.selDoc && S.docs.find(d => d.id === S.selDoc);
+  const manual = !sd || e.sub?.ok || S.links[sd.id]?.inv === v.id ? '' : c.reqs.includes(sd.type)
+    ? `<div class="box">Selected <b>${sd.id}</b> in the document list. <button class="ghost sm" data-accept="${sd.id}">Link it here manually</button></div>`
+    : `<div class="box">Selected <b>${sd.id}</b> (${esc(sd.type)}), but ${esc(c.name)} does not ask for that document type.</div>`;
+  const sig = e.failing.map(q => q.r + q.st + (q.doc || '')).join('|');
+  const stuck = e.sub && !e.sub.ok && e.sub.sig === sig;
+  const sub = e.sub ? `<div class="box" style="border-color:${e.sub.ok ? 'var(--ok)' : 'var(--bad)'}">${e.sub.ok ? `Approved by ${esc(c.name)} AP. Paid around <b>${fmtDate(e.sub.eta)}</b>.` : `Rejected by AP: <b>${esc(e.sub.reason)}</b>. History updated. Fix it and resubmit.`}</div>` : '';
+  const btn = e.status === 'paid' ? '' : stuck ? `<button style="margin-top:12px;width:100%" disabled>Change the proof before resubmitting</button>` : `<button style="margin-top:12px;width:100%" data-submit="${v.id}">${e.failing.length ? `Submit anyway (${(e.p*100).toFixed(0)}% rejection risk)` : 'Submit bill to customer AP'}</button>`;
+  $('detail').innerHTML = `<div class="detail"><h3>${v.id} · ${money(v.amount)}</h3>
+    <div class="sub">${esc(c.name)} · ${esc(v.site)} · job ${v.job} · net ${c.terms}</div>
+    <div style="font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em">What this customer's AP requires</div>${reqHtml}${sugg}${manual}${sub}${btn}
+    <div class="box"><b>Why ${(e.p*100).toFixed(0)}%?</b> 1 - (1 - base ${(rate(HIST.base)*100).toFixed(0)}%)${e.failing.map(q => ` × (1 - ${(rate(HIST[v.cust][q.r])*100).toFixed(0)}% ${q.r})`).join('')}. ETA = today + net ${c.terms} + ${c.late}d usual lateness + risk × 21d rework.</div></div>`;
+}
+
+// ---------- log + actions ----------
+function log(msg, cls=''){ const el = $('log'); el.insertAdjacentHTML('beforeend', `<div class="${cls}">${msg}</div>`); el.scrollTop = el.scrollHeight; }
+function logMatch(r){
+  if (!r) return;
+  const d = r.d;
+  if (r.kind === 'auto') log(`${d.id} ${esc(d.type)} → ${r.b.inv}  score ${r.b.s} (${r.b.parts.map(p => p[0]).join(', ')}), margin ${r.margin}  AUTO-LINK`, 'ok');
+  else if (r.kind === 'review') log(`${d.id} ${esc(d.type)} → ${S.sugg[d.id].map(c => c.inv + ':' + c.s).join(' vs ')}  margin ${r.margin} < ${MARGIN}  HUMAN REVIEW`, 'warn');
+  else log(`${d.id} ${esc(d.type)} → nothing (${esc(S.unmatchedWhy[d.id])})`, '');
+}
+
+async function runMatcher(){
+  $('run').disabled = true; $('arrive').disabled = true; S.matched = false;
+  log(`--- matching ${S.docs.length} documents against ${INVOICES.length} invoices (auto ≥ ${AUTO} with margin ≥ ${MARGIN}, review ≥ ${SUGGEST}) ---`, 'acc');
+  for (const d of [...S.docs]){
+    S.flash = d.id; logMatch(matchDoc(d)); render();
+    await new Promise(r => setTimeout(r, 140));
+  }
+  S.matched = true; S.flash = null; render();
+  $('arrive').disabled = S.arrivals >= ARRIVALS.length;
+  const ev = INVOICES.map(evaluate);
+  log(`done: ${ev.filter(e => e.status === 'ready').length} ready, ${ev.filter(e => e.status === 'blocked').length} blocked, ${ev.filter(e => e.status === 'review').length} need review`, 'acc');
+  $('run').textContent = 'Re-run matcher'; $('run').disabled = false;
+}
+
+function arrive(){
+  const d = ARRIVALS[S.arrivals++];
+  if (!d) return;
+  S.docs.unshift({...d}); S.flash = d.id;
+  log(`new ${d.src} from ${esc(d.from)}: ${esc(d.title)}`, 'acc');
+  if (S.matched) logMatch(matchDoc(S.docs[0]));
+  render(); setTimeout(() => { S.flash = null; render(); }, 900);
+  if (S.arrivals >= ARRIVALS.length){ $('arrive').disabled = true; $('arrive').textContent = 'Inbox caught up'; }
+}
+
+function submit(id){
+  const v = inv(id), e = evaluate(v), c = CUSTOMERS[v.cust];
+  const rejected = rnd() < e.p;
+  e.failing.forEach(q => { const h = HIST[v.cust][q.r]; h.n++; if (rejected) h.k++; });
+  if (!e.failing.length){ HIST.base.n++; if (rejected) HIST.base.k++; }
+  if (rejected){
+    const reason = e.failing.length ? e.failing.map(q => `${REQ_LABEL[q.r]}: ${q.why}`).join('; ') : 'line item does not match their SOV';
+    S.sub[id] = {ok:false, reason, sig:e.failing.map(q => q.r + q.st + (q.doc || '')).join('|')};
+    log(`${id} submitted → REJECTED by ${esc(c.name)} AP (${esc(reason)}); rates updated`, 'bad');
+  } else {
+    S.sub[id] = {ok:true, eta:addDays(TODAY, c.terms + c.late)};
+    log(`${id} submitted → approved by ${esc(c.name)} AP${e.failing.length ? ' (lucky, despite missing proof)' : ''}; rates updated`, 'ok');
+  }
+  render();
+}
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-inv],[data-doc],[data-accept],[data-submit],[data-unlink]');
+  if (!t) return;
+  if (t.dataset.accept){
+    const d = t.dataset.accept;
+    S.links[d] = {inv:S.sel, mode:'human', s:null}; delete S.sugg[d]; delete S.unmatchedWhy[d];
+    log(`${d} linked to ${S.sel} by you (overrides matcher)`, 'acc'); S.selDoc = null;
+  } else if (t.dataset.unlink){
+    const d = t.dataset.unlink; delete S.links[d]; S.unmatchedWhy[d] = 'unlinked by you';
+    log(`${d} unlinked from ${S.sel}`, 'warn');
+  } else if (t.dataset.submit){ submit(t.dataset.submit); return; }
+  else if (t.dataset.inv){ S.sel = t.dataset.inv; }
+  else if (t.dataset.doc){ S.selDoc = S.selDoc === t.dataset.doc ? null : t.dataset.doc; const L = S.links[t.dataset.doc]; if (L) S.sel = L.inv; }
+  render();
+});
+$('run').onclick = runMatcher;
+$('arrive').onclick = arrive;
+log('13 documents waiting. Press "Run matcher".', 'acc');
+render();
+</script>
+</body>
+</html>

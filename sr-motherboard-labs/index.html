@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Triage Bench · diagnosis before dispatch (demo)</title>
+<style>
+:root{--bg:#f2efe7;--panel:#fffdf8;--ink:#1c2128;--mute:#6b7178;--line:#e3ded2;--acc:#b5470f;--ok:#2f7d4f;--warn:#c48a12;--bad:#b42318;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+.logo{font-weight:700;font-size:17px;letter-spacing:.2px}.logo span{color:var(--acc)}
+.sub{color:var(--mute);font-size:12.5px;font-family:var(--mono)}
+.kpis{margin-left:auto;display:flex;gap:20px}
+.kpi{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+.kpi b{display:block;font:600 18px var(--mono);color:var(--ink);letter-spacing:0}
+.hbtns{display:flex;gap:8px}
+button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--line);background:#fff;padding:6px 11px;color:var(--ink)}
+button:hover:not(:disabled){border-color:#c9c2b2;background:#faf7f0}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+button.pri:hover:not(:disabled){background:#333b45}
+button.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.acc:hover:not(:disabled){background:#9c3c0b}
+main{display:grid;grid-template-columns:250px minmax(0,1fr) 300px;gap:14px;padding:14px 22px;align-items:start}
+@media(max-width:1100px){main{grid-template-columns:1fr}.kpis{margin-left:0}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--mute);margin:0 0 10px;font-weight:600}
+h3{margin:0;font-size:18px}
+.mach{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid transparent;background:none;padding:8px;border-radius:8px;margin-bottom:2px}
+.mach.sel{background:#f3eee2;border-color:var(--line)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.mach .id{font:600 13px var(--mono)}.mach small{display:block;color:var(--mute);font-size:11.5px}
+.st{margin-left:auto;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;font-weight:600}
+.grid4{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:12px 0}
+.spark{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+.spark .t{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mute)}
+.spark .t b{font:600 12px var(--mono);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:11.5px var(--mono);padding:2px 7px;border-radius:5px;background:#f3eee2;border:1px solid var(--line)}
+.chip.hot{background:#fbe9e7;border-color:#efc4bd;color:#8a1c12}
+.tag{font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:1px 6px;border-radius:4px;color:#fff;font-weight:600;vertical-align:1px}
+.trace{font:12px/1.7 var(--mono);background:#1d232b;color:#d7dde4;border-radius:8px;padding:10px 12px;margin:12px 0}
+.trace div:before{content:"> ";color:#e39a6c}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);font-weight:600}
+.bar{height:7px;background:#ece7db;border-radius:4px;overflow:hidden;width:120px}
+.bar i{display:block;height:100%;background:var(--ink)}
+.pct{font:600 12.5px var(--mono);width:44px}
+tr.ruled td{color:#a0a4a8}tr.ruled .nm{text-decoration:line-through}
+.pb{font:10.5px var(--mono);color:var(--acc);margin-left:6px}
+.callout{border-left:3px solid var(--acc);background:#fbf3ec;padding:10px 12px;border-radius:0 8px 8px 0;margin:12px 0}
+.callout.good{border-color:var(--ok);background:#eef6f0}
+.callout.warn{border-color:var(--warn);background:#fbf5e6}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wo{border:1px dashed #b9b1a0;border-radius:10px;padding:12px 14px;margin-top:12px;background:#fff}
+.wo h4{margin:0 0 6px;font:600 13px var(--mono)}
+.wo ol{margin:6px 0 8px 18px;padding:0}.wo li{margin:2px 0}
+.kv{font-size:12.5px;color:var(--mute)}.kv b{color:var(--ink);font-weight:600}
+.log{font:12px/1.6 var(--mono);color:#4a5058;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.pbc{border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px;background:#fff}
+.pbc .h{display:flex;justify-content:space-between;align-items:center;font:600 12px var(--mono)}
+.pbc p{margin:4px 0 6px;font-size:12.5px}
+.feed{font-size:12px;color:#4a5058}.feed div{padding:5px 0;border-bottom:1px solid var(--line)}
+.empty{color:var(--mute);font-size:13px}
+.hint{font-size:12px;color:var(--mute)}
+footer{text-align:center;color:var(--mute);font-size:12px;padding:16px 22px 26px}
+.busy{animation:p 1s infinite}@keyframes p{50%{opacity:.4}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="logo">Triage<span>/</span>Bench</div>
+    <div class="sub">diagnose → test remotely → dispatch with context → learn a playbook → sweep the fleet</div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="hbtns">
+    <button id="sim" title="Inject a random fault into a healthy machine">+ Simulate fault</button>
+    <button id="reset">Reset</button>
+  </div>
+</header>
+<main>
+  <section class="card"><h2>Fleet · synthetic sample data</h2><div id="fleet"></div></section>
+  <section class="card" id="work"></section>
+  <aside>
+    <div class="card"><h2>Playbooks learned</h2><div id="pbs"></div></div>
+    <div class="card" style="margin-top:14px"><h2>Activity</h2><div class="feed" id="feed"></div></div>
+  </aside>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Motherboard Labs. Not affiliated with Motherboard Labs.</footer>
+<script>
+/* ---------- knowledge: evidence, machine kinds, candidate causes ---------- */
+const EV={OC:'Joint overcurrent faults',RIP:'Torque ripple out of band',TMP:'Motor temp climbing',FW:'Firmware changed < 48 h',PAR:'Config differs from golden',DRF:'Position error drifting',ENC:'Encoder glitches',CAN:'CAN bus timeouts',VLT:'Bus voltage sag',LID:'Lidar return quality low',LOC:'Localization confidence drops'};
+const EVD={OC:'fault log: E-J3-OC overcurrent x14 in the last 6 h',RIP:'torque ripple 9.8% (band is 4%)',TMP:'J3 motor temp +11 °C over the shift',FW:'servo-ctl 4.2.1 → 4.3.0 deployed 19 h ago',PAR:'config diff: payload_mass 12.0 → 18.5 kg vs golden',DRF:'position error drifted 0.4 → 1.9 mrad',ENC:'37 encoder CRC glitches since 06:00',CAN:'CAN node 0x21 timeouts in bursts of 6/min',VLT:'bus sagging to 43.1 V under load',LID:'front lidar return quality 61%',LOC:'localization confidence < 50% in aisles 7-9'};
+const KIND={arm:{label:'Palletizing arm',ev:['OC','RIP','TMP','FW','PAR','DRF','ENC','CAN']},
+            amr:{label:'Delivery AMR',ev:['CAN','VLT','ENC','LID','LOC','FW','PAR']},
+            fork:{label:'Autonomous forklift',ev:['CAN','VLT','ENC','LID','LOC','FW','PAR']}};
+const CHAN={arm:[{k:'cur',n:'J3 motor current',u:'A',base:8,noise:.6,amp:5,dir:1,ev:'OC',spiky:1},{k:'tmp',n:'J3 motor temp',u:'°C',base:52,noise:.8,amp:11,dir:1,ev:'TMP'},{k:'rip',n:'Torque ripple',u:'%',base:3.2,noise:.4,amp:6.5,dir:1,ev:'RIP',spiky:1},{k:'drf',n:'Position error',u:'mrad',base:.4,noise:.06,amp:1.5,dir:1,ev:'DRF'}],
+  mob:[{k:'vlt',n:'Bus voltage',u:'V',base:48,noise:.3,amp:5,dir:-1,ev:'VLT',spiky:1},{k:'can',n:'CAN timeouts',u:'/min',base:.3,noise:.25,amp:6,dir:1,ev:'CAN',spiky:1},{k:'lid',n:'Lidar return quality',u:'%',base:96,noise:1,amp:35,dir:-1,ev:'LID'},{k:'loc',n:'Localization confidence',u:'%',base:94,noise:1.5,amp:46,dir:-1,ev:'LOC',spiky:1}]};
+const CAT={software:'#2c5d9e',config:'#6b4fa0',calibration:'#1f7a73',controls:'#7a6a1f',hardware:'#b5470f'};
+const ALL=['arm','amr','fork'],MOB=['amr','fork'];
+const CAUSES=[
+ {id:'fw',name:'Servo firmware regression',cat:'software',kinds:['arm'],prior:3,lk:{FW:.9,RIP:.55,OC:.5,TMP:.25},remote:{label:'Roll back servo-ctl to 4.2.1',min:25}},
+ {id:'par',name:'Payload parameter mismatch',cat:'config',kinds:['arm'],prior:4,lk:{PAR:.9,OC:.7,DRF:.45},remote:{label:'Restore payload config from golden set',min:8}},
+ {id:'cal',name:'Encoder calibration offset',cat:'calibration',kinds:ALL,prior:3,lk:{DRF:.85,ENC:.45,RIP:.3},remote:{label:'Run auto-calibration routine',min:15}},
+ {id:'gain',name:'Velocity loop gains detuned',cat:'controls',kinds:['arm'],prior:2,lk:{RIP:.7,DRF:.5,OC:.35,PAR:.3},remote:{label:'Re-apply tuned gain profile',min:12}},
+ {id:'wd',name:'Bus watchdog misconfigured',cat:'config',kinds:ALL,prior:2,lk:{CAN:.6,FW:.5,PAR:.4},remote:{label:'Restore watchdog timeout to 50 ms',min:6}},
+ {id:'map',name:'Stale localization map',cat:'software',kinds:MOB,prior:4,lk:{LOC:.85,LID:.2},remote:{label:'Push refreshed site map',min:5}},
+ {id:'gbx',name:'Gearbox wear on joint 3',cat:'hardware',kinds:['arm'],prior:3,lk:{RIP:.8,TMP:.8,OC:.6,DRF:.3},
+  field:{hrs:3.5,parts:['J3 strain-wave reducer kit','Gear oil, 0.4 L','Flange seal set'],proc:['Lock out the cell and verify zero-energy state','Drain J3 gearbox oil, check for metal particles','Measure backlash at the J3 flange (limit 3 arcmin)','Replace the J3 reducer if over limit, refill, torque to spec','Run a 20-cycle verification and compare torque ripple to band']}},
+ {id:'can',name:'Loose CAN harness connector',cat:'hardware',kinds:ALL,prior:3,lk:{CAN:.9,ENC:.55,VLT:.15},
+  field:{hrs:1.5,parts:['C14 harness pigtail','Connector locking clips'],proc:['Power down and lock out the drive','Trace the harness from node 0x21 to the main controller','Reseat connector C14 and check pin retention','Measure bus termination (expect 60 Ω)','Replace the pigtail if pins are loose, then 30 min soak test']}},
+ {id:'bat',name:'Degraded battery cell',cat:'hardware',kinds:MOB,prior:2,lk:{VLT:.9,CAN:.3,ENC:.1},
+  field:{hrs:1,parts:['Spare 48 V pack','Pack return label'],proc:['Pull pack telemetry and log cell deltas','Swap in a charged spare pack','Capacity-test the removed pack on the bench','Tag for return if cell delta > 80 mV']}},
+ {id:'lid',name:'Contaminated lidar window',cat:'hardware',kinds:MOB,prior:3,lk:{LID:.9,LOC:.6},
+  field:{hrs:.75,parts:['Lens wipes + IPA','Spare lidar window (if scratched)'],proc:['Park the unit and lock out the drive','Clean the lidar window with a lint-free wipe and IPA','Inspect for scratches or film','Run lidar self-test, confirm return quality > 90%']}}
+];
+CAUSES.forEach(c=>c.base=c.prior);
+const DISPATCH_MIN=240; // typical downtime of a truck roll (travel + repair), minutes
+const byId=id=>CAUSES.find(c=>c.id===id);
+
+/* ---------- fleet (synthetic) ---------- */
+const SEED=[
+ {id:'PAL-04',kind:'arm',model:'PX-6 palletizer',site:'Riverside DC · cell 3',ev:['OC','RIP','TMP','FW'],truth:'gbx'},
+ {id:'AMR-12',kind:'amr',model:'Courier R2',site:'Northgate hub · floor 2',ev:['LOC','LID'],truth:'map'},
+ {id:'PAL-09',kind:'arm',model:'PX-6 palletizer',site:'Riverside DC · cell 8',ev:['PAR','OC','DRF'],truth:'par'},
+ {id:'FLT-02',kind:'fork',model:'LiftPilot 1.5t',site:'Harbor yard · bay B',ev:['CAN','ENC'],truth:'can'},
+ {id:'PAL-02',kind:'arm',model:'PX-6 palletizer',site:'Riverside DC · cell 1',watch:['PAR']},
+ {id:'PAL-06',kind:'arm',model:'PX-6 palletizer',site:'Riverside DC · cell 5',watch:['RIP','TMP']},
+ {id:'AMR-03',kind:'amr',model:'Courier R2',site:'Northgate hub · floor 1',watch:['LOC']},
+ {id:'AMR-07',kind:'amr',model:'Courier R2',site:'Northgate hub · floor 3',watch:[]},
+ {id:'FLT-05',kind:'fork',model:'LiftPilot 1.5t',site:'Harbor yard · bay D',watch:['CAN']},
+ {id:'FLT-08',kind:'fork',model:'LiftPilot 1.5t',site:'Harbor yard · bay A',watch:[]}
+];
+let S;
+const newInc=(ev,truth)=>({ev,truth,ruled:[],diag:false,trace:[],busy:null,wo:null,done:false,how:null,log:[]});
+function init(){
+  CAUSES.forEach(c=>c.prior=c.base);
+  S={sel:'PAL-04',playbooks:[],feed:[],wo:4100,pb:0,m:{resolved:0,remote:0,rolls:0,avoidable:0,prevented:0},
+     machines:SEED.map(s=>({id:s.id,kind:s.kind,model:s.model,site:s.site,watch:[...(s.watch||[])],risk:null,
+       inc:s.ev?newInc([...s.ev],s.truth):null,status:s.ev?'fault':'ok'}))};
+  feed('Shift start: 4 open faults across 10 machines.');
+  render();
+}
+const M=id=>S.machines.find(m=>m.id===id);
+function feed(t){S.feed.unshift(t);S.feed=S.feed.slice(0,9)}
+function seeded(seed){let a=0;for(const ch of seed)a=(a*31+ch.charCodeAt(0))>>>0;
+  return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const jac=(a,b)=>{const u=new Set([...a,...b]);if(!u.size)return 0;return a.filter(x=>b.includes(x)).length/u.size};
+
+/* ---------- the core: Bayesian ranking of causes ---------- */
+function bestPlaybook(c,ev,kind){
+  let best=null;
+  for(const p of S.playbooks){if(p.cause!==c.id||p.kind!==kind)continue;const j=jac(p.sig,ev);if(j>=.5&&(!best||j>best.j))best={id:p.id,j}}
+  return best;
+}
+function rank(m){
+  const inc=m.inc,keys=KIND[m.kind].ev;
+  const rows=CAUSES.filter(c=>c.kinds.includes(m.kind)).map(c=>{
+    let l=c.prior;                                       // prior = how often this cause showed up in service history
+    for(const k of keys){const q=c.lk[k]??.05;l*=inc.ev.includes(k)?q:1-q}  // likelihood of the observed signals
+    const pb=bestPlaybook(c,inc.ev,m.kind);if(pb)l*=1+3*pb.j;                // a matching playbook boosts the cause
+    const ruled=inc.ruled.includes(c.id);if(ruled)l*=.03;                    // remote test failed: nearly ruled out
+    return {c,l,pb,ruled};
+  });
+  const z=rows.reduce((s,r)=>s+r.l,0);rows.forEach(r=>r.p=r.l/z);
+  return rows.sort((a,b)=>b.p-a.p);
+}
+// value of a remote test = chance it fixes it x truck-roll downtime avoided, minus the test's own downtime
+function nextBest(rows){
+  const opts=rows.filter(r=>r.c.remote&&!r.ruled).map(r=>({r,save:Math.round(r.p*DISPATCH_MIN-r.c.remote.min)})).sort((a,b)=>b.save-a.save);
+  return opts.length&&opts[0].save>0?opts[0]:null;
+}
+
+/* ---------- actions ---------- */
+function runDiagnosis(m){
+  const inc=m.inc,rows=rank(m),pbs=rows.filter(r=>r.pb);
+  const lines=[`pulled 6 h of telemetry: 4 channels, ${4*2160} samples`,...inc.ev.map(k=>EVD[k]),
+    inc.ev.includes('PAR')?'config diff vs golden: 1 parameter changed':'config diff vs golden: clean',
+    `searched 412 service notes and ${S.playbooks.length} playbook${S.playbooks.length===1?'':'s'}`,
+    ...pbs.map(r=>`playbook ${r.pb.id} matches this signature (${Math.round(r.pb.j*100)}%) → boosting ${r.c.name.toLowerCase()}`),
+    `scored ${rows.length} candidate causes across software, config, calibration, controls, hardware`];
+  inc.diag='running';inc.trace=[];render();
+  lines.forEach((t,i)=>setTimeout(()=>{inc.trace.push(t);if(i===lines.length-1){inc.diag=true;inc.log.push('Diagnosis complete. Top cause: '+rows[0].c.name+' ('+Math.round(rows[0].p*100)+'%).')}render()},260*(i+1)));
+}
+function tryRemote(m,cid){
+  const inc=m.inc,c=byId(cid);inc.busy=cid;render();
+  setTimeout(()=>{inc.busy=null;
+    if(cid===inc.truth){inc.log.push(`${c.remote.label}: signals back in band. Fixed remotely.`);resolve(m,'remote',c)}
+    else{inc.ruled.push(cid);inc.log.push(`${c.remote.label}: no change in signals. Ruled out ${c.name.toLowerCase()}.`)}
+    render()},1100);
+}
+function dispatch(m){
+  const inc=m.inc,rows=rank(m),top=rows[0],alt=rows.find(r=>r!==top&&r.c.field&&!r.ruled);
+  inc.wo={id:'WO-'+(++S.wo),top,alt,ruled:inc.ruled.map(id=>byId(id)),skipped:rows.filter(r=>r.c.remote&&!r.ruled&&r.p>.1).map(r=>r.c)};
+  m.status='dispatched';inc.log.push(`${inc.wo.id} created and sent to the on-call technician.`);
+  feed(`${m.id}: dispatched ${inc.wo.id} (probable cause: ${top.c.name.toLowerCase()}).`);render();
+}
+function confirmField(m){
+  const inc=m.inc,t=byId(inc.truth);S.m.rolls++;
+  inc.log.push(`Technician finding: ${t.name}.`+(inc.wo.top.c.id!==t.id?' The work order hypothesis was wrong.':''));
+  if(!t.field){S.m.avoidable++;inc.log.push('This was fixable remotely: the truck roll was avoidable.')}
+  resolve(m,'field',t);render();
+}
+function resolve(m,how,c){
+  const inc=m.inc;inc.done=true;inc.how=how;m.status='ok';S.m.resolved++;if(how==='remote')S.m.remote++;
+  c.prior+=1;
+  let pb=S.playbooks.find(p=>p.cause===c.id&&p.kind===m.kind&&jac(p.sig,inc.ev)>=.75);
+  if(pb){pb.uses++;inc.log.push(`Reinforced playbook ${pb.id} (used ${pb.uses}x).`)}
+  else{pb={id:'PB-'+String(++S.pb).padStart(3,'0'),cause:c.id,kind:m.kind,sig:[...inc.ev],how,uses:1,from:m.id};S.playbooks.unshift(pb);inc.log.push(`New playbook ${pb.id}: this signature → ${c.name.toLowerCase()}.`)}
+  feed(`${m.id}: resolved ${how==='remote'?'remotely':'in the field'} (${c.name.toLowerCase()}). ${pb.id} saved.`);
+  sweep(pb);
+}
+function sweep(pb){
+  const hits=S.machines.filter(x=>x.kind===pb.kind&&x.status==='ok'&&!x.risk&&x.watch.length&&jac(pb.sig,x.watch)>=.3);
+  hits.forEach(x=>{x.risk={pb:pb.id,j:jac(pb.sig,x.watch),cause:pb.cause};x.status='risk'});
+  feed(hits.length?`Fleet sweep with ${pb.id}: ${hits.map(x=>x.id).join(', ')} show${hits.length===1?'s':''} an early version of this signature.`:`Fleet sweep with ${pb.id}: no other machine matches.`);
+}
+function prevent(m){
+  const c=byId(m.risk.cause);S.m.prevented++;
+  feed(`${m.id}: ${c.remote?c.remote.label.toLowerCase()+' applied remotely':'preventive inspection scheduled'} before failure (${m.risk.pb}).`);
+  m.risk=null;m.watch=[];m.status='ok';render();
+}
+function simulate(){
+  const pool=S.machines.filter(m=>m.status==='ok'&&(!m.inc||m.inc.done));
+  if(!pool.length){feed('Every machine already has an open item.');return render()}
+  const r=Math.random,m=pool[Math.floor(r()*pool.length)],cs=CAUSES.filter(c=>c.kinds.includes(m.kind));
+  let x=r()*cs.reduce((s,c)=>s+c.base,0),t=cs[0];for(const c of cs){x-=c.base;if(x<=0){t=c;break}}
+  let ev=KIND[m.kind].ev.filter(k=>r()<(t.lk[k]??.04));
+  Object.entries(t.lk).sort((a,b)=>b[1]-a[1]).forEach(([k])=>{if(ev.length<2&&KIND[m.kind].ev.includes(k)&&!ev.includes(k))ev.push(k)});
+  m.inc=newInc(ev,t.id);m.status='fault';m.risk=null;S.sel=m.id;
+  feed(`${m.id}: new fault raised (${ev.map(k=>k).join(', ')}). Hidden root cause drawn at random.`);render();
+}
+
+/* ---------- rendering ---------- */
+const STC={fault:['var(--bad)','fault'],dispatched:['var(--warn)','tech en route'],risk:['var(--warn)','at risk'],ok:['var(--ok)','healthy']};
+const tag=c=>`<span class="tag" style="background:${CAT[c.cat]}">${c.cat}</span>`;
+function spark(m,ch){
+  const inc=m.inc,r=seeded(m.id+ch.k+(inc?inc.ev.join(''):'')+(m.watch.join('')));
+  const active=inc&&!inc.done&&inc.ev.includes(ch.ev),fixed=inc&&inc.done&&inc.ev.includes(ch.ev),pre=!active&&!fixed&&m.watch.includes(ch.ev);
+  const lvl=active||fixed?1:pre?.35:0,n=48,cut=34,v=[];
+  for(let i=0;i<n;i++){const t=i/(n-1);const on=lvl&&!(fixed&&i>=cut);
+    const dev=on?ch.amp*Math.pow(t,1.6)*lvl+(ch.spiky&&r()<.14?ch.amp*.5*r()*lvl:0):0;
+    v.push(ch.base+(r()-.5)*ch.noise*2+ch.dir*dev)}
+  const lo=Math.min(...v,ch.base-ch.amp*.15),hi=Math.max(...v,ch.base+ch.amp*.15),W=230,H=44;
+  const pt=(y,i)=>`${(i/(n-1)*W).toFixed(1)},${(H-3-(y-lo)/(hi-lo)*(H-6)).toFixed(1)}`;
+  const col=active?'var(--bad)':pre?'var(--warn)':'var(--ok)';
+  const line=fixed?`<polyline fill="none" stroke="#c9a49e" stroke-width="1.6" points="${v.slice(0,cut+1).map(pt).join(' ')}"/><polyline fill="none" stroke="var(--ok)" stroke-width="1.8" points="${v.map(pt).slice(cut).join(' ')}"/>`
+    :`<polyline fill="none" stroke="${col}" stroke-width="1.6" points="${v.map(pt).join(' ')}"/>`;
+  const by=H-3-(ch.base-lo)/(hi-lo)*(H-6);
+  return `<div class="spark"><div class="t">${ch.n}<b>${v[n-1].toFixed(ch.base<5?1:0)} ${ch.u}</b></div>
+   <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${by}" y2="${by}" stroke="#d6d0c2" stroke-dasharray="3 3"/>${line}</svg></div>`;
+}
+function renderWork(){
+  const m=M(S.sel);if(!m)return '<p class="empty">Pick a machine from the fleet.</p>';
+  const inc=m.inc,[sc,sl]=STC[m.status],chans=CHAN[m.kind==='arm'?'arm':'mob'];
+  let h=`<div class="row" style="justify-content:space-between"><div><h3 style="font-family:var(--mono)">${m.id}</h3>
+    <div class="kv">${KIND[m.kind].label} · ${m.model} · ${m.site}</div></div>
+    <span class="st" style="color:${sc}">● ${sl}</span></div><div class="grid4">${chans.map(c=>spark(m,c)).join('')}</div>`;
+  if(m.risk){const c=byId(m.risk.cause);
+    h+=`<div class="callout warn"><b>Early signature match.</b> ${m.watch.map(k=>EV[k].toLowerCase()).join(' and ')} overlap ${Math.round(m.risk.j*100)}% with playbook ${m.risk.pb} (${c.name.toLowerCase()}). Act before it becomes downtime.
+      <div class="row" style="margin-top:8px"><button class="acc" data-act="prevent">${c.remote?'Apply fix remotely: '+c.remote.label.toLowerCase():'Schedule preventive inspection'}</button></div></div>`}
+  if(!inc||(inc.done&&!inc.log.length))return h+(m.risk?'':'<p class="empty">No open fault. Signals are inside their bands.</p>');
+  h+=`<h2 style="margin-top:4px">Observed signals</h2><div class="chips">${inc.ev.map(k=>`<span class="chip ${inc.done?'':'hot'}">${k} · ${EV[k]}</span>`).join('')}</div>`;
+  if(!inc.diag)h+=`<div class="row" style="margin-top:12px"><button class="pri" data-act="diag">Run diagnosis</button><span class="hint">Ranks every known cause before anyone gets in a truck.</span></div>`;
+  if(inc.diag)h+=`<div class="trace">${inc.trace.map(t=>`<div>${t}</div>`).join('')}${inc.diag==='running'?'<div class="busy">working…</div>':''}</div>`;
+  if(inc.diag===true){
+    const rows=rank(m),nb=nextBest(rows),open=!inc.done&&!inc.wo;
+    h+=`<h2>Ranked root causes</h2><table><tr><th>#</th><th>Cause</th><th>Posterior</th><th></th><th>Remote test</th></tr>${rows.map((r,i)=>`<tr class="${r.ruled?'ruled':''}">
+      <td class="pct">${i+1}</td><td><span class="nm">${r.c.name}</span> ${tag(r.c)}${r.pb?`<span class="pb">${r.pb.id}</span>`:''}${r.ruled?' <span class="hint">ruled out</span>':''}</td>
+      <td><div class="bar"><i style="width:${(r.p*100).toFixed(1)}%;background:${CAT[r.c.cat]}"></i></div></td><td class="pct">${Math.round(r.p*100)}%</td>
+      <td>${r.c.remote?`<button data-act="remote" data-c="${r.c.id}" ${!open||r.ruled||inc.busy?'disabled':''} class="${inc.busy===r.c.id?'busy':''}">${inc.busy===r.c.id?'running…':r.c.remote.label} · ${r.c.remote.min}m</button>`:'<span class="hint">field only</span>'}</td></tr>`).join('')}</table>`;
+    if(open){const top=rows[0];
+      h+=nb?`<div class="callout"><b>Next best action:</b> ${nb.r.c.remote.label.toLowerCase()} (${nb.r.c.remote.min} min). ${Math.round(nb.r.p*100)}% chance it fixes this, so expected downtime saved is about ${nb.save} min versus a ${DISPATCH_MIN} min truck roll.${nb.r!==top&&top.c.field?` The single most likely cause is hardware, but this test is cheap enough to run first.`:''}</div>`
+        :`<div class="callout"><b>Next best action: dispatch.</b> No remaining remote test is worth its downtime. Send a technician for ${top.c.name.toLowerCase()} with the procedure and parts below.</div>`;
+      h+=`<div class="row"><button class="${nb?'':'acc'}" data-act="dispatch" ${inc.busy?'disabled':''}>Dispatch technician with context</button></div>`}
+  }
+  if(inc.wo){const w=inc.wo,c=w.top.c,f=c.field||{hrs:1,parts:['None expected'],proc:['Connect a service laptop on site',c.remote.label+' locally','Run a verification cycle and confirm signals in band']};
+    h+=`<div class="wo"><h4>${w.id} · ${m.id} · ${m.site}</h4>
+     <div class="kv">Probable cause <b>${c.name}</b> (${Math.round(w.top.p*100)}%)${w.alt?` · if not, check <b>${w.alt.c.name.toLowerCase()}</b>`:''}</div>
+     <div class="kv">Ruled out remotely: <b>${w.ruled.length?w.ruled.map(x=>x.name.toLowerCase()).join(', '):'nothing tried'}</b>${w.skipped.length?` · <span style="color:var(--bad)">untested remote options: ${w.skipped.map(x=>x.name.toLowerCase()).join(', ')}</span>`:''}</div>
+     <div class="kv">Evidence: ${inc.ev.map(k=>EVD[k]).join('; ')}</div>
+     <ol>${f.proc.map(s=>`<li>${s}</li>`).join('')}</ol>
+     <div class="kv">Parts on the truck: <b>${f.parts.join(', ')}</b> · est. on site <b>${f.hrs} h</b></div>
+     ${inc.done?'':'<div class="row" style="margin-top:10px"><button class="pri" data-act="confirm">Technician on site: record finding</button></div>'}</div>`}
+  if(inc.done)h+=`<div class="callout good"><b>Resolved ${inc.how==='remote'?'remotely, no truck roll':'in the field'}.</b> The fix was written back as a playbook and the fleet was swept for the same signature.</div>`;
+  if(inc.log.length)h+=`<div class="log">${inc.log.map(t=>`<div>${t}</div>`).join('')}</div>`;
+  return h;
+}
+function render(){
+  const m=S.m,open=S.machines.filter(x=>x.inc&&!x.inc.done).length;
+  document.getElementById('kpis').innerHTML=[['Open faults',open],['Resolved remotely',m.resolved?Math.round(m.remote/m.resolved*100)+'%':'-'],['Truck rolls',m.rolls+(m.avoidable?` (${m.avoidable} avoidable)`:'')],['Playbooks',S.playbooks.length],['Failures pre-empted',m.prevented]].map(([k,v])=>`<div class="kpi"><b>${v}</b>${k}</div>`).join('');
+  document.getElementById('fleet').innerHTML=S.machines.map(x=>{const[c,l]=STC[x.status];
+    return `<button class="mach ${x.id===S.sel?'sel':''}" data-sel="${x.id}"><span class="dot" style="background:${c}"></span><span><span class="id">${x.id}</span><small>${KIND[x.kind].label}</small></span><span class="st" style="color:${c}">${l}</span></button>`}).join('');
+  document.getElementById('work').innerHTML=renderWork();
+  document.getElementById('pbs').innerHTML=S.playbooks.length?S.playbooks.map(p=>{const c=byId(p.cause);
+    return `<div class="pbc"><div class="h">${p.id} ${tag(c)}</div><p>${c.name}</p><div class="chips">${p.sig.map(k=>`<span class="chip">${k}</span>`).join('')}</div>
+    <div class="hint" style="margin-top:6px">from ${p.from} · ${p.how==='remote'?'remote fix':'field fix'} · used ${p.uses}x · raises this cause's odds on matching faults</div></div>`}).join('')
+    :'<p class="empty">None yet. Every resolved fault writes one here. It biases the next diagnosis and triggers a sweep of the fleet for the same signature.</p>';
+  document.getElementById('feed').innerHTML=S.feed.map(t=>`<div>${t}</div>`).join('');
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.sel){S.sel=b.dataset.sel;return render()}
+  const m=M(S.sel),a=b.dataset.act;
+  if(a==='diag')runDiagnosis(m);else if(a==='remote')tryRemote(m,b.dataset.c);else if(a==='dispatch')dispatch(m);
+  else if(a==='confirm')confirmField(m);else if(a==='prevent')prevent(m);
+});
+document.getElementById('sim').onclick=simulate;
+document.getElementById('reset').onclick=init;
+init();
+</script>
+</body>
+</html>
