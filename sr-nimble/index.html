@@ -1,485 +1,453 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lanehand - a toy freight quote desk</title>
+<title>Lanedesk - a toy quoting agent for an air freight desk</title>
 <style>
-  :root{
-    --bg:#f5f3ee; --panel:#fffdf9; --ink:#1c2228; --mute:#6b7178; --line:#e3ded4;
-    --acc:#1f6f5c; --acc2:#e6f2ee; --warn:#a8661a; --warn2:#fbf0df; --bad:#b42318; --bad2:#fdecea;
-    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
-  header{display:flex;align-items:center;gap:18px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
-  .logo{font-weight:800;letter-spacing:-.5px;font-size:19px}
-  .logo span{color:var(--acc)}
-  .tag{color:var(--mute);font-size:13px}
-  .ctl{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px}
-  .ctl input{accent-color:var(--acc);width:150px}
-  .ctl b{font-family:var(--mono);min-width:38px;display:inline-block}
-  main{display:grid;grid-template-columns:250px minmax(320px,1fr) minmax(360px,1.15fr);gap:14px;padding:14px 22px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-  .card h3{margin:0;padding:10px 14px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
-  .card h3 .r{margin-left:auto;text-transform:none;letter-spacing:0}
-  .msg{padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
-  .msg:hover{background:#faf7f1}
-  .msg.on{background:var(--acc2);box-shadow:inset 3px 0 0 var(--acc)}
-  .msg .who{font-weight:600;display:flex;justify-content:space-between;gap:6px}
-  .msg .sub{color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .pill{font-size:10.5px;padding:1px 7px;border-radius:99px;font-weight:600;white-space:nowrap}
-  .p-new{background:#eceae4;color:var(--mute)} .p-sent{background:var(--acc2);color:var(--acc)}
-  .p-hold{background:var(--warn2);color:var(--warn)} .p-stop{background:var(--bad2);color:var(--bad)}
-  .hint{padding:10px 14px;color:var(--mute);font-size:12px}
-  .mail{padding:12px 14px}
-  .mail .hd{font-size:12.5px;color:var(--mute);margin-bottom:8px}
-  .mail .hd b{color:var(--ink)}
-  .body{white-space:pre-wrap;font-size:13.5px;min-height:120px}
-  textarea{width:100%;min-height:170px;font:13px/1.5 var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px;background:#fff;resize:vertical}
-  mark{background:#fff1b8;border-radius:3px;padding:0 1px;transition:background .15s}
-  mark.hot,tr.hot td{background:#ffd76a}
-  .btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;color:var(--ink)}
-  .btn:hover{border-color:var(--acc)}
-  .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;padding:7px 14px;font-size:13px}
-  .btn.pri:disabled{opacity:.5;cursor:default}
-  select{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 6px;background:#fff}
-  table{width:100%;border-collapse:collapse;font-size:12.5px}
-  td{padding:5px 14px;border-top:1px solid var(--line);vertical-align:top}
-  td:first-child{color:var(--mute);width:34%}
-  td.v{font-family:var(--mono)}
-  .src{font-size:10.5px;padding:1px 6px;border-radius:4px;background:#eceae4;color:var(--mute);font-family:var(--mono);white-space:nowrap}
-  .src.e{background:#fff1b8;color:#7a5b00} .src.a{background:var(--warn2);color:var(--warn)}
-  .opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 14px}
-  .opt{border:1px solid var(--line);border-radius:8px;padding:9px 10px;cursor:pointer;position:relative}
-  .opt.rec{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
-  .opt .c{font-weight:600;font-size:12.5px}
-  .opt .p{font:700 18px var(--mono);margin:3px 0}
-  .opt .m{font-size:11.5px;color:var(--mute)}
-  .opt .badges{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
-  .opt .badges span{font-size:10px;background:#eceae4;border-radius:4px;padding:0 5px}
-  .opt.rec .badges .rb{background:var(--acc);color:#fff}
-  .lines{padding:0 14px 8px}
-  .lines div{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:3px 0;border-bottom:1px dashed var(--line)}
-  .lines div .amt{margin-left:auto;font-family:var(--mono)}
-  .checks{padding:8px 14px;display:flex;flex-direction:column;gap:5px}
-  .ck{display:flex;gap:8px;font-size:12.5px;align-items:flex-start}
-  .ck i{font-style:normal;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;flex:none;font-weight:700}
-  .ck.ok i{background:var(--acc2);color:var(--acc)} .ck.as i{background:var(--warn2);color:var(--warn)} .ck.st i{background:var(--bad2);color:var(--bad)}
-  .bar{height:6px;background:#eceae4;border-radius:3px;margin-top:3px;position:relative;width:180px}
-  .bar b{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--warn)}
-  .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
-  .gate{margin:4px 14px 12px;padding:10px 12px;border-radius:8px;display:flex;align-items:center;gap:10px;font-size:13px}
-  .gate.auto{background:var(--acc2)} .gate.hold{background:var(--warn2)} .gate.stop{background:var(--bad2)}
-  .gate .t{font-weight:700}
-  .gate .btns{margin-left:auto;display:flex;gap:6px}
-  pre.draft{margin:0 14px 14px;padding:10px 12px;background:#fbfaf6;border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;font:12.5px/1.5 var(--mono)}
-  .log{grid-column:1/-1;font:12px/1.6 var(--mono);padding:8px 14px;max-height:150px;overflow:auto}
-  .log div span{color:var(--mute)}
-  .steps{display:flex;gap:4px;padding:8px 14px;border-bottom:1px solid var(--line)}
-  .steps span{flex:1;text-align:center;font-size:10.5px;padding:3px 0;border-radius:4px;background:#eceae4;color:var(--mute);transition:all .2s}
-  .steps span.done{background:var(--acc);color:#fff}
-  .empty{padding:30px 14px;color:var(--mute);text-align:center}
-  footer{text-align:center;color:var(--mute);font-size:12px;padding:10px 22px 22px}
-  @media (max-width:1050px){main{grid-template-columns:1fr}.opts{grid-template-columns:1fr}}
+:root{--paper:#f4f1ea;--card:#fffdf8;--ink:#1e1c18;--mute:#6e685e;--line:#e2dccf;--acc:#1f6f5c;--accbg:#dcefe7;
+  --warn:#9a4a07;--warnbg:#fbeed8;--bad:#a8261b;--badbg:#fbe6e3;--hl:#fff0b0;--hl2:#ffd447;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+.brand{font-weight:750;font-size:17px;letter-spacing:-.01em}
+.brand small{display:block;font-weight:400;color:var(--mute);font-size:12px;letter-spacing:0}
+.spacer{flex:1}
+.stats{display:flex;gap:14px;font-size:12px;color:var(--mute)}
+.stats b{color:var(--ink);font-family:var(--mono)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer;color:var(--ink)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:#fff}
+.btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:7px 13px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.go{background:var(--acc);border-color:var(--acc)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.modeline{padding:7px 22px;font-size:12px;color:var(--mute);border-bottom:1px solid var(--line)}
+.modeline b{color:var(--ink)}
+main{display:grid;grid-template-columns:270px minmax(300px,1fr) minmax(400px,1.2fr);gap:14px;padding:14px 22px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 10px;font-weight:650}
+h3{font-size:12px;margin:16px 0 6px;color:var(--mute);font-weight:650}
+.mail{padding:9px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent;margin-bottom:4px}
+.mail:hover{background:#f6f2e8}
+.mail.sel{background:var(--accbg);border-color:#b9dccd}
+.mail.busy{outline:2px dashed var(--acc);outline-offset:-2px}
+.mail .who{display:flex;justify-content:space-between;font-weight:600;font-size:13px}
+.mail .who span{font-weight:400;color:var(--mute);font-size:11px}
+.mail .sub{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{display:inline-block;font-size:10.5px;font-weight:650;padding:1px 7px;border-radius:99px;margin-top:4px;background:#ece7dc;color:var(--mute)}
+.chip.sent{background:var(--accbg);color:var(--acc)}
+.chip.hold{background:var(--warnbg);color:var(--warn)}
+.chip.dg{background:var(--badbg);color:var(--bad)}
+.compose{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.compose input,.compose textarea{width:100%;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:7px;padding:7px;background:#fff;margin-bottom:6px}
+.compose textarea{height:120px;resize:vertical}
+.meta{font-size:12px;color:var(--mute);margin-bottom:8px}
+.meta b{color:var(--ink)}
+.body{white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13.5px}
+mark{background:var(--hl);border-radius:3px;padding:0 2px;transition:background .15s}
+mark.hot{background:var(--hl2);box-shadow:0 0 0 2px var(--hl2)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:11px;padding:5px 6px;border-bottom:1px solid var(--line)}
+td{padding:6px;border-bottom:1px solid #f0ebe0;vertical-align:top}
+tr.f{cursor:default}
+tr.f.hot td{background:#fff7d6}
+td.num,th.num{text-align:right;font-family:var(--mono);white-space:nowrap}
+.src{font-family:var(--mono);font-size:11px;color:var(--mute)}
+.miss{color:var(--bad);font-weight:600}
+.cw{background:#f7f4ec;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:12.5px;font-family:var(--mono);line-height:1.6}
+.cw .win{color:var(--acc);font-weight:700}
+tr.opt{cursor:pointer}
+tr.opt:hover td{background:#faf7f0}
+tr.opt.pick td{background:var(--accbg)}
+tr.opt.off{opacity:.45;cursor:not-allowed}
+.tag{display:inline-block;font-size:10px;font-weight:700;padding:0 5px;border-radius:4px;background:var(--accbg);color:var(--acc);margin-left:4px}
+.tag.bump{background:#e6e3fb;color:#3d3492}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+.row input[type=number]{width:70px;font:inherit;font-family:var(--mono);padding:4px 6px;border:1px solid var(--line);border-radius:6px}
+.checks{list-style:none;padding:0;margin:0;font-size:12.5px}
+.checks li{display:flex;gap:8px;padding:4px 0}
+.checks .i{width:18px;height:18px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;background:var(--acc)}
+.checks .i.no{background:var(--bad)}.checks .i.warn{background:#c77a12}
+.checks small{color:var(--mute);display:block}
+textarea.draft{width:100%;height:230px;font:13px/1.5 var(--mono);border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff;resize:vertical}
+textarea.draft[readonly]{background:#f7f4ec;color:#4a463f}
+.status{font-size:12px;margin-top:6px;color:var(--mute)}
+.status b{color:var(--ink)}
+.empty{color:var(--mute);font-size:13px;padding:30px 6px;text-align:center}
+.log{margin:0 22px 14px;background:#1d1c19;color:#d9d4c7;border-radius:12px;padding:12px 14px;font:12px/1.6 var(--mono);max-height:210px;overflow:auto}
+.log .t{color:#8b857a}.log .ok{color:#7fd1b0}.log .hd{color:#f0c36b}.log .bd{color:#f2a196}
+footer{padding:14px 22px 22px;font-size:12px;color:var(--mute);text-align:center}
+@media (max-width:1150px){main{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">lane<span>hand</span></div>
-  <div class="tag">Toy quote desk: rate request in, priced and cited reply out, sent only when it is safe.</div>
-  <div class="ctl">
-    <label for="thr">Auto-send if no assumption can move the price more than</label>
-    <input id="thr" type="range" min="0" max="40" step="1" value="10"><b id="thrv">10%</b>
+  <div class="brand">Lanedesk<small>toy quoting agent for an air freight desk, all data synthetic</small></div>
+  <div class="stats">
+    <span>auto-sent <b id="sAuto">0</b></span><span>waiting on you <b id="sHold">0</b></span><span>chases out <b id="sChase">0</b></span>
   </div>
+  <div class="spacer"></div>
+  <span style="font-size:12px;color:var(--mute)">Autonomy</span>
+  <div class="seg" id="levels"></div>
+  <button class="btn go" id="runBtn">Run agent on inbox</button>
+  <button class="btn ghost" id="resetBtn">Reset</button>
 </header>
+<div class="modeline" id="modeline"></div>
 
 <main>
-  <section class="card">
-    <h3>Inbox <span class="r"><button class="btn" id="reset">Reset</button></span></h3>
+  <section class="panel">
+    <h2>Inbox: rate requests</h2>
     <div id="inbox"></div>
-    <div class="hint">All senders, carriers, rates and accounts are synthetic. Click a request, or edit its text to watch the extraction and price react.</div>
-  </section>
-
-  <section class="card">
-    <h3>Request <span class="r"><select id="acctSel" title="Account"></select> <button class="btn" id="editBtn">Edit text</button></span></h3>
-    <div class="steps" id="steps"><span>read</span><span>extract</span><span>match account</span><span>price</span><span>gate</span></div>
-    <div class="mail">
-      <div class="hd" id="mailHd"></div>
-      <div class="body" id="mailBody"></div>
-      <textarea id="mailEdit" hidden spellcheck="false"></textarea>
+    <div class="compose">
+      <button class="btn ghost" id="composeToggle" style="width:100%">+ Paste your own request</button>
+      <div id="composeForm" hidden style="margin-top:8px">
+        <input id="cName" placeholder="Sender name, e.g. Dana Okafor">
+        <textarea id="cBody">Hi, can you quote 4 cartons of electronics from New York to Heathrow? 50 x 40 x 30 cm each, 62 kg total. FCA, ready Monday.</textarea>
+        <button class="btn" id="cAdd" style="width:100%">Add to inbox</button>
+      </div>
     </div>
-    <h3>Extracted fields <span class="r">hover a row to see where it came from</span></h3>
-    <table id="fields"></table>
   </section>
 
-  <section class="card" id="quoteCard">
-    <h3>Drafted quote <span class="r" id="laneTag"></span></h3>
-    <div id="quote"><div class="empty">Pick a request on the left.</div></div>
-  </section>
-
-  <section class="card log" id="log"></section>
+  <section class="panel" id="mid"><div class="empty">Select a request.</div></section>
+  <section class="panel" id="right"><div class="empty">The quote workspace appears here.</div></section>
 </main>
+
+<div class="log" id="log"><div class="t">agent log - press "Run agent on inbox", or open a request and work it by hand</div></div>
 
 <footer>Independent demo built by Aarush Kandukoori, inspired by Nimble. Not affiliated with Nimble.</footer>
 
 <script>
-// ---------- synthetic reference data ----------
-const PLACES = [
-  {c:'SHA', n:'Shanghai (PVG)', re:/\b(shanghai|pvg)\b/i},
-  {c:'CHI', n:'Chicago (ORD)', re:/\b([Cc]hicago|ORD)\b/},
-  {c:'FRA', n:'Frankfurt (FRA)', re:/\b([Ff]rankfurt|FRA)\b/},
-  {c:'NYC', n:'New York (JFK)', re:/\b(new york|jfk|nyc)\b/i},
-  {c:'YTN', n:'Yantian', re:/\b(yantian|shenzhen)\b/i},
-  {c:'LGB', n:'Long Beach', re:/\b(long beach|los angeles|lgb)\b/i},
-  {c:'NGB', n:'Ningbo', re:/\bningbo\b/i},
-  {c:'SAV', n:'Savannah', re:/\bsavannah\b/i},
-];
-const RATES = {
-  'AIR|SHA|CHI': {sheet:'AIR-SHA-CHI rev7', opts:[
-    {carrier:'Northline Air', rate:4.10, min:180, fuel:0.85, days:'3-4'},
-    {carrier:'Pacific Arc Cargo', rate:3.72, min:160, fuel:0.85, days:'5-6'},
-    {carrier:'Kestrel Consol', rate:3.35, min:150, fuel:0.85, days:'7-8', noDG:true}]},
-  'AIR|FRA|NYC': {sheet:'AIR-FRA-NYC rev3', opts:[
-    {carrier:'Northline Air', rate:2.65, min:140, fuel:0.62, days:'1-2'},
-    {carrier:'Atlantic Span', rate:2.30, min:120, fuel:0.62, days:'2-3'},
-    {carrier:'Kestrel Consol', rate:1.95, min:110, fuel:0.62, days:'4-5', noDG:true}]},
-  'LCL|YTN|LGB': {sheet:'LCL-YTN-LGB wk49', opts:[
-    {carrier:'Bluewake Lines', rate:64, days:'18-21'},
-    {carrier:'Harbor Pact Consol', rate:58, days:'21-24'},
-    {carrier:'Tidemark LCL', rate:49, days:'26-30'}]},
-  'FCL|NGB|SAV': {sheet:'FCL-NGB-SAV Dec', opts:[
-    {carrier:'Bluewake Lines', rate:3780, days:'32-35'},
-    {carrier:'Corran Ocean', rate:3450, days:'34-38'},
-    {carrier:'Tidemark Ocean', rate:3210, days:'38-42'}]},
-};
-const ACCOUNTS = {
-  'Halvorsen Outdoor': {margin:.14, minM:150, terms:'Net 30', inco:'FOB', density:150, pref:'Pacific Arc Cargo'},
-  'Brightwell Medical': {margin:.18, minM:250, terms:'Net 45', inco:'EXW', density:140, pref:'Northline Air'},
-  'Quinta Furniture':   {margin:.11, minM:120, terms:'Net 30', inco:'FOB', density:95,  pref:'Harbor Pact Consol'},
-};
-const DEFAULT_ACCT = {margin:.20, minM:200, terms:'Prepaid', inco:'FOB', density:167, pref:null, unknown:true};
-const SAMPLES = [
-  {from:'Mara Lind', addr:'m.lind@halvorsen.example', company:'Halvorsen Outdoor', subj:'Air quote SHA-ORD, stoves',
-   body:`Hi team,\n\nCould you quote air freight Shanghai to Chicago ORD please.\n14 cartons, 62x48x40 cm each, total 410 kg.\nCommodity: camping stoves (no fuel canisters).\nFOB Shanghai, cargo ready Jan 12.\n\nThanks,\nMara Lind\nHalvorsen Outdoor`},
-  {from:'Ilse Varga', addr:'i.varga@quinta.example', company:'Quinta Furniture', subj:'LCL Yantian > Long Beach',
-   body:`Hello,\n\nNeed a sea freight rate Yantian to Long Beach, about 6.5 cbm, 28 crates of dining chairs.\nCargo ready end of month.\n\nRegards,\nIlse Varga\nQuinta Furniture`},
-  {from:'Dr. Paul Okoye', addr:'p.okoye@brightwell.example', company:'Brightwell Medical', subj:'Urgent: 2 pallets FRA to JFK',
-   body:`Hi,\n\nPlease price 2 pallets by air Frankfurt to JFK, 380 kg gross.\nDevices contain lithium batteries (UN3481).\nEXW our Frankfurt warehouse, ready Dec 15.\n\nPaul Okoye\nBrightwell Medical`},
-  {from:'Teo Brandt', addr:'teo@calderhome.example', company:'Calder Home Goods', subj:'Rates please: 2x40HC NGB-SAV',
-   body:`Hi there,\n\nFound you through a referral. Can I get rates for 2x40HC Ningbo to Savannah, FOB.\nCommodity: household appliances. Ready Jan 5.\n\nTeo Brandt\nCalder Home Goods`},
-];
-
-// ---------- state ----------
-let msgs, cur = null, override = '', timer = null, logStart = Date.now();
-const $ = id => document.getElementById(id);
+const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const usd = n => 'USD ' + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
-const firstDays = d => parseInt(d, 10);
+const money = n => 'USD ' + Math.round(n).toLocaleString('en-US');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function log(t){
-  const s = ((Date.now() - logStart) / 1000).toFixed(1).padStart(6, ' ');
-  $('log').insertAdjacentHTML('afterbegin', `<div><span>t+${s}s</span>  ${t}</div>`);
-}
+/* ---------- synthetic rate cards: per-kg rates by weight break ---------- */
+const BREAKS = [0, 45, 100, 300, 500, 1000];
+const BREAK_LABEL = ['-45', '+45', '+100', '+300', '+500', '+1000'];
+const card = (carrier, transit, routing, min, rates, fsc, ssc, dg) => ({carrier, transit, routing, min, rates, fsc, ssc, dg});
+const LANES = {
+  'ORD-FRA': [card('Aster Cargo', 1, 'direct', 95, [7.10, 5.60, 4.45, 3.80, 3.30, 2.95], 1.05, 0.15, true),
+              card('Polaris Air', 2, 'via AMS', 90, [6.40, 5.10, 4.20, 3.55, 3.15, 2.90], 1.10, 0.15, false),
+              card('Kestrel Air Freight', 3, 'via KEF', 85, [5.90, 4.80, 3.95, 3.40, 3.05, 2.80], 1.20, 0.12, true)],
+  'LAX-NRT': [card('Aster Cargo', 2, 'via ANC', 110, [8.20, 6.30, 4.10, 2.75, 2.60, 2.45], 1.25, 0.15, true),
+              card('Polaris Air', 1, 'direct', 120, [8.90, 6.60, 3.60, 3.30, 3.10, 2.95], 1.20, 0.15, true),
+              card('Kestrel Air Freight', 3, 'via ICN', 95, [7.40, 5.90, 3.90, 3.20, 2.95, 2.70], 1.30, 0.12, false)],
+  'JFK-LHR': [card('Aster Cargo', 1, 'direct', 85, [5.80, 4.20, 3.40, 2.90, 2.60, 2.35], 0.95, 0.15, true),
+              card('Polaris Air', 1, 'direct', 90, [6.10, 4.05, 3.55, 3.00, 2.70, 2.40], 0.90, 0.15, true),
+              card('Kestrel Air Freight', 2, 'via DUB', 75, [5.20, 3.90, 3.30, 2.85, 2.55, 2.30], 1.05, 0.12, false)],
+  'ATL-AMS': [card('Aster Cargo', 1, 'direct', 95, [6.60, 5.10, 4.05, 3.35, 2.95, 2.70], 1.05, 0.15, true),
+              card('Polaris Air', 2, 'via CDG', 90, [6.20, 4.90, 3.85, 3.25, 2.90, 2.65], 1.10, 0.15, true),
+              card('Kestrel Air Freight', 2, 'via JFK', 80, [5.70, 4.60, 3.75, 3.20, 2.80, 2.55], 1.15, 0.12, false)],
+  'MIA-GRU': [card('Aster Cargo', 1, 'direct', 100, [6.90, 5.30, 4.30, 3.60, 3.20, 2.95], 1.15, 0.15, true),
+              card('Polaris Air', 2, 'via PTY', 90, [6.30, 5.00, 4.10, 3.45, 3.10, 2.85], 1.20, 0.15, false),
+              card('Kestrel Air Freight', 1, 'direct', 95, [7.20, 5.50, 4.40, 3.70, 3.30, 3.00], 1.10, 0.12, true)]
+};
 
-// ---------- extraction: every field keeps the span it came from ----------
-function extract(text){
-  const f = {}, spans = [];
-  const grab = (k, re, fn) => { const m = re.exec(text); if (!m) return null;
-    spans.push({s:m.index, e:m.index + m[0].length, k}); f[k] = fn ? fn(m) : m[1]; return m; };
-
-  grab('containers', /\b(\d+)\s*x\s*(20|40)\s*'?\s*(HC|GP|DV|ft)?\b/i, m => ({n:+m[1], type:m[2] + (m[3] || 'GP').toUpperCase()}));
-  if (f.containers) f.mode = 'FCL';
-  else if (!grab('mode', /\b(air ?freight|by air|air)\b/i, () => 'AIR'))
-    grab('mode', /\b(lcl|sea freight|ocean freight|by sea|ocean)\b/i, () => 'LCL');
-
-  const found = PLACES.map(p => { const m = p.re.exec(text); return m && {p, s:m.index, e:m.index + m[0].length}; })
-                      .filter(Boolean).sort((a, b) => a.s - b.s);
-  if (found[0]) { f.origin = found[0].p; spans.push({s:found[0].s, e:found[0].e, k:'origin'}); }
-  if (found[1]) { f.dest = found[1].p; spans.push({s:found[1].s, e:found[1].e, k:'dest'}); }
-
-  grab('weight', /(\d[\d,]*(?:\.\d+)?)\s*(kgs?|kilos|lbs?)\b/i, m => {
-    const v = parseFloat(m[1].replace(/,/g, '')); return /lb/i.test(m[2]) ? Math.round(v * 0.4536) : v; });
-  grab('pieces', /\b(\d+)\s*(cartons?|ctns|crates?|pallets?|plts|pieces|pcs|boxes|skids)\b/i, m => ({n:+m[1], unit:m[2]}));
-  grab('dims', /(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(cm|in|inch|inches)?/i,
-       m => ({l:+m[1], w:+m[2], h:+m[3], u:/in/i.test(m[4] || '') ? 'in' : 'cm'}));
-  grab('volume', /(\d+(?:\.\d+)?)\s*(cbm|m3|m³)(?!\w)/i, m => +m[1]);
-  if (f.volume == null && f.dims && f.pieces) {
-    const d = f.dims, k = d.u === 'in' ? 16.387e-6 : 1e-6;
-    f.volume = +(f.pieces.n * d.l * d.w * d.h * k).toFixed(3); f.volFromDims = true;
-  }
-  grab('incoterm', /\b(EXW|FCA|FOB|CFR|CIF|DAP|DDP)\b/);
-  grab('commodity', /commodity[:\s]+([^\n.]+)/i) ||
-    grab('commodity', /(?:cartons?|crates?|pallets?|pieces|boxes)\s+of\s+([^,.\n]+)/i);
-  grab('ready', /ready[:\s]+(?:on\s+|by\s+)?([A-Z][a-z]{2,8}\.? \d{1,2}|\d{1,2}\/\d{1,2}|end of (?:the )?month|next week|asap)/i);
-  grab('hazmat', /\b(hazmat|dangerous goods|UN\s?\d{4}|lithium|flammable|class [1-9])\b/i, m => m[1]);
-  return {f, spans};
-}
-
-// ---------- pricing ----------
-function price(req, opt, acct){
-  const L = [];
-  if (req.mode === 'AIR') {
-    const volW = req.volume * 166.67, cw = Math.ceil(Math.max(req.weight, volW));
-    L.push({t:`Air freight ${cw} kg chargeable x ${opt.rate.toFixed(2)}`, a:Math.max(opt.min, opt.rate * cw), s:'rate'});
-    L.push({t:`Fuel surcharge ${opt.fuel.toFixed(2)}/kg`, a:opt.fuel * cw, s:'rate'});
-    if (/EXW|FCA/.test(req.incoterm)) L.push({t:'Pickup + export clearance', a:Math.max(85, 0.18 * req.weight) + 65, s:'tariff'});
-    if (req.hazmat) L.push({t:'DG handling', a:250, s:'tariff'});
-    req.cw = cw;
-  } else if (req.mode === 'LCL') {
-    const wm = Math.max(1, req.volume, req.weight / 1000);
-    L.push({t:`Ocean LCL ${wm.toFixed(2)} W/M x ${opt.rate}`, a:opt.rate * wm, s:'rate'});
-    L.push({t:'Destination CFS', a:95, s:'tariff'});
-    if (/EXW|FCA/.test(req.incoterm)) L.push({t:'Pickup + export clearance', a:Math.max(60, 22 * req.volume) + 65, s:'tariff'});
-  } else {
-    const n = req.containers.n;
-    L.push({t:`Ocean ${n}x${req.containers.type} x ${opt.rate}`, a:opt.rate * n, s:'rate'});
-    if (/EXW|FCA/.test(req.incoterm)) L.push({t:'Drayage + export clearance', a:285 * n + 65, s:'tariff'});
-  }
-  const buy = L.reduce((x, l) => x + l.a, 0);
-  const sell = Math.ceil(Math.max(buy * (1 + acct.margin), buy + acct.minM) / 5) * 5;
-  return {lines:L, buy, sell};
-}
-
-// ---------- the agent: extract, fill gaps, price, gate ----------
-function run(m){
-  const {f, spans} = extract(m.body);
-  const acctName = override || Object.keys(ACCOUNTS).find(n => m.body.includes(n)) ||
-                   (ACCOUNTS[m.company] ? m.company : null);
-  const acct = acctName ? ACCOUNTS[acctName] : DEFAULT_ACCT;
-  const stops = [], assumptions = [], oks = [];
-  const req = {mode:f.mode, weight:f.weight, volume:f.volume, incoterm:f.incoterm, containers:f.containers, hazmat:!!f.hazmat};
-  const lane = f.mode && f.origin && f.dest ? `${f.mode}|${f.origin.c}|${f.dest.c}` : null;
-  const sheet = lane && RATES[lane];
-
-  if (!acctName) stops.push(`New sender "${m.company}": no account terms on file, default 20% margin applied`);
-  if (!f.mode) stops.push('Mode of transport not stated');
-  else if (!f.origin || !f.dest) stops.push('Could not find both origin and destination');
-  else if (!sheet) stops.push(`No rate sheet for ${f.mode} ${f.origin.n} to ${f.dest.n}: needs spot rates`);
-  if (f.hazmat) stops.push(`Dangerous goods mentioned ("${f.hazmat}"): a person must confirm DG docs and carrier acceptance`);
-
-  // fill gaps from account history; remember the plausible range for each guess
-  const alt = [];
-  if (f.mode && f.mode !== 'FCL') {
-    if (f.weight == null && f.volume == null) stops.push('Neither weight nor volume given: cannot size the shipment');
-    else if (f.volume == null) {
-      req.volume = +(f.weight / acct.density).toFixed(2);
-      alt.push({k:'volume', what:`Volume ${req.volume} cbm, from usual density ${acct.density} kg/cbm`,
-        lo:{volume:f.weight / (acct.density * 2)}, hi:{volume:f.weight / (acct.density / 2)}});
-    } else if (f.weight == null) {
-      req.weight = Math.round(f.volume * acct.density);
-      alt.push({k:'weight', what:`Weight ${req.weight} kg, from usual density ${acct.density} kg/cbm`,
-        lo:{weight:f.volume * acct.density / 2}, hi:{weight:f.volume * acct.density * 2}});
-    }
-  }
-  if (f.mode === 'FCL' && !f.containers) stops.push('Container count/type missing');
-  if (!f.incoterm) {
-    req.incoterm = acct.inco;
-    alt.push({k:'incoterm', what:`Incoterm ${acct.inco}, from account history`, lo:{incoterm:'FOB'}, hi:{incoterm:'EXW'}});
-  }
-  if (!f.ready) oks.push('No ready date: quote valid 14 days');
-
-  let options = [], rec = null, maxSwing = 0;
-  if (sheet && !stops.some(s => /cannot size|Container count|Mode of transport|both origin/.test(s))) {
-    options = sheet.opts.filter(o => !(req.hazmat && o.noDG)).map(o => ({...o, ...price({...req}, o, acct)}));
-    const cheapest = options.reduce((a, b) => a.sell < b.sell ? a : b);
-    const fastest = options.reduce((a, b) => firstDays(a.days) < firstDays(b.days) ? a : b);
-    const pref = options.find(o => o.carrier === acct.pref);
-    rec = pref && pref.sell <= cheapest.sell * 1.12 ? pref : cheapest;
-    options.forEach(o => o.badges = [o === cheapest && 'cheapest', o === fastest && 'fastest', o === pref && 'account preferred'].filter(Boolean));
-    for (const a of alt) {
-      const lo = price({...req, ...a.lo}, rec, acct).sell, hi = price({...req, ...a.hi}, rec, acct).sell;
-      a.swing = Math.max(Math.abs(hi - rec.sell), Math.abs(rec.sell - lo)) / rec.sell;
-      maxSwing = Math.max(maxSwing, a.swing);
-    }
-    price(req, rec, acct);
-    oks.push(`Margin ${Math.round(acct.margin * 100)}% (floor USD ${acct.minM}) per ${acctName || 'default'} policy`);
-  }
-  assumptions.push(...alt);
-  const thr = +$('thr').value / 100;
-  const gate = stops.length ? 'stop' : !rec ? 'stop' : maxSwing <= thr ? 'auto' : 'hold';
-  return {f, spans, acct, acctName, req, sheet, options, rec, stops, assumptions, oks, maxSwing, gate, thr};
-}
-
-// ---------- rendering ----------
-const FIELD_ROWS = [
-  ['mode','Mode', f => ({AIR:'Air', LCL:'Ocean LCL', FCL:'Ocean FCL'})[f.mode]],
-  ['origin','Origin', f => f.origin && f.origin.n], ['dest','Destination', f => f.dest && f.dest.n],
-  ['containers','Equipment', f => f.containers && `${f.containers.n} x ${f.containers.type}`],
-  ['pieces','Pieces', f => f.pieces && `${f.pieces.n} ${f.pieces.unit}`],
-  ['dims','Dimensions', f => f.dims && `${f.dims.l} x ${f.dims.w} x ${f.dims.h} ${f.dims.u}`],
-  ['weight','Gross weight', f => f.weight != null && `${f.weight} kg`],
-  ['volume','Volume', f => f.volume != null && `${f.volume} cbm${f.volFromDims ? ' (pieces x dims)' : ''}`],
-  ['incoterm','Incoterm', f => f.incoterm], ['commodity','Commodity', f => f.commodity && f.commodity.trim()],
-  ['ready','Cargo ready', f => f.ready], ['hazmat','Dangerous goods', f => f.hazmat ? 'YES: ' + f.hazmat : null],
+/* ---------- company judgement: margin policy + guardrails ---------- */
+const POLICY = {Strategic: 0.12, Standard: 0.18, Spot: 0.24};
+const FLOOR = 120, CAP = 5000, HANDLING = 85, PICKUP = 120, DGFEE = 175, DIVISOR = 6000;
+const CUSTOMERS = {
+  'harborline.example': {name: 'Harborline Parts', tier: 'Strategic', note: '38 shipments this year, ORD-FRA regular'},
+  'kitebio.example': {name: 'Kite Bio Devices', tier: 'Standard', note: '9 shipments, pays on time'},
+  'thread-co.example': {name: 'Thread & Co', tier: 'Standard', note: 'seasonal, peaks in Q4'},
+  'mensahmachining.example': {name: 'Mensah Machining', tier: 'Strategic', note: 'tender account on 2026 rates'},
+  'lumebeauty.example': {name: 'Lume Beauty', tier: 'Spot', note: 'new lead, first request'}
+};
+const LEVELS = [
+  ['Approve all', 'The agent drafts everything. A person sends every message.'],
+  ['Auto-chase', 'Requests for missing info go out on their own. Quotes wait for approval.'],
+  ['Within policy', 'Also sends quotes that pass every policy check and are under ' + money(CAP) + '.'],
+  ['Autonomous', 'Sends any quote at or above policy margin. Dangerous goods and below-margin quotes still go to a person.']
 ];
 
-function highlight(text, spans){
-  const sorted = [...spans].sort((a, b) => a.s - b.s);
-  let out = '', pos = 0;
-  for (const sp of sorted) {
-    if (sp.s < pos) continue;
-    out += esc(text.slice(pos, sp.s)) + `<mark data-k="${sp.k}">${esc(text.slice(sp.s, sp.e))}</mark>`;
-    pos = sp.e;
+const SEED = [
+  {from: 'Priya Raman', addr: 'priya.raman@harborline.example', time: '09:12', subject: 'Rate request ORD - FRA, 3 plts',
+   body: "Hi team,\n\nCould you quote 3 pallets of brake assemblies from Chicago O'Hare to Frankfurt? Each pallet is 120 x 100 x 110 cm, total gross weight 410 kg. Cargo ready Thursday, EXW our Elk Grove warehouse.\n\nThanks,\nPriya"},
+  {from: 'Tomás Ilić', addr: 't.ilic@kitebio.example', time: '09:31', subject: 'LAX to NRT, one crate',
+   body: "Hello,\n\nQuote please: LAX -> NRT, 1 crate, 48 x 40 x 36 in, 520 lbs. Medical devices (non-DG). FCA Torrance, ready 12/14.\n\nBest,\nTomás"},
+  {from: 'Hannah Weiss', addr: 'hannah@thread-co.example', time: '10:05', subject: 'JFK-LHR 12 cartons',
+   body: "Hi! Can you price JFK to LHR for 12 cartons of garments, 60x40x40cm each, 180 kg total? Ready next Monday. DAP London please."},
+  {from: 'Kofi Mensah', addr: 'kofi@mensahmachining.example', time: '10:22', subject: 'Atlanta > Amsterdam, machine parts',
+   body: "Morning,\n\nNeed an air rate Atlanta to Amsterdam for 2 pallets of machine parts, about 700 kg. CIP terms as usual. Ready this Friday.\n\nKofi"},
+  {from: 'Lucía Ferreira', addr: 'lucia@lumebeauty.example', time: '10:48', subject: 'MIA-GRU 1 pallet, perfume',
+   body: "Hi, looking for a price Miami to São Paulo: 1 pallet of cosmetics, 80 x 60 x 90 cm, 95 kg. Contains perfume, UN1266. Ready tomorrow."}
+];
+
+/* ---------- extraction: every field keeps the exact span it came from ---------- */
+const PLACES = [['ORD', ['ORD', 'chicago', "o'hare"]], ['FRA', ['FRA', 'frankfurt']], ['LAX', ['LAX', 'los angeles']],
+  ['NRT', ['NRT', 'narita', 'tokyo']], ['JFK', ['JFK', 'new york']], ['LHR', ['LHR', 'heathrow', 'london']],
+  ['ATL', ['ATL', 'atlanta']], ['AMS', ['AMS', 'amsterdam', 'schiphol']], ['MIA', ['MIA', 'miami']],
+  ['GRU', ['GRU', 'são paulo', 'sao paulo', 'guarulhos']], ['SFO', ['SFO', 'san francisco']], ['SIN', ['SIN', 'singapore']]];
+const NUMWORDS = {a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10};
+
+function span(re, text, g = 0) {
+  const m = re.exec(text);
+  if (!m) return null;
+  const s = m.index + m[0].indexOf(m[g]);
+  return {m, s, e: s + m[g].length};
+}
+
+function parse(text) {
+  const f = {};
+  const hits = [];
+  for (const [code, names] of PLACES) for (const n of names) {
+    const re = new RegExp('(^|[^A-Za-z])(' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?![A-Za-z])', n === code ? 'g' : 'gi');
+    let m;
+    while ((m = re.exec(text))) { const s = m.index + m[1].length; hits.push({code, s, e: s + m[2].length}); }
   }
-  return out + esc(text.slice(pos));
-}
-
-function renderInbox(){
-  $('inbox').innerHTML = msgs.map((m, i) => {
-    const pill = {new:['p-new','new'], sent:['p-sent','sent'], held:['p-hold','needs you'], stop:['p-stop','blocked']}[m.status];
-    return `<div class="msg ${cur === i ? 'on' : ''}" data-i="${i}"><div class="who"><span>${esc(m.from)}</span>
-      <span class="pill ${pill[0]}">${pill[1]}</span></div><div class="sub">${esc(m.subj)}</div></div>`;
-  }).join('');
-}
-
-function render(r, m){
-  const {f, spans} = r;
-  $('mailHd').innerHTML = `From <b>${esc(m.from)}</b> &lt;${esc(m.addr)}&gt; · ${esc(m.subj)}`;
-  $('mailBody').innerHTML = highlight(m.body, spans);
-  const asg = Object.fromEntries(r.assumptions.map(a => [a.k, a]));
-  $('fields').innerHTML = FIELD_ROWS.map(([k, label, fn]) => {
-    const v = fn(f);
-    if (v) return `<tr data-k="${k}"><td>${label}</td><td class="v">${esc(v)} <span class="src e">email</span></td></tr>`;
-    if (asg[k]) return `<tr><td>${label}</td><td class="v">${esc(asg[k].what.split(',')[0].replace(/^\w+ /, ''))} <span class="src a">assumed</span></td></tr>`;
-    return '';
-  }).join('') + `<tr><td>Account</td><td class="v">${esc(r.acctName || 'unknown sender')} <span class="src">${r.acctName ? 'CRM' : 'none'}</span></td></tr>`;
-
-  $('laneTag').textContent = r.sheet ? r.sheet.sheet : '';
-  let h = '';
-  if (r.options.length) {
-    h += `<div class="opts">${r.options.map((o, i) => `<div class="opt ${o === r.rec ? 'rec' : ''}" data-o="${i}">
-      <div class="c">${esc(o.carrier)}</div><div class="p">${usd(o.sell)}</div>
-      <div class="m">${o.days} days · buy ${usd(o.buy)}</div>
-      <div class="badges">${o === r.rec ? '<span class="rb">recommended</span>' : ''}${o.badges.map(b => `<span>${b}</span>`).join('')}</div></div>`).join('')}</div>`;
-    h += `<div class="lines">${r.rec.lines.map(l => `<div>${esc(l.t)} <span class="src">${l.s === 'rate' ? r.sheet.sheet : 'origin tariff Q4'}</span><span class="amt">${usd(l.a)}</span></div>`).join('')}
-      <div><b>Sell, ${esc(r.rec.carrier)}</b> <span class="src">${esc(r.acctName || 'default')} margin rule</span><span class="amt"><b>${usd(r.rec.sell)}</b></span></div></div>`;
+  hits.sort((a, b) => a.s - b.s);
+  if (hits[0]) {
+    f.origin = {v: hits[0].code, s: hits[0].s, e: hits[0].e};
+    const d = hits.find(h => h.code !== hits[0].code);
+    if (d) f.dest = {v: d.code, s: d.s, e: d.e};
   }
-  h += `<div class="checks">` +
-    r.stops.map(s => `<div class="ck st"><i>!</i><div>${esc(s)}</div></div>`).join('') +
-    r.assumptions.map(a => `<div class="ck as"><i>~</i><div>${esc(a.what)}${a.swing != null ? `<br><small>could move this quote by ±${(a.swing * 100).toFixed(1)}%</small>
-      <div class="bar"><b style="width:${Math.min(100, a.swing * 250)}%"></b><u style="left:${Math.min(100, r.thr * 250)}%"></u></div>` : ''}</div></div>`).join('') +
-    r.oks.map(s => `<div class="ck ok"><i>✓</i><div>${esc(s)}</div></div>`).join('') +
-    (r.f.volFromDims ? `<div class="ck ok"><i>✓</i><div>Volume computed from pieces x dimensions in the email</div></div>` : '') + `</div>`;
-
-  const label = {auto:['auto','Safe to auto-send', `largest price swing ${(r.maxSwing * 100).toFixed(1)}% ≤ ${Math.round(r.thr * 100)}% limit`],
-    hold:['hold','Needs your approval', `an assumption could move the price ${(r.maxSwing * 100).toFixed(1)}%, above your ${Math.round(r.thr * 100)}% limit`],
-    stop:['stop','Blocked for a person', 'a hard rule fired, nothing goes out on its own']}[r.gate];
-  const sent = m.status === 'sent';
-  h += `<div class="gate ${label[0]}"><div><div class="t">${sent ? 'Sent' : label[1]}</div><div>${sent ? esc(m.sentNote) : label[2]}</div></div>
-    <div class="btns">${sent ? '' : timer ? '<button class="btn" id="holdBtn">Hold</button>' : ''}
-    ${sent ? '' : `<button class="btn pri" id="sendBtn" ${r.rec ? '' : 'disabled'}>${r.gate === 'auto' ? 'Send now' : 'Approve and send'}</button>`}</div></div>`;
-  if (r.rec) h += `<pre class="draft">${esc(draft(r, m))}</pre>`;
-  $('quote').innerHTML = h;
-  wire(r, m);
+  let x = span(/(\d[\d,]*(?:\.\d+)?)\s*(kgs?|kilos?|lbs?|pounds)\b/i, text);
+  if (x) {
+    const n = parseFloat(x.m[1].replace(/,/g, '')), lb = /^(lb|pound)/i.test(x.m[2]);
+    f.weight = {v: lb ? n * 0.45359 : n, s: x.s, e: x.e, note: lb ? `${n} lb = ${(n * 0.45359).toFixed(1)} kg` : ''};
+  }
+  x = span(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(pallets?|plts?|crates?|cartons?|boxes|box|pieces|pcs|skids?|cases?)\b/i, text);
+  if (x) {
+    const n = NUMWORDS[x.m[1].toLowerCase()] || parseInt(x.m[1], 10);
+    f.pieces = {v: n, unit: x.m[2].toLowerCase(), s: x.s, e: x.e};
+  }
+  x = span(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(cm|mm|in(?:ch(?:es)?)?\b|")?/i, text);
+  if (x) {
+    const u = (x.m[4] || 'cm').toLowerCase(), k = u === 'mm' ? 0.1 : (u === 'cm' ? 1 : 2.54);
+    const [l, w, h] = [x.m[1], x.m[2], x.m[3]].map(Number);
+    f.dims = {v: `${l} x ${w} x ${h} ${u === '"' ? 'in' : u.replace(/inch(es)?/, 'in')}`, cm3: l * w * h * k ** 3, s: x.s, e: x.e};
+  }
+  x = span(/\b(?:pallets?|plts?|crates?|cartons?|boxes|cases?|skids?)\s+of\s+([a-z][a-z &-]*?)(?=\s+(?:from|to|ex)\b|[,.;\n:])/i, text, 1)
+   || span(/\b(medical devices|garments|cosmetics|machine parts|electronics|auto parts|textiles|furniture|wine)\b/i, text);
+  if (x) f.commodity = {v: x.m[1] || x.m[0], s: x.s, e: x.e};
+  x = span(/\bUN\s?\d{4}\b|dangerous goods|hazmat|lithium batter(?:y|ies)|(?<!non-)\bDG\b/i, text);
+  if (x) f.dg = {v: x.m[0], s: x.s, e: x.e};
+  x = span(/\b(EXW|FCA|FOB|CPT|CIP|DAP|DPU|DDP)\b/, text);
+  if (x) f.incoterm = {v: x.m[1], s: x.s, e: x.e};
+  x = span(/\bready\s+(?:on\s+)?([A-Za-z0-9\/ ]+?)(?=[,.;!\n]|$)/i, text, 1);
+  if (x) f.ready = {v: x.m[1], s: x.s, e: x.e};
+  return f;
 }
 
-function draft(r, m){
-  const first = m.from.replace(/^Dr\.\s*/, '').split(' ')[0];
-  const f = r.f, q = r.req;
-  const size = q.mode === 'FCL' ? `${q.containers.n}x${q.containers.type}` :
-    `${f.pieces ? f.pieces.n + ' ' + f.pieces.unit + ', ' : ''}${Math.round(q.weight)} kg, ${(+q.volume).toFixed(2)} cbm${q.mode === 'AIR' ? `, ${q.cw} kg chargeable` : ''}`;
-  const modeTxt = {AIR:'Air freight', LCL:'LCL ocean', FCL:'FCL ocean'}[q.mode];
-  const opts = [r.rec, ...r.options.filter(o => o !== r.rec)];
-  const ask = r.assumptions.map(a => a.k === 'incoterm' ? `we priced ${q.incoterm} terms` :
-    a.k === 'volume' ? `we estimated volume, please send carton dimensions` : `we estimated weight, please confirm gross kg`);
-  return `Hi ${first},\n\nThanks for the request. ${modeTxt} ${f.origin.n} to ${f.dest.n}, ${size}, ${q.incoterm}:\n\n` +
-    opts.map((o, i) => `${i + 1}) ${o.carrier.padEnd(20)} ${o.days.padEnd(6)} days   ${usd(o.sell)}`).join('\n') +
-    `\n\nOption 1 is our recommendation. Excludes duties and taxes. Valid 14 days, terms ${r.acct.terms}.` +
-    (ask.length ? `\nNote: ${ask.join('; ')}.` : '') + `\n\nBest regards,\nQuote desk`;
-}
+/* ---------- pricing: chargeable weight, weight breaks, break-point check, margin ---------- */
+function rateAt(c, w) { let i = 0; BREAKS.forEach((b, j) => { if (w >= b) i = j; }); return i; }
 
-function wire(r, m){
-  document.querySelectorAll('#fields tr[data-k]').forEach(tr => {
-    const on = v => { tr.classList.toggle('hot', v);
-      document.querySelectorAll(`mark[data-k="${tr.dataset.k}"]`).forEach(mk => mk.classList.toggle('hot', v)); };
-    tr.onmouseenter = () => on(true); tr.onmouseleave = () => on(false);
+function compute(em) {
+  const f = em.f, out = {checks: []};
+  const lane = f.origin && f.dest ? f.origin.v + '-' + f.dest.v : null;
+  const actual = f.weight ? f.weight.v : null;
+  const pcs = f.pieces ? f.pieces.v : 1;
+  const vol = f.dims ? pcs * f.dims.cm3 / DIVISOR : null;
+  const cw = Math.ceil(Math.max(actual || 0, vol || 0) * 2) / 2;
+  Object.assign(out, {lane, actual, vol, cw, pcs});
+  const tier = em.cust.tier, policy = POLICY[tier];
+  const margin = em.margin == null ? policy : em.margin;
+  out.margin = margin; out.policy = policy;
+  const cards = lane ? (LANES[lane] || []) : [];
+  out.opts = cards.map(c => {
+    if (f.dg && !c.dg) return {c, off: 'carrier does not accept DG'};
+    let i = rateAt(c, cw), freight = Math.max(c.min, cw * c.rates[i]), basis = `${BREAK_LABEL[i]} @ ${c.rates[i].toFixed(2)}/kg`, bump = false;
+    for (let j = i + 1; j < BREAKS.length; j++) {
+      const alt = BREAKS[j] * c.rates[j];
+      if (alt < freight) { freight = alt; basis = `billed as ${BREAKS[j]} kg @ ${c.rates[j].toFixed(2)}`; bump = true; }
+    }
+    const extras = cw * (c.fsc + c.ssc) + HANDLING + (f.incoterm && f.incoterm.v === 'EXW' ? PICKUP : 0) + (f.dg ? DGFEE : 0);
+    const buy = freight + extras;
+    let sell = Math.ceil(buy / (1 - margin) / 5) * 5, floored = false;
+    if (sell - buy < FLOOR) { sell = Math.ceil((buy + FLOOR) / 5) * 5; floored = true; }
+    return {c, freight, extras, buy, sell, basis, bump, floored};
   });
-  const sb = $('sendBtn'); if (sb) sb.onclick = () => send(m, r.gate === 'auto' ? 'sent by you' : 'approved by you');
-  const hb = $('holdBtn'); if (hb) hb.onclick = () => { clearInterval(timer); timer = null; m.status = 'held'; m.userHeld = true; log(`held "${m.subj}" before auto-send`); refresh(); };
+  const live = out.opts.map((o, i) => [o, i]).filter(([o]) => !o.off);
+  live.sort((a, b) => a[0].sell - b[0].sell || a[0].c.transit - b[0].c.transit);
+  out.rec = live.length ? live[0][1] : null;
+  out.pick = em.carrierIdx != null && out.opts[em.carrierIdx] && !out.opts[em.carrierIdx].off ? em.carrierIdx : out.rec;
+  const o = out.pick != null ? out.opts[out.pick] : null;
+  out.kind = !lane ? 'nolane' : !cards.length ? 'nolane' : !actual ? 'chase' : !f.dims ? 'chase' : 'quote';
+  const C = (ok, label, why) => out.checks.push({ok, label, why});
+  C(!!lane, 'Lane identified', lane ? `${lane}, both ends cited in the email` : 'origin or destination not found');
+  C(cards.length ? true : lane ? false : 'warn', 'Rate card on file', cards.length ? `${cards.length} carriers on contract rates` : lane ? 'no contract rates for this lane, needs a carrier rate chase' : 'needs a lane first');
+  C(!!actual, 'Weight stated', actual ? `${actual.toFixed(1)} kg actual` : 'no weight found');
+  C(f.dims ? true : 'warn', 'Dimensions stated', f.dims ? `volumetric ${vol.toFixed(1)} kg vs actual ${actual ? actual.toFixed(1) : '?'} kg` : 'missing, price could move a lot once dims arrive');
+  C(!f.dg, 'No dangerous goods', f.dg ? `"${f.dg.v}" found, DG always goes to a person` : 'no UN number or DG wording');
+  if (o) {
+    C(margin >= policy - 1e-9, `Margin at ${tier} policy`, `${(margin * 100).toFixed(0)}% vs ${(policy * 100).toFixed(0)}% policy, profit ${money(o.sell - o.buy)}`);
+    C(o.sell <= CAP ? true : 'warn', `Under auto-send cap`, `${money(o.sell)} vs ${money(CAP)} cap`);
+  }
+  out.o = o;
+  return out;
 }
 
-function send(m, how){
-  clearInterval(timer); timer = null;
-  m.status = 'sent'; m.sentNote = `${how}, ${((Date.now() - m.openedAt) / 1000).toFixed(1)}s after it was opened`;
-  log(`reply sent for "${m.subj}" (${how})`); refresh();
+function decide(em, r, level) {
+  if (r.kind === 'nolane') return {act: 'hold', why: r.lane ? 'no rate card for this lane' : 'could not identify the lane'};
+  if (r.kind === 'chase') return level >= 2 ? {act: 'chase', why: 'missing info, chase allowed at this level'} : {act: 'hold', why: 'chase needs approval at level 1'};
+  if (em.f.dg) return {act: 'hold', why: 'dangerous goods, always a person'};
+  if (r.margin < r.policy - 1e-9) return {act: 'hold', why: 'margin below policy'};
+  if (level >= 4) return {act: 'send', why: 'in policy'};
+  if (level === 3) return r.o.sell <= CAP ? {act: 'send', why: 'in policy and under cap'} : {act: 'hold', why: `over ${money(CAP)} cap`};
+  return {act: 'hold', why: `quotes need approval at level ${level}`};
 }
 
-// keep the inbox pill in step with the current gate (a sent message stays sent)
-function sync(m){
-  if (m.status === 'sent') return;
-  const g = run(m).gate;
-  m.status = g === 'stop' ? 'stop' : g === 'hold' || m.userHeld ? 'held' : 'new';
-}
-function refresh(){ if (cur != null) sync(msgs[cur]); renderInbox(); if (cur != null) render(run(msgs[cur]), msgs[cur]); }
-function stopTimer(){ clearInterval(timer); timer = null; }
-let gen = 0, deb;
-
-// open a message: animate the pipeline, then gate (auto-send counts down and can be held)
-function open(i){
-  stopTimer(); clearTimeout(deb); cur = i; override = ''; const my = ++gen;
-  const m = msgs[i]; m.openedAt = Date.now();
-  $('mailEdit').hidden = true; $('mailBody').hidden = false; $('editBtn').textContent = 'Edit text';
-  $('acctSel').value = '';
-  renderInbox();
-  const r = run(m);
-  const steps = [...$('steps').children]; steps.forEach(s => s.classList.remove('done'));
-  const msgsLog = [`read "${m.subj}" (${m.body.split(/\s+/).length} words)`,
-    `extracted ${Object.keys(r.f).filter(k => k !== 'volFromDims').length} fields, ${r.assumptions.length} gap(s) filled from history`,
-    `account: ${r.acctName || 'none (new sender)'}`,
-    r.rec ? `priced ${r.options.length} options from ${r.sheet.sheet}, recommend ${r.rec.carrier} ${usd(r.rec.sell)}` : 'could not price',
-    `gate: ${r.gate}${r.stops.length ? ' (' + r.stops.length + ' hard stop)' : ''}`];
-  $('quote').innerHTML = '<div class="empty">Working…</div>';
-  $('mailBody').textContent = m.body; $('fields').innerHTML = '';
-  steps.forEach((s, k) => setTimeout(() => {
-    if (gen !== my) return;
-    s.classList.add('done'); log(msgsLog[k]);
-    if (k === steps.length - 1) finish(i);
-  }, 180 * (k + 1)));
+function draftFor(em, r) {
+  const f = em.f, first = em.from.split(' ')[0], o = r.o;
+  const what = `${r.pcs} ${f.pieces ? f.pieces.unit : 'piece(s)'}${f.commodity ? ' of ' + f.commodity.v : ''}`;
+  if (r.kind === 'nolane') return `Hi ${first},\n\nThanks for the request. ${r.lane ? `We don't have contract rates on ${r.lane} today, so I'm checking space and pricing with our carriers` : `Could you confirm the origin and destination airports`} and will come back to you shortly.\n\nThanks`;
+  if (r.kind === 'chase') {
+    const need = [!r.actual && 'the total gross weight', !f.dims && `the dimensions (L x W x H) of each of the ${what}`].filter(Boolean).join(' and ');
+    return `Hi ${first},\n\nHappy to quote ${f.origin.v} to ${f.dest.v}. Could you send ${need}? Air freight bills on the higher of actual and volumetric weight, so this can change the price a lot.${o && r.actual ? `\n\nIndicative on actual weight only: ${money(o.sell)} via ${o.c.carrier}, subject to dims.` : ''}\n\nThanks`;
+  }
+  const basis = r.vol > r.actual ? 'volumetric' : 'actual';
+  return `Hi ${first},\n\nThanks for the request. Our rate for ${what}, ${f.origin.v} to ${f.dest.v}:\n\nCarrier: ${o.c.carrier}, ${o.c.routing}, ${o.c.transit} day${o.c.transit > 1 ? 's' : ''}\nChargeable weight: ${r.cw} kg (${basis})\nAll-in: ${money(o.sell)}\n  incl. air freight, fuel, security, origin handling${f.incoterm && f.incoterm.v === 'EXW' ? ', pickup' : ''}${f.dg ? ', DG fee' : ''}\n${f.incoterm ? `Terms noted: ${f.incoterm.v}. ` : ''}${f.ready ? `Cargo ready: ${f.ready.v}.\n` : ''}Valid 7 days, subject to space and final weight/dims at tender.${f.dg ? '\nDG: requires a valid DGD and SDS before booking.' : ''}\n\nWant me to book it?\n\nThanks`;
 }
 
-function finish(i){
-  const m = msgs[i], r = run(m);
-  if (m.status === 'sent') return render(r, m);
-  stopTimer();
-  if (r.gate === 'auto') {
-    let n = 3; timer = setInterval(() => {
-      if (--n <= 0) return send(m, 'auto-sent');
-      const t = document.querySelector('.gate .t'); if (t) t.textContent = `Auto-sending in ${n}s`;
-    }, 1000);
-  } else { m.status = r.gate === 'stop' ? 'stop' : 'held'; renderInbox(); }
-  render(r, m);
-  const t = document.querySelector('.gate .t'); if (timer && t) t.textContent = 'Auto-sending in 3s';
+/* ---------- state ---------- */
+let level = 3, sel = null, emails = [], uid = 0;
+function makeEmail(e) {
+  const dom = (e.addr || '').split('@')[1] || '';
+  const cust = CUSTOMERS[dom] || {name: 'Unknown sender', tier: 'Spot', note: 'no history on file'};
+  return {...e, id: ++uid, f: parse(e.body), cust, carrierIdx: null, margin: null, status: 'new', draft: '', edited: false, by: ''};
+}
+function reset() { uid = 0; emails = SEED.map(makeEmail); sel = emails[0].id; $('#log').innerHTML = '<div class="t">agent log - reset</div>'; renderAll(); }
+const cur = () => emails.find(e => e.id === sel);
+function log(html) { const d = document.createElement('div'); d.innerHTML = `<span class="t">[${new Date().toLocaleTimeString('en-US', {hour12: false})}]</span> ${html}`; $('#log').appendChild(d); $('#log').scrollTop = 1e9; }
+
+/* ---------- rendering ---------- */
+const CHIP = {new: ['', 'new'], sent: ['sent', 'quote sent'], chased: ['sent', 'chase sent'], hold: ['hold', 'needs approval']};
+function renderInbox() {
+  $('#inbox').innerHTML = emails.map(e => {
+    let [cls, txt] = CHIP[e.status];
+    if (e.status === 'hold' && e.f.dg) { cls = 'dg'; txt = 'held: DG'; }
+    return `<div class="mail ${e.id === sel ? 'sel' : ''}" data-id="${e.id}"><div class="who">${esc(e.from)}<span>${esc(e.time)}</span></div>
+      <div class="sub">${esc(e.subject)}</div><span class="chip ${cls}">${txt}${e.by ? ' · ' + e.by : ''}</span></div>`;
+  }).join('');
+  $('#sAuto').textContent = emails.filter(e => e.by === 'agent' && e.status === 'sent').length;
+  $('#sHold').textContent = emails.filter(e => e.status === 'hold').length;
+  $('#sChase').textContent = emails.filter(e => e.status === 'chased').length;
+}
+function renderLevels() {
+  $('#levels').innerHTML = LEVELS.map((l, i) => `<button class="${i + 1 === level ? 'on' : ''}" data-l="${i + 1}">${i + 1} ${l[0]}</button>`).join('');
+  $('#modeline').innerHTML = `<b>Level ${level}, ${LEVELS[level - 1][0]}:</b> ${LEVELS[level - 1][1]} Hover a field to see where it came from. Click a carrier or change the margin to re-price.`;
+}
+const FIELDS = [['origin', 'Origin'], ['dest', 'Destination'], ['weight', 'Gross weight'], ['pieces', 'Pieces'], ['dims', 'Dims / piece'], ['commodity', 'Commodity'], ['incoterm', 'Incoterm'], ['ready', 'Cargo ready'], ['dg', 'Dangerous goods']];
+function renderMid(e) {
+  const spans = FIELDS.filter(([k]) => e.f[k]).map(([k]) => ({k, s: e.f[k].s, e: e.f[k].e})).sort((a, b) => a.s - b.s);
+  let html = '', at = 0;
+  for (const sp of spans) { if (sp.s < at) continue; html += esc(e.body.slice(at, sp.s)) + `<mark data-k="${sp.k}">${esc(e.body.slice(sp.s, sp.e))}</mark>`; at = sp.e; }
+  html += esc(e.body.slice(at));
+  const rows = FIELDS.map(([k, label]) => {
+    const v = e.f[k];
+    if (!v) return k === 'dg' ? `<tr><td>${label}</td><td>none found</td><td class="src">-</td></tr>`
+      : `<tr><td>${label}</td><td class="${['dims', 'weight', 'origin', 'dest'].includes(k) ? 'miss' : ''}">not found</td><td class="src">-</td></tr>`;
+    const val = k === 'weight' ? `${v.v.toFixed(1)} kg${v.note ? ` <span class="src">(${esc(v.note)})</span>` : ''}` : k === 'pieces' ? `${v.v} ${esc(v.unit)}` : esc(v.v);
+    return `<tr class="f" data-k="${k}"><td>${label}</td><td>${val}</td><td class="src">"${esc(e.body.slice(v.s, v.e))}"</td></tr>`;
+  }).join('');
+  $('#mid').innerHTML = `<h2>Request</h2>
+    <div class="meta"><b>${esc(e.from)}</b> ${e.addr ? '&lt;' + esc(e.addr) + '&gt;' : ''}<br>${esc(e.subject)}<br>
+    Account: <b>${esc(e.cust.name)}</b> · ${e.cust.tier} · ${esc(e.cust.note)}</div>
+    <div class="body">${html}</div>
+    <h3>Extracted fields, each cited to its source text</h3>
+    <table><tr><th>Field</th><th>Value</th><th>Source</th></tr>${rows}</table>`;
+}
+function renderRight(e) {
+  const r = compute(e), locked = e.status === 'sent' || e.status === 'chased';
+  if (!e.edited && !locked) e.draft = draftFor(e, r);
+  const opts = r.opts.map((o, i) => o.off
+    ? `<tr class="opt off"><td>${esc(o.c.carrier)}</td><td>${o.c.routing}</td><td colspan="3" class="src">${o.off}</td></tr>`
+    : `<tr class="opt ${i === r.pick ? 'pick' : ''}" data-i="${i}"><td>${i === r.pick ? '● ' : '○ '}${esc(o.c.carrier)}${i === r.rec ? '<span class="tag">best</span>' : ''}</td>
+      <td>${o.c.routing}, ${o.c.transit}d</td><td class="src">${o.basis}${o.bump ? '<span class="tag bump">break-point</span>' : ''}</td>
+      <td class="num">${money(o.buy)}</td><td class="num">${money(o.sell)}${o.floored ? '*' : ''}</td></tr>`).join('');
+  const cwBox = r.lane && r.actual ? `<div class="cw">actual &nbsp;&nbsp;&nbsp;&nbsp; ${r.actual.toFixed(1)} kg<br>
+     volumetric ${r.vol != null ? `${r.pcs} × ${Math.round(e.f.dims.cm3).toLocaleString('en-US')} cm³ ÷ ${DIVISOR} =${r.vol.toFixed(1)} kg` : '<span class="miss">no dims, cannot check</span>'}<br>
+     chargeable <span class="win">${r.cw} kg</span> (${r.vol > r.actual ? 'volumetric wins' : 'actual wins'}, rounded up to 0.5)</div>` : '';
+  const checks = r.checks.map(c => `<li><span class="i ${c.ok === true ? '' : c.ok === 'warn' ? 'warn' : 'no'}">${c.ok === true ? '✓' : c.ok === 'warn' ? '!' : '×'}</span><div>${c.label}<small>${esc(c.why)}</small></div></li>`).join('');
+  const d = decide(e, r, level);
+  const statusTxt = locked ? `<b>Sent</b> by ${e.by} · read-only` : e.status === 'hold' ? `<b>Waiting on you:</b> ${esc(d.act === 'hold' ? d.why : 'held earlier, now passes at level ' + level)}` : `At level ${level} the agent would: <b>${d.act === 'send' ? 'send this quote' : d.act === 'chase' ? 'send this chase' : 'hold for approval'}</b> (${esc(d.why)})`;
+  $('#right').innerHTML = `<h2>Quote workspace · ${r.kind === 'quote' ? 'quote' : r.kind === 'chase' ? 'missing info, chase' : 'no rate card'}</h2>
+    ${cwBox}
+    ${r.opts.length ? `<h3>Carrier options on contract rates</h3><table><tr><th>Carrier</th><th>Routing</th><th>Rate basis</th><th class="num">Buy</th><th class="num">Sell</th></tr>${opts}</table>
+    <div class="row" style="margin-top:8px">Margin <input type="number" id="mInput" min="0" max="60" step="1" value="${Math.round(r.margin * 100)}" ${locked ? 'disabled' : ''}>%
+      <span class="src">${e.cust.tier} policy ${Math.round(r.policy * 100)}%, floor ${money(FLOOR)} profit${r.opts.some(o => o.floored) ? ', * = floor applied' : ''}</span></div>` : ''}
+    <h3>Policy checks</h3><ul class="checks">${checks}</ul>
+    <h3>Draft reply</h3><textarea class="draft" id="draft" ${locked ? 'readonly' : ''}>${esc(e.draft)}</textarea>
+    <div class="row" style="margin-top:8px"><button class="btn go" id="sendBtn" ${locked ? 'disabled' : ''}>Approve and send</button>
+      <button class="btn ghost" id="regenBtn" ${locked ? 'disabled' : ''}>Regenerate draft</button></div>
+    <div class="status">${statusTxt}${e.edited && !locked ? ' · edited by you' : ''}</div>`;
+}
+function renderAll() {
+  renderLevels(); renderInbox();
+  const e = cur();
+  if (e) { renderMid(e); renderRight(e); }
 }
 
-// ---------- controls ----------
-function init(){
-  msgs = SAMPLES.map(s => ({...s, status:'new'})); cur = null; stopTimer(); clearTimeout(deb); gen++; override = '';
-  $('mailEdit').hidden = true; $('mailBody').hidden = false; $('editBtn').textContent = 'Edit text'; $('acctSel').value = '';
-  [...$('steps').children].forEach(s => s.classList.remove('done'));
-  $('log').innerHTML = ''; logStart = Date.now();
-  log('desk online: 4 accounts, 4 rate sheets loaded (synthetic)');
-  renderInbox(); $('quote').innerHTML = '<div class="empty">Pick a request on the left.</div>';
-  $('mailHd').textContent = ''; $('mailBody').textContent = ''; $('fields').innerHTML = '';
+/* ---------- the agent loop ---------- */
+async function run() {
+  const btn = $('#runBtn'); btn.disabled = true; $('#resetBtn').disabled = true;
+  const queue = emails.filter(e => e.status === 'new' || e.status === 'hold');
+  if (!queue.length) log('<span class="hd">nothing to do</span>, inbox is clear');
+  for (const e of queue) {
+    sel = e.id; renderAll();
+    document.querySelector(`.mail[data-id="${e.id}"]`).classList.add('busy');
+    const n = FIELDS.filter(([k]) => e.f[k]).length;
+    log(`<span class="hd">#${e.id} ${esc(e.from)}</span> parsed ${n} fields: ${e.f.origin ? e.f.origin.v : '?'}→${e.f.dest ? e.f.dest.v : '?'}, ${e.f.weight ? e.f.weight.v.toFixed(0) + ' kg' : 'no weight'}${e.f.dims ? '' : ', no dims'}`);
+    await sleep(380);
+    const r = compute(e);
+    if (r.o) log(`&nbsp;&nbsp;priced ${r.opts.length} carriers on ${r.cw} kg chargeable, best ${esc(r.o.c.carrier)} ${money(r.o.sell)}${r.o.bump ? ' (break-point)' : ''}`);
+    await sleep(380);
+    const fails = r.checks.filter(c => c.ok !== true).map(c => c.label.toLowerCase());
+    log(`&nbsp;&nbsp;checks: ${fails.length ? '<span class="bd">' + fails.join(', ') + '</span>' : '<span class="ok">all pass</span>'}`);
+    await sleep(380);
+    const d = decide(e, r, level);
+    if (!e.edited) e.draft = draftFor(e, r);
+    if (d.act === 'send') { e.status = 'sent'; e.by = 'agent'; log(`&nbsp;&nbsp;<span class="ok">quote sent automatically</span> (${d.why})`); }
+    else if (d.act === 'chase') { e.status = 'chased'; e.by = 'agent'; log(`&nbsp;&nbsp;<span class="ok">chase sent automatically</span> (${d.why})`); }
+    else { e.status = 'hold'; e.why = d.why; log(`&nbsp;&nbsp;<span class="bd">held for approval</span>: ${esc(d.why)}`); }
+    renderAll(); await sleep(250);
+  }
+  btn.disabled = false; $('#resetBtn').disabled = false;
 }
-$('acctSel').innerHTML = `<option value="">Account: auto</option>` + Object.keys(ACCOUNTS).map(a => `<option>${a}</option>`).join('');
-$('acctSel').onchange = e => { if (cur == null) return; stopTimer(); override = e.target.value;
-  log(`account overridden: ${override || 'auto'}`); refresh(); };
-$('inbox').onclick = e => { const el = e.target.closest('.msg'); if (el) open(+el.dataset.i); };
-$('thr').oninput = e => { $('thrv').textContent = e.target.value + '%';
-  if (cur == null) return;
-  if (timer && run(msgs[cur]).gate !== 'auto') { stopTimer(); log('limit lowered: auto-send cancelled'); }
-  if (!timer) refresh(); };
-$('editBtn').onclick = () => {
-  if (cur == null) return;
-  const ed = $('mailEdit'), editing = ed.hidden;
-  ed.hidden = !editing; $('mailBody').hidden = editing; $('editBtn').textContent = editing ? 'Done' : 'Edit text';
-  if (editing) { stopTimer(); ed.value = msgs[cur].body; ed.focus(); refresh(); }
+
+/* ---------- events ---------- */
+document.addEventListener('click', ev => {
+  const t = ev.target;
+  const m = t.closest('.mail'); if (m) { sel = +m.dataset.id; renderAll(); return; }
+  const l = t.closest('[data-l]'); if (l) { level = +l.dataset.l; renderAll(); log(`autonomy set to level ${level} (${LEVELS[level - 1][0]})`); return; }
+  const e = cur(); if (!e) return;
+  const locked = e.status === 'sent' || e.status === 'chased';
+  const o = t.closest('tr.opt[data-i]'); if (o && !locked) { e.carrierIdx = +o.dataset.i; e.edited = false; renderRight(e); return; }
+  if (t.id === 'regenBtn') { e.edited = false; renderRight(e); }
+  if (t.id === 'sendBtn') {
+    const r = compute(e);
+    e.status = r.kind === 'chase' ? 'chased' : 'sent'; e.by = 'you';
+    log(`<span class="hd">#${e.id} ${esc(e.from)}</span> <span class="ok">${e.status === 'chased' ? 'chase' : 'reply'} approved and sent by you</span>${r.o && r.kind === 'quote' ? ' at ' + money(r.o.sell) : ''}`);
+    renderAll();
+  }
+});
+document.addEventListener('input', ev => {
+  const e = cur(); if (!e) return;
+  if (ev.target.id === 'draft') { e.draft = ev.target.value; e.edited = true; }
+});
+document.addEventListener('change', ev => {
+  const e = cur(); if (!e || ev.target.id !== 'mInput') return;
+  const v = parseFloat(ev.target.value); if (isNaN(v)) return;
+  e.margin = Math.min(60, Math.max(0, v)) / 100; e.edited = false; renderRight(e);
+});
+function hot(k, on) { document.querySelectorAll(`[data-k="${k}"]`).forEach(n => n.classList.toggle('hot', on)); }
+document.addEventListener('mouseover', ev => { const n = ev.target.closest('[data-k]'); if (n) hot(n.dataset.k, true); });
+document.addEventListener('mouseout', ev => { const n = ev.target.closest('[data-k]'); if (n) hot(n.dataset.k, false); });
+$('#runBtn').onclick = run;
+$('#resetBtn').onclick = reset;
+$('#composeToggle').onclick = () => { $('#composeForm').hidden = !$('#composeForm').hidden; };
+$('#cAdd').onclick = () => {
+  const body = $('#cBody').value.trim(); if (!body) return;
+  const name = $('#cName').value.trim() || 'Dana Okafor';
+  const e = makeEmail({from: name, addr: '', time: new Date().toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit', hour12: false}), subject: body.slice(0, 48) + (body.length > 48 ? '...' : ''), body});
+  emails.unshift(e); sel = e.id; renderAll();
+  log(`<span class="hd">#${e.id} ${esc(name)}</span> new request added, run the agent or work it by hand`);
 };
-$('mailEdit').oninput = e => { const m = msgs[cur], v = e.target.value; clearTimeout(deb); deb = setTimeout(() => {
-  m.body = v; if (m.status === 'sent') m.status = 'new'; refresh(); }, 200); };
-$('reset').onclick = init;
-init(); open(0);
+reset();
 </script>
 </body>
 </html>
