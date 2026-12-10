@@ -2,330 +2,314 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Triage Desk · diagnosis before dispatch (toy demo)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rootline - diagnose before you dispatch (toy triage agent)</title>
 <style>
-:root{--bg:#0f1215;--pn:#171b1f;--pn2:#1e2328;--ln:#2a3138;--tx:#e2e7ec;--mu:#8b96a1;--ac:#ffb347;--bad:#ff5d5d;--warn:#f2c14e;--ok:#4cc38a;--fix:#5aa9ff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{display:flex;align-items:center;gap:18px;padding:14px 20px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
-.logo{font-weight:800;letter-spacing:.08em;font-size:15px}.logo b{color:var(--ac)}
-.sub{color:var(--mu);font-size:13px}
-.stats{margin-left:auto;display:flex;gap:18px;flex-wrap:wrap}
-.stat{text-align:right}.stat .n{font:600 18px var(--mono)}.stat .l{font-size:10.5px;color:var(--mu);text-transform:uppercase;letter-spacing:.07em}
-main{display:grid;grid-template-columns:270px minmax(0,1.05fr) minmax(0,1fr);gap:12px;padding:12px}
-@media(max-width:1100px){main{grid-template-columns:1fr}}
-.panel{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:12px;min-width:0}
-h2{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--mu);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-h3{font-size:13px;margin:14px 0 6px}
-.unit{display:grid;grid-template-columns:12px 1fr auto;grid-template-rows:auto auto;column-gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:8px;padding:7px 8px;color:inherit;cursor:pointer;font:inherit}
-.unit:hover:not(:disabled){background:var(--pn2)}.unit.on{background:var(--pn2);border-color:var(--ln)}
-.unit:disabled{cursor:not-allowed;opacity:.65}.unit.on:disabled{opacity:1}
-.dot{width:9px;height:9px;border-radius:50%;align-self:center;grid-row:1/3}
-.uid{font:600 13px var(--mono)}.um{grid-column:2;font-size:11.5px;color:var(--mu)}
-.st{grid-row:1/3;grid-column:3;align-self:center;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
-.fault{color:var(--bad)}.watch{color:var(--warn)}.ok{color:var(--ok)}.resolved{color:var(--fix)}.dispatched{color:var(--ac)}.scheduled{color:#b18cff}
-.dot.fault{background:var(--bad);box-shadow:0 0 0 3px #ff5d5d22}.dot.watch{background:var(--warn)}.dot.ok{background:var(--ok)}.dot.resolved{background:var(--fix)}.dot.dispatched{background:var(--ac)}.dot.scheduled{background:#b18cff}
-.mu{color:var(--mu)}.mono{font-family:var(--mono)}
-.big{font:700 22px var(--mono)}
-.uhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-button.pri,button.sec{font:600 13px system-ui,-apple-system,sans-serif;border-radius:7px;padding:8px 13px;cursor:pointer;border:1px solid var(--ac)}
-button.pri{background:var(--ac);color:#1a1205}button.sec{background:transparent;color:var(--ac)}
-button.pri:disabled,button.sec:disabled{opacity:.4;cursor:not-allowed}
-button.sm{padding:4px 9px;font-size:12px}
-label.tog{font-size:12px;color:var(--mu);display:flex;align-items:center;gap:5px}
-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
-td{padding:5px 6px;border-bottom:1px solid var(--ln)}
-tr.f td:first-child{box-shadow:inset 3px 0 var(--bad)}tr.w td:first-child{box-shadow:inset 3px 0 var(--warn)}
-.chip{font-size:10.5px;padding:1px 7px;border-radius:99px;border:1px solid currentColor;text-transform:uppercase}
-.bars{display:grid;gap:6px;margin-top:4px}
-.bar{display:grid;grid-template-columns:105px 1fr 46px;align-items:center;gap:8px;font-size:12.5px}
-.track{height:10px;background:var(--pn2);border-radius:6px;overflow:hidden}
-.fill{height:100%;border-radius:6px;transition:width .45s ease}
-.pc{font-family:var(--mono);text-align:right}
-ol.log{margin:6px 0 0;padding:0;list-style:none;font-size:12.5px;max-height:300px;overflow:auto}
-ol.log li{padding:5px 8px;border-left:2px solid var(--ln);margin-bottom:3px;background:#ffffff05;animation:in .25s ease}
-ol.log li.good{border-color:var(--ok)}ol.log li.bad{border-color:var(--bad)}ol.log li.info{border-color:var(--fix);color:#c3ccd5}
-@keyframes in{from{opacity:0;transform:translateY(-3px)}}
-.step{display:flex;gap:9px;align-items:flex-start;padding:8px;border:1px solid var(--ln);border-radius:8px;margin-bottom:6px;background:var(--pn2)}
-.ic{font:700 12px var(--mono);width:20px;text-align:center;flex:none}
-.card{border:1px solid var(--ln);border-radius:9px;padding:11px;background:var(--pn2);margin-bottom:10px}
-.card.warn{border-color:var(--warn)}.card.good{border-color:var(--ok)}.card.wo{border-color:var(--ac)}
-.kv{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;font-size:12.5px}.kv div:nth-child(odd){color:var(--mu)}
-.card ol,.card ul{margin:4px 0 0;padding-left:20px;font-size:12.5px}.card li{margin:2px 0}
-select,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:7px;font:inherit;font-size:13px;margin:4px 0 8px}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.empty{color:var(--mu);font-size:12.5px;padding:6px 0}
-.pb{font-size:12.5px;padding:7px 0;border-bottom:1px dashed var(--ln)}
-.hint{font-size:12px;color:var(--mu);margin:8px 0 0}
-footer{padding:14px 20px;border-top:1px solid var(--ln);color:var(--mu);font-size:12.5px;text-align:center}
+  :root{
+    --bg:#f3f0e8; --panel:#fbfaf6; --ink:#1c1e21; --mute:#6b6f76; --line:#ddd8cc;
+    --rust:#c4501c; --amber:#c98a12; --teal:#1f7a72; --blue:#2f5fa8; --hw:#8a3b5c;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{display:flex;align-items:center;gap:24px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  .brand{font-weight:700;font-size:18px;letter-spacing:-.01em}
+  .brand span{color:var(--rust)}
+  .tag{color:var(--mute);font-size:13px}
+  .metrics{margin-left:auto;display:flex;gap:18px;font-family:var(--mono);font-size:12px}
+  .metrics b{display:block;font-size:18px;font-family:system-ui,sans-serif}
+  main{display:grid;grid-template-columns:250px 1fr 300px;gap:14px;padding:14px 22px;align-items:start}
+  @media (max-width:1050px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .panel h2{margin:0 0 10px;font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--mute)}
+  .grp{margin:10px 0 4px;font-size:12px;font-weight:600}
+  .row{display:flex;align-items:center;gap:8px;padding:5px 7px;border-radius:6px;font-family:var(--mono);font-size:12px;cursor:pointer}
+  .row:hover{background:#efebe0}
+  .row.sel{background:#e9e3d3;outline:1px solid #cfc6b0}
+  .row.healthy{cursor:default;opacity:.55}
+  .row .st{margin-left:auto;font-size:10.5px;color:var(--mute)}
+  .dot{width:8px;height:8px;border-radius:50%;flex:none;background:#9aa59a}
+  .s-open{background:var(--rust)} .s-diagnosing,.s-remote{background:var(--amber)} .s-dispatched{background:var(--blue)} .s-resolved{background:var(--teal)}
+  .inc-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .inc-head h1{margin:0;font-size:20px;font-family:var(--mono)}
+  .inc-head .sym{color:var(--rust);font-weight:600}
+  .kv{font-family:var(--mono);font-size:11.5px;color:var(--mute)}
+  svg.spark{width:100%;height:84px;display:block;margin:10px 0 4px;background:#f6f3ea;border-radius:6px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+  @media (max-width:760px){.cols{grid-template-columns:1fr}}
+  .hyp{margin:7px 0}
+  .hyp .lbl{display:flex;justify-content:space-between;gap:8px;font-size:12.5px}
+  .hyp.failed .lbl .nm{text-decoration:line-through;color:var(--mute)}
+  .bar{height:7px;background:#ebe6da;border-radius:4px;overflow:hidden;margin-top:3px}
+  .bar i{display:block;height:100%;background:var(--ink);transition:width .45s ease}
+  .cat{font-family:var(--mono);font-size:9.5px;padding:1px 5px;border-radius:3px;border:1px solid currentColor;margin-left:6px;vertical-align:1px}
+  .c-HW{color:var(--hw)} .c-SW{color:var(--blue)} .c-CAL{color:var(--amber)} .c-CTL{color:#5a6b2a} .c-CFG{color:var(--teal)}
+  .rem{font-size:10px;color:var(--teal);font-family:var(--mono)}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+  button{font:inherit;font-size:13px;padding:7px 12px;border-radius:7px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+  button.ghost{background:transparent;color:var(--ink)}
+  button.go{background:var(--teal);border-color:var(--teal)}
+  button.warn{background:var(--blue);border-color:var(--blue)}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  .log{font-family:var(--mono);font-size:11.5px;max-height:300px;overflow:auto;border-top:1px dashed var(--line);padding-top:6px}
+  .log div{padding:4px 0;border-bottom:1px dotted #e6e1d5}
+  .log .sub{color:var(--mute);display:block;padding-left:14px}
+  .log .ok{color:var(--teal)} .log .bad{color:var(--rust)} .log .info{color:var(--mute)}
+  .pos{color:var(--rust);font-weight:600} .neg{color:var(--teal)}
+  .decision{margin-top:12px;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:8px;padding:10px 12px;background:#fffdf7}
+  .decision.r{border-left-color:var(--teal)} .decision.d{border-left-color:var(--blue)}
+  .wo{margin-top:12px;border:1px solid #c9d4e6;border-radius:8px;padding:12px;background:#f7f9fd;font-size:12.5px}
+  .wo h3{margin:0 0 6px;font-size:13px;font-family:var(--mono)}
+  .wo ol{margin:4px 0 8px 18px;padding:0}
+  .wo table{border-collapse:collapse;font-family:var(--mono);font-size:11.5px;margin-bottom:8px}
+  .wo td{padding:2px 10px 2px 0}
+  .pb{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:12.5px}
+  .pb .id{font-family:var(--mono);font-size:11px;color:var(--mute)}
+  .sig{font-family:var(--mono);font-size:10.5px;color:var(--mute);margin-top:4px}
+  .sweep{border:1px solid var(--teal);background:#eef6f4;border-radius:8px;padding:10px;margin-bottom:10px;font-size:12.5px}
+  .empty{color:var(--mute);font-size:12.5px}
+  .how{font-size:12px;color:var(--mute)}
+  .how li{margin-bottom:4px}
+  footer{padding:16px 22px 26px;color:var(--mute);font-size:12px;text-align:center}
 </style>
 </head>
 <body>
 <header>
-  <div><div class="logo">TRIAGE<b>/</b>DESK</div><div class="sub">A toy agent that diagnoses before it dispatches · synthetic robot fleet</div></div>
-  <div class="stats" id="stats"></div>
+  <div><div class="brand">Root<span>line</span></div><div class="tag">toy fleet triage agent: diagnose before you dispatch</div></div>
+  <div class="metrics" id="metrics"></div>
 </header>
 <main>
-  <section class="panel">
-    <h2>Fleet <span><button class="sec sm" id="reset">Reset demo</button></span></h2>
-    <div id="fleet"></div>
-    <p class="hint">Red = past a fault limit. Yellow = near one. Try <b>ARM-07</b> (remote fix fails, then dispatch), <b>AMR-117</b> then <b>AMR-121</b> (the field fix becomes a playbook), or <b>ARM-05</b> (needs your sign-off).</p>
-  </section>
-  <section class="panel">
-    <h2>Diagnosis <label class="tog"><input type="checkbox" id="fast"> instant</label></h2>
-    <div class="uhead"><div id="uhead"></div><button class="pri" id="run">Run diagnosis</button></div>
-    <h3>Telemetry vs. limits</h3>
-    <table id="tele"></table>
-    <h3 id="bh">Root-cause belief</h3>
-    <div class="bars" id="bars"></div>
-    <h3>Agent trace</h3>
-    <ol class="log" id="log"></ol>
-  </section>
-  <section class="panel">
-    <h2>Resolution <span class="mu" id="phase"></span></h2>
-    <div id="res"></div>
-    <h3>Playbook library <span class="mu" style="font-weight:400">· written by field fixes</span></h3>
-    <div id="pbs"></div>
-    <h3>Engineering feedback</h3>
-    <div id="eng"></div>
-  </section>
+  <section class="panel"><h2>Fleet (synthetic)</h2><div id="fleet"></div></section>
+  <section class="panel" id="incident"></section>
+  <aside>
+    <div id="sweep"></div>
+    <div class="panel"><h2>Playbooks learned</h2><div id="playbooks"></div></div>
+    <div class="panel" style="margin-top:14px"><h2>How the agent decides</h2>
+      <ol class="how">
+        <li>Each root cause has a prior; confirmed playbooks raise it for that machine class.</li>
+        <li>Next check = the one with the highest <b>expected information gain</b> (bits) over the current belief.</li>
+        <li>Results update the belief with Bayes' rule (likelihoods per check per cause).</li>
+        <li>Remote-fixable cause at &ge; 85% (or &ge; 50% once checks run out): try the fix, then verify on telemetry. A failed fix is evidence too.</li>
+        <li>Physical cause at &ge; 85%, or nothing left to learn remotely: dispatch with ranked suspects, ruled-out causes and parts.</li>
+        <li>Every close-out becomes a playbook, and the fleet is queried for the same signature.</li>
+      </ol>
+    </div>
+  </aside>
 </main>
-<footer>Independent demo built by Aarush Kandukoori, inspired by Motherboard Labs. Not affiliated with Motherboard Labs. All machines, people and numbers are synthetic.</footer>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Motherboard Labs. Not affiliated with Motherboard Labs. All machines, sites, people and readings are synthetic.</footer>
+
 <script>
-// ---------- knowledge: fault classes, rules, service KB (all synthetic) ----------
-const CL=['hardware','software','calibration','controls','configuration'];
-const CC={hardware:'#ff7a59',software:'#9d8cff',calibration:'#3fc1c9',controls:'#f2c14e',configuration:'#9ccc65'};
-const PRIOR={hardware:.25,software:.2,calibration:.2,controls:.15,configuration:.2};
-const GOLD={'Pathfinder AMR':'cfg-7a1c','Atlas-6 arm':'cfg-22e9','Sortline conveyor':'cfg-90b4'};
-const BADFW={'4.2.1':'KB-311: watchdog resets under heavy IO load'};
-const LASTGOOD='4.1.8';
-const WARN=.85; // early-warning band = 85% of a fault limit
-// Each rule: a telemetry check plus likelihood ratios, i.e. how much more likely each cause is when it fires.
-const RULES=[
-  {id:'CUR',m:'cur',name:'Drive current',unit:'x base',thr:1.3,lr:{hardware:3,controls:1.6}},
-  {id:'TMP',m:'temp',name:'Motor temp',unit:'°C',thr:70,lr:{hardware:2.5,controls:1.2}},
-  {id:'VIB',m:'vib',name:'Vibration RMS',unit:'mm/s',thr:7,lr:{hardware:3.5}},
-  {id:'ENC',m:'enc',name:'Encoder drift',unit:'°',thr:.5,lr:{calibration:3.5,hardware:1.6}},
-  {id:'CAL',m:'cal',name:'Days since calibration',unit:'d',thr:90,lr:{calibration:2}},
-  {id:'LOC',m:'loc',name:'Localization error',unit:'cm',thr:8,lr:{calibration:2,configuration:1.6}},
-  {id:'OVS',m:'ovs',name:'Velocity overshoot',unit:'%',thr:15,lr:{controls:4}},
-  {id:'WDG',m:'wdg',name:'Watchdog resets / 24h',unit:'',thr:3,lr:{software:3,hardware:1.3}},
-  {id:'FW',m:'fw',name:'Firmware',bool:u=>!!BADFW[u.t.fw],lr:{software:5}},
-  {id:'CFG',m:'cfg',name:'Config hash',bool:u=>u.t.cfg!==GOLD[u.model],lr:{configuration:6}},
+const CATS={HW:'hardware',SW:'software',CAL:'calibration',CTL:'controls',CFG:'configuration'};
+const CLASSES={
+  arm:{name:'Palletizing arms',signal:'J3 motor current (A)',dir:1,
+    checks:{
+      cur:{t:'J3 current vs torque model',pos:'+21% over model during lift',neg:'within 4% of model'},
+      chg:{t:'Change-log correlation (48h)',pos:'onset 1h40m after a push',neg:'no push within 48h of onset'},
+      res:{t:'Encoder vs motor position residual',pos:'grows with joint angle (0.6 deg at 90 deg)',neg:'flat, under 0.05 deg'},
+      vib:{t:'Vibration spectrum, J3',pos:'gear-mesh harmonic +9 dB',neg:'at baseline'},
+      peer:{t:'Same symptom on arms with same firmware',pos:'3 of 4 peers show it',neg:'no peers affected'}},
+    hyps:{
+      enc:{n:'J3 encoder offset drift',cat:'CAL',p:{cur:.7,chg:.15,res:.95,vib:.1,peer:.1},
+        remote:{a:'Re-home J3 encoder against hard stop',steps:['Park arm at home pose, hold cell','Drive J3 to mechanical stop at 5% speed','Write new encoder offset (+0.41 deg)','Run 3 verification cycles'],ok:'residual 0.03 deg, current within 3% of model'}},
+      gear:{n:'J3 harmonic drive wear',cat:'HW',p:{cur:.9,chg:.05,res:.3,vib:.95,peer:.1},
+        wo:{proc:['Lock out cell and confirm zero energy','Support upper arm, remove J3 cover (8 x M5)','Replace harmonic drive, torque to 12 Nm','Re-home J3, run 20-cycle burn-in'],parts:[['HD-32-100','Harmonic drive, J3',1],['GK-J3-02','J3 cover gasket',1],['GR-EP2','Grease cartridge',1]],hrs:3.5}},
+      payload:{n:'Payload profile mismatch after SKU change',cat:'CFG',p:{cur:.9,chg:.85,res:.1,vib:.15,peer:.3},
+        remote:{a:'Restore payload profile for current SKU',steps:['Read active SKU from the line schedule','Diff payload profile vs SKU master (18.2 vs 23.5 kg)','Push corrected profile','Run 3 verification cycles'],ok:'current within 2% of model'}},
+      gains:{n:'Servo gain regression in controller firmware',cat:'SW',p:{cur:.45,chg:.9,res:.2,vib:.3,peer:.9},
+        remote:{a:'Roll back servo firmware to last-known-good',steps:['Stage servo firmware 3.8.1','Wait for cell idle window','Flash and reboot J3 drive','Run 3 verification cycles'],ok:'no overshoot, current within 3% of model'}}}},
+  amr:{name:'Warehouse AMRs',signal:'Localization confidence (%)',dir:-1,
+    checks:{
+      chg:{t:'Change-log correlation (48h)',pos:'onset 12 min after config push cfg-4.2',neg:'no push near onset'},
+      zone:{t:'Failures cluster in one zone',pos:'84% of losses in aisles 14-17',neg:'spread across the site'},
+      inten:{t:'Lidar return intensity',pos:'-38% vs fleet median',neg:'at fleet median'},
+      odo:{t:'Odometry vs scan-match drift',pos:'2.1% drift on straights',neg:'under 0.3%'},
+      peer:{t:'Same symptom on robots with same config',pos:'other robots on cfg-4.2 affected',neg:'peers healthy'}},
+    hyps:{
+      ext:{n:'Lidar mount transform changed in config push',cat:'CFG',p:{chg:.95,zone:.2,inten:.05,odo:.3,peer:.9},
+        remote:{a:'Revert lidar extrinsics to last-known-good',steps:['Pull lidar transform from cfg-4.1','Apply and restart localization','Drive a 20 m test loop'],ok:'localization confidence 97%'}},
+      map:{n:'Stale site map after racking move',cat:'SW',p:{chg:.2,zone:.95,inten:.05,odo:.2,peer:.6},
+        remote:{a:'Re-map affected zone and publish map',steps:['Mapping run through aisles 14-17','Merge into site map v31','Publish to fleet'],ok:'confidence 95% in aisles 14-17'}},
+      lens:{n:'Lidar window damaged or dirty',cat:'HW',p:{chg:.05,zone:.3,inten:.95,odo:.2,peer:.05},
+        wo:{proc:['Park robot at service bay, power down','Inspect lidar window for scratches or film','Clean; replace window if scratched','Run intensity self-test'],parts:[['LW-360-A','Lidar window',1],['IPA-W','IPA wipes',1]],hrs:.75}},
+      wheel:{n:'Drive wheel tread worn (odometry slip)',cat:'HW',p:{chg:.05,zone:.3,inten:.05,odo:.95,peer:.1},
+        wo:{proc:['Park robot, lift on service jack','Measure tread diameter (min 148 mm)','Replace both drive wheels as a pair','Re-run wheel radius calibration'],parts:[['DW-150-PU','Drive wheel, PU tread',2],['BR-6204','Hub bearing',2]],hrs:1.5}}}},
+  truck:{name:'Autonomous haul trucks',signal:'Hoist pressure (bar)',dir:-1,
+    checks:{
+      decay:{t:'Pressure decay at hoist hold',pos:'-14 bar/min at hold',neg:'holds within 1 bar/min'},
+      temp:{t:'Hydraulic fluid temperature rise',pos:'+11 C above shift baseline',neg:'at baseline'},
+      xchk:{t:'Redundant transducer cross-check',pos:'transducers disagree by 22 bar',neg:'agree within 2 bar'},
+      spool:{t:'Valve command vs spool position',pos:'0.8 mm deadband (spec 0.3)',neg:'spool tracks command'},
+      chg:{t:'Change-log correlation (48h)',pos:'onset after parameter set P-117 push',neg:'no push near onset'}},
+    hyps:{
+      pump:{n:'Hydraulic pump seal wear',cat:'HW',p:{decay:.95,temp:.85,xchk:.05,spool:.2,chg:.05},
+        wo:{proc:['Lower bed, chock wheels, isolate hydraulics','Bleed accumulator, confirm 0 bar','Fit pump seal kit; inspect shaft for scoring','Bleed system, run 10 loaded hoist cycles'],parts:[['PS-K40','Pump seal kit',1],['HF-46','Hydraulic fluid, 20 L',2],['FE-10M','Return filter',1]],hrs:5}},
+      valve:{n:'Proportional valve calibration drift',cat:'CAL',p:{decay:.2,temp:.15,xchk:.05,spool:.9,chg:.2},
+        remote:{a:'Run valve deadband auto-calibration',steps:['Wait for truck to reach parking bay','Sweep valve current 0-100% with bed empty','Write new deadband table','Run 3 hoist cycles'],ok:'deadband 0.25 mm, spool tracks command'}},
+      xdcr:{n:'Pressure transducer failing',cat:'HW',p:{decay:.4,temp:.05,xchk:.95,spool:.05,chg:.05},
+        wo:{proc:['Isolate hydraulics, bleed to 0 bar','Swap transducer PT-2 (M14 port)','Clear sensor fault, compare with PT-1'],parts:[['PT-400B','Pressure transducer 0-400 bar',1],['OR-M14','M14 bonded seal',2]],hrs:1}},
+      limit:{n:'Hoist pressure limit misconfigured',cat:'CTL',p:{decay:.1,temp:.1,xchk:.05,spool:.3,chg:.9},
+        remote:{a:'Restore hoist pressure limit parameter',steps:['Diff P-117 against approved set','Restore limit 210 to 245 bar','Run 3 hoist cycles'],ok:'full hoist reached at 238 bar'}}}}
+};
+// truth is hidden from the agent; noise = misleading-but-real readings; missing = sensor not fitted
+const FLEET=[
+  {id:'ARM-01',cls:'arm',site:'Ridgeview DC'},{id:'ARM-03',cls:'arm',site:'Ridgeview DC',sym:'J3 overcurrent, intermittent',truth:'gear',noise:{chg:true},missing:['vib']},
+  {id:'ARM-05',cls:'arm',site:'Ridgeview DC'},{id:'ARM-07',cls:'arm',site:'Ridgeview DC',sym:'J3 overcurrent faults, 6 in 4h',truth:'enc'},
+  {id:'ARM-11',cls:'arm',site:'Harbor Crossdock',sym:'J3 overshoot and overcurrent at cycle start',truth:'gains'},
+  {id:'AMR-10',cls:'amr',site:'Harbor Crossdock'},{id:'AMR-12',cls:'amr',site:'Harbor Crossdock',sym:'Localization lost, robot paused',truth:'ext'},
+  {id:'AMR-14',cls:'amr',site:'Harbor Crossdock'},{id:'AMR-15',cls:'amr',site:'Harbor Crossdock',sym:'Localization lost, robot paused',truth:'ext'},
+  {id:'AMR-18',cls:'amr',site:'Harbor Crossdock',sym:'Localization lost twice this shift',truth:'ext'},
+  {id:'AMR-21',cls:'amr',site:'Ridgeview DC',sym:'Localization lost on long straights',truth:'wheel'},
+  {id:'HT-02',cls:'truck',site:'North Pit'},{id:'HT-04',cls:'truck',site:'North Pit',sym:'Hoist slow to raise, low pressure',truth:'pump'},
+  {id:'HT-06',cls:'truck',site:'North Pit'},{id:'HT-09',cls:'truck',site:'North Pit',sym:'Hoist sluggish, bed drifts',truth:'valve',noise:{decay:true}}
 ];
-const REMOTE={
-  software:{name:`Roll back firmware to ${LASTGOOD} (last known good)`,metric:'wdg',approval:'OPS-2 · firmware changes on a live unit need ops sign-off',
-    fix:()=>({fw:LASTGOOD,wdg:0}),miss:u=>({wdg:Math.max(3,u.t.wdg-1)})},
-  configuration:{name:'Restore golden config and diff what changed',metric:'cfg',fix:u=>({cfg:GOLD[u.model]}),miss:()=>({})},
-  calibration:{name:'Run remote auto-calibration (encoders + odometry)',metric:'enc',
-    fix:u=>Object.assign({enc:.04,cal:0},u.t.loc!=null?{loc:1.7}:{}),miss:u=>({enc:+(u.t.enc*.93).toFixed(2),cal:0})},
-  controls:{name:'Push fleet-tuned servo gain profile',metric:'ovs',fix:()=>({ovs:5}),miss:u=>({ovs:u.t.ovs-1})},
-};
-const KB={
-  'Pathfinder AMR':{hardware:{cause:'Left drive motor bearing wear',min:55,tools:'T30 Torx, torque wrench 4-20 Nm, wheel lift',
-    parts:[['PF-DM-220','Drive motor + bearing assembly','Crib A · bin 14'],['PF-FS-031','Wheel hub fastener kit','Crib A · bin 2']],
-    steps:['Route unit to service bay S1 from the fleet manager; e-stop and lockout tag on','Lift chassis, remove left wheel guard (4x T30)','Spin wheel by hand: grinding or axial play over 0.3 mm confirms bearing','Swap PF-DM-220, torque hub bolts to 12 Nm','Clear motor fault, run 2 min wheel test: current must read under 1.1x base']}},
-  'Atlas-6 arm':{hardware:{cause:'J2 harmonic drive backlash (gear wear)',min:120,tools:'Hex set, dial indicator, arm support stand',
-    parts:[['AT-HD-J2','J2 harmonic drive unit','Crib B · shelf 3'],['AT-GR-05','Flexspline grease, 50 g','Crib B · shelf 1']],
-    steps:['Park arm in service pose, support link 2, lockout the cell','Dial-indicator test at J2: backlash over 0.05° confirms gear wear','Remove J2 cover, swap harmonic drive AT-HD-J2, regrease','Re-zero J2 encoder, run the 10 point repeatability test','Return cell to auto, watch drive current for one shift']}},
-};
-const GEN={
-  hardware:{cause:'Physical fault, needs on-site inspection',min:60,tools:'Standard kit',parts:[],steps:['Lockout unit','Inspect drive train and harness','Report finding in close-out']},
-  software:{cause:'Firmware fault, reflash on site',min:30,tools:'Service laptop + USB-C cable',parts:[],steps:['Connect service laptop to unit','Reflash last known good firmware','Run boot self-test, confirm watchdog quiet for 15 min']},
-  calibration:{cause:'Calibration fault, manual calibration needed',min:40,tools:'Calibration jig',parts:[],steps:['Mount calibration jig','Run manual calibration','Verify drift under 0.1°']},
-  controls:{cause:'Control loop instability',min:45,tools:'Service laptop',parts:[],steps:['Run step-response test','Retune gains on site','Verify overshoot under 8%']},
-  configuration:{cause:'Config drift, restore locally',min:20,tools:'Service laptop',parts:[],steps:['Export current config','Load golden config','Confirm hash matches fleet golden']},
-};
-const TECH={'Dock North':'M. Reyes','Pick Zone B':'J. Osei','Cell 3':'K. Lindqvist','Cell 4':'K. Lindqvist','Outbound':'P. Nair'};
-const BASE={cur:1.02,temp:47,vib:2.3,enc:.07,cal:31,loc:2.1,ovs:4,wdg:0,fw:'4.3.0'};
-function mk(id,model,site,hrs,o,truth,note){
-  const t=Object.assign({},BASE,{cfg:GOLD[model]},o);
-  if(model!=='Pathfinder AMR')t.loc=null;
-  if(model==='Sortline conveyor'){t.ovs=null;t.enc=null}
-  return {id,model,site,hrs,t,truth,note,state:null,log:[],post:null,res:null,diagSig:[]};
-}
-// `truth` is hidden from the agent; only the simulated machine knows it (it decides whether a remote fix verifies).
-const SEED=()=>[
-  mk('AMR-101','Pathfinder AMR','Dock North',4120,{}),
-  mk('AMR-104','Pathfinder AMR','Dock North',6380,{enc:.91,cal:142,loc:11.4},'calibration','Drift re-zeroed. Last calibration was 142 days ago, past the 90 day policy.'),
-  mk('AMR-109','Pathfinder AMR','Pick Zone B',8840,{cur:1.15,vib:6.1,temp:55}),
-  mk('AMR-112','Pathfinder AMR','Pick Zone B',2210,{}),
-  mk('AMR-117','Pathfinder AMR','Pick Zone B',9310,{cur:1.62,temp:78,vib:9.1,enc:.55},'hardware'),
-  mk('AMR-121','Pathfinder AMR','Dock North',8975,{cur:1.18,temp:62,vib:6.4}),
-  mk('ARM-02','Atlas-6 arm','Cell 3',11200,{enc:.44,cal:84,cur:1.12}),
-  mk('ARM-03','Atlas-6 arm','Cell 3',5400,{ovs:22,cur:1.2},'controls','Overshoot came from a gain set copied from a heavier gripper.'),
-  mk('ARM-05','Atlas-6 arm','Cell 4',3900,{fw:'4.2.1',wdg:6},'software','Matched KB-311: 4.2.1 resets under heavy IO load.'),
-  mk('ARM-07','Atlas-6 arm','Cell 4',12650,{enc:.7,cal:120,cur:1.31},'hardware'),
-  mk('CNV-12','Sortline conveyor','Outbound',7100,{cfg:'cfg-90b4*'},'configuration','Diff: merge_gap_ms 240 → 180, pushed 3 days ago from a commissioning laptop.'),
-  mk('CNV-14','Sortline conveyor','Outbound',7020,{}),
-];
-// ---------- state ----------
-let units=SEED(),sel='AMR-117',busy=false,playbooks=[],eng=[],approve=null,woN=3301;
-const $=s=>document.querySelector(s);
-const U=id=>units.find(u=>u.id===id);
-const sleep=ms=>new Promise(r=>setTimeout(r,$('#fast').checked?15:ms));
-const pct=x=>Math.round(x*100)+'%';
-const norm=p=>{const s=CL.reduce((a,c)=>a+p[c],0);CL.forEach(c=>p[c]/=s);return p};
-const rank=p=>CL.slice().sort((a,b)=>p[b]-p[a]);
-const jac=(a,b)=>{const B=new Set(b),i=a.filter(x=>B.has(x)).length,n=new Set([...a,...b]).size;return n?i/n:0};
-const fires=(r,u,k=1)=>u.t[r.m]!=null&&(r.bool?r.bool(u):u.t[r.m]>=r.thr*k);
-const sig=(u,k=1)=>RULES.filter(r=>fires(r,u,k)).map(r=>r.id);
-const fmt=(r,u)=>r.id==='FW'?u.t.fw+(BADFW[u.t.fw]?' (KB-311)':''):r.id==='CFG'?u.t.cfg:u.t[r.m]+(r.unit?' '+r.unit:'');
-const lim=(r,u)=>r.id==='FW'?'not on KB bad list':r.id==='CFG'?'= golden '+GOLD[u.model]:'≥ '+r.thr+(r.unit?' '+r.unit:'');
-const LBL={fault:'fault',watch:'watch',ok:'ok',resolved:'fixed',dispatched:'tech sent',scheduled:'fix queued'};
-function status(u){if(u.state)return u.state;if(sig(u,1).length)return 'fault';return sig(u,WARN).length?'watch':'ok'}
-// ---------- render ----------
-function renderStats(){
-  const rem=units.filter(u=>u.fixedBy==='remote').length,fld=units.filter(u=>u.fixedBy==='field'||u.state==='dispatched').length;
-  const s=[['Open faults',units.filter(u=>status(u)==='fault').length],['Fixed remotely',rem],['Truck rolls',fld],
-    ['Remote rate',rem+fld?pct(rem/(rem+fld)):'·'],['Playbooks',playbooks.length],['Fleet fixes',units.filter(u=>u.state==='scheduled').length]];
-  $('#stats').innerHTML=s.map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
-}
-function renderFleet(){
-  $('#fleet').innerHTML=units.map(u=>{const s=status(u);return `<button class="unit ${u.id===sel?'on':''}" data-id="${u.id}" ${busy?'disabled':''}>
-    <span class="dot ${s}"></span><span class="uid">${u.id}</span><span class="st ${s}">${LBL[s]}</span><span class="um">${u.model} · ${u.site}</span></button>`}).join('');
-}
-function renderUnit(){
-  const u=U(sel);
-  $('#uhead').innerHTML=`<div class="big">${u.id}</div><div class="mu">${u.model} · ${u.site} · ${u.hrs.toLocaleString()} h · fw ${u.t.fw}</div>`;
-  $('#run').disabled=busy||!!u.state||!!(u.res&&u.res.pk);$('#reset').disabled=busy;
-  $('#tele').innerHTML=RULES.filter(r=>u.t[r.m]!=null).map(r=>{const f=fires(r,u,1),w=!f&&fires(r,u,WARN);
-    return `<tr class="${f?'f':w?'w':''}"><td>${r.name}</td><td class="mono">${fmt(r,u)}</td><td class="mono mu">${lim(r,u)}</td>
-    <td style="text-align:right"><span class="chip ${f?'fault':w?'watch':'ok'}">${f?'over':w?'near':'ok'}</span></td></tr>`}).join('');
-  const p=u.post||PRIOR;
-  $('#bh').textContent=u.post?'Root-cause belief (posterior)':'Root-cause belief (fleet prior, not run yet)';
-  $('#bars').innerHTML=CL.map(c=>`<div class="bar"><span>${c}</span><div class="track"><div class="fill" style="width:${p[c]*100}%;background:${CC[c]}"></div></div><span class="pc">${pct(p[c])}</span></div>`).join('');
-  $('#log').innerHTML=u.log.length?u.log.map(([t,c])=>`<li class="${c}">${t}</li>`).join(''):'<li class="info">Not diagnosed yet. Press Run diagnosis.</li>';
-  $('#log').scrollTop=1e5;
-}
-function renderRes(){
-  const u=U(sel),r=u.res;let h='';
-  $('#phase').textContent=r?{running:'agent working',approval:'pending approval',resolved:'closed remotely',ready:'dispatch ready',dispatched:'technician on site',closed:'closed in field',healthy:'healthy',early:'early warning'}[r.phase]:'';
-  if(!r&&u.state==='scheduled'){h=`<div class="card good"><b>Preventive fix queued</b> for the next maintenance window, from a fleet playbook match.</div>`}
-  else if(!r){h=`<div class="empty">Run a diagnosis. The agent ranks causes from telemetry, tries the fixes it can do remotely, verifies each one, and only builds a work order if those fail.</div>`}
-  else{
-    if(r.steps.length)h+='<h3 style="margin-top:0">Remote-first ladder</h3>'+r.steps.map(s=>{const ic={run:'…',ok:'✓',fail:'✗',skip:'-',wait:'?'}[s.st],col={run:'mu',ok:'ok',fail:'fault',skip:'mu',wait:'watch'}[s.st];
-      return `<div class="step"><span class="ic ${col}">${ic}</span><div><div>${s.txt} <span class="mu">· if ${s.cls}</span></div>${s.note?`<div class="mu" style="font-size:12px">${s.note}</div>`:''}</div></div>`}).join('');
-    if(r.phase==='approval')h+=`<div class="card warn"><b>Pending approval</b><div class="mu" style="font-size:12.5px;margin:4px 0 8px">Rule ${REMOTE.software.approval}. The agent will not act without you.</div>
-      <div class="row"><button class="pri sm" data-act="approve">Approve rollback</button><button class="sec sm" data-act="deny">Deny</button></div></div>`;
-    if(r.phase==='resolved')h+=`<div class="card good"><b>Resolved remotely.</b> No truck roll. ${u.note||''}</div>`;
-    if(r.phase==='healthy')h+=`<div class="card good"><b>Healthy at fault limits.</b> ${r.msg}</div>`;
-    if(r.phase==='early')h+=`<div class="card warn"><b>Early warning: matches ${r.pb.id}</b><div style="font-size:12.5px;margin:4px 0 8px">Learned on ${r.pb.src}: ${r.pb.fix}. Overlap ${pct(r.j)} with that unit's failure signature.</div>
-      <button class="pri sm" data-act="sched" data-id="${u.id}" data-pb="${r.pb.id}" ${u.state?'disabled':''}>${u.state?'Fix queued':'Queue preventive fix'}</button></div>`;
-    if(r.pk&&['ready','dispatched','closed'].includes(r.phase))h+=packetHTML(u,r.pk,r.phase);
-    if(r.phase==='dispatched'){const pk=r.pk;h+=`<div class="card"><b>Technician close-out</b>
-      <div class="mu" style="font-size:12px">What did ${pk.tech} actually find? This becomes a playbook.</div>
-      <select id="finding">${CL.map(c=>`<option value="${c}" ${c===pk.top?'selected':''}>${c===pk.top?'Confirmed: '+pk.cause:'Actually '+c}</option>`).join('')}</select>
-      <textarea id="note" rows="2">${pk.top==='hardware'?'Confirmed on site. Replaced '+(pk.parts[0]||['part'])[0]+', test passed.':'Fixed on site, verified.'}</textarea>
-      <button class="pri sm" data-act="close">Close job + write playbook</button></div>`}
-    if(r.phase==='closed'){const pb=r.pb;h+=`<div class="card good"><b>${pb.id} saved.</b> Signature [${pb.sig.join(', ')}] on ${pb.model} → ${pb.fix}.</div>`;
-      h+=`<div class="card"><b>Fleet scan · same model, early-warning band</b>`+(r.matches.length?r.matches.map(m=>{const x=U(m.id);
-        return `<div class="row" style="justify-content:space-between;padding:5px 0"><span><span class="mono">${m.id}</span> <span class="mu">· ${x.site} · overlap ${pct(m.j)}</span></span>
-        <button class="sec sm" data-act="sched" data-id="${m.id}" data-pb="${pb.id}" ${x.state?'disabled':''}>${x.state?'Queued':'Queue fix'}</button></div>`}).join('')
-        +`<div class="row" style="margin-top:6px"><button class="pri sm" data-act="schedall" data-pb="${pb.id}">Queue all</button></div>`:'<div class="empty">No other unit shows this signature yet.</div>')+'</div>'}
-  }
-  $('#res').innerHTML=h;
-  $('#pbs').innerHTML=playbooks.length?playbooks.map(p=>`<div class="pb"><b class="mono">${p.id}</b> · ${p.model} · [${p.sig.join(', ')}] → <span style="color:${CC[p.cls]}">${p.cls}</span>: ${p.fix} <span class="mu">(from ${p.src}; boosts ${p.cls} ×3 on matching faults)</span></div>`).join(''):'<div class="empty">Empty. Close a field job to write the first one.</div>';
-  $('#eng').innerHTML=eng.length?eng.map(e=>`<div class="pb">${e}</div>`).join(''):'<div class="empty">Nothing filed yet.</div>';
-}
-function packetHTML(u,pk,phase){
-  return `<div class="card wo"><div class="row" style="justify-content:space-between"><b>Work order WO-${pk.n}</b><span class="mu">${u.id} · ${u.site}</span></div>
-  <div class="kv" style="margin-top:8px"><div>Likely cause</div><div><b>${pk.cause}</b> <span class="mu">(${pk.top}, ${pct(pk.conf)})</span></div>
-  <div>Evidence</div><div>${pk.ev.join('; ')||'none'}</div>
-  <div>Already tried</div><div>${pk.tried.length?pk.tried.join('; '):'nothing, remote fixes ruled out by diagnosis'}</div>
-  <div>Assigned</div><div>${pk.tech} · est. ${pk.min} min</div><div>Tools</div><div>${pk.tools}</div></div>
-  ${pk.parts.length?`<h3>Parts to pull</h3><ul>${pk.parts.map(p=>`<li><span class="mono">${p[0]}</span> ${p[1]} <span class="mu">· ${p[2]}</span></li>`).join('')}</ul>`:''}
-  <h3>Procedure</h3><ol>${pk.steps.map(s=>`<li>${s}</li>`).join('')}</ol>
-  ${phase==='ready'?`<div class="row" style="margin-top:10px"><button class="pri sm" data-act="dispatch">Dispatch ${pk.tech}</button></div>`:''}</div>`;
-}
-function renderAll(){renderStats();renderFleet();renderUnit();renderRes()}
-// ---------- the agent ----------
-async function diagnose(){
-  const u=U(sel);if(busy||u.state)return;
-  busy=true;u.log=[];u.post=Object.assign({},PRIOR);u.res={steps:[],phase:'running'};renderAll();
-  const L=(t,c='')=>{u.log.push([t,c]);renderUnit()};
-  L(`Pulling 24 h telemetry, service history and fleet baseline for ${u.id}.`,'info');await sleep(450);
-  L(`Prior from fleet failure history: ${CL.map(c=>c+' '+pct(PRIOR[c])).join(', ')}.`,'info');await sleep(350);
-  const fired=[];
-  for(const r of RULES){
-    if(!fires(r,u,1))continue;fired.push(r.id);
-    for(const c in r.lr)u.post[c]*=r.lr[c];norm(u.post);
-    L(`<b>${r.name}</b> ${fmt(r,u)} (limit ${lim(r,u)}) → ${Object.entries(r.lr).map(([c,x])=>c+' ×'+x).join(', ')}`);await sleep(520);
-  }
-  u.diagSig=fired;
-  const ev=fired.map(id=>{const r=RULES.find(x=>x.id===id);return r.name+' '+fmt(r,u)}); // snapshot before any remote attempt
-  if(!fired.length){
-    L('No metric past its fault limit.','good');
-    const early=sig(u,WARN),m=playbooks.filter(p=>p.model===u.model).map(p=>({p,j:jac(early,p.sig)})).filter(x=>x.j>=.5).sort((a,b)=>b.j-a.j)[0];
-    if(m){L(`Early-warning signature [${early.join(', ')}] overlaps ${m.p.id} (learned on ${m.p.src}) by ${pct(m.j)}. Recommend a preventive fix.`,'bad');u.res={steps:[],phase:'early',pb:m.p,j:m.j}}
-    else{const msg=early.length?`Near limit: ${early.join(', ')}. No playbook matches yet, keep watching.`:'Nothing near a limit.';L(msg,'info');u.res={steps:[],phase:'healthy',msg}}
-    busy=false;renderAll();return;
-  }
-  for(const p of playbooks)if(p.model===u.model&&jac(fired,p.sig)>=.6){u.post[p.cls]*=3;norm(u.post);L(`Playbook ${p.id} (from ${p.src}) matches this signature → ${p.cls} ×3`,'info');await sleep(450)}
-  // remote-first ladder: try the most likely cause that can be fixed without a visit, verify, learn from failure
-  const tried=new Set();
-  while(true){
-    const top=rank(u.post)[0];
-    if(top==='hardware'&&u.post.hardware>=.5){L(`Hardware leads at ${pct(u.post.hardware)}. No remote action fixes a physical fault, so no remote attempts are wasted. Building a work order.`,'info');break}
-    const c=rank(u.post).find(c=>REMOTE[c]&&!tried.has(c)&&u.post[c]>=.15);
-    if(!c){L('No remote action left above 15% belief. Escalating to the field.','info');break}
-    tried.add(c);const a=REMOTE[c],step={txt:a.name,cls:c,st:'run'};u.res.steps.push(step);renderRes();
-    if(a.approval){
-      step.st='wait';u.res.phase='approval';renderRes();L(`Waiting on rule ${a.approval.split(' ')[0]} before acting.`,'info');
-      const ok=await new Promise(r=>approve=r);approve=null;u.res.phase='running';
-      if(!ok){step.st='skip';step.note='Denied by operator, not attempted';L(`Operator denied: ${a.name}.`,'bad');renderRes();continue}
-      step.st='run';L('Approved by ops.','info');renderRes();
-    }
-    L(`Remote action: ${a.name}`,'info');await sleep(800);
-    const rule=RULES.find(x=>x.m===a.metric),before=fmt(rule,u);
-    if(u.truth===c){
-      Object.assign(u.t,a.fix(u));const after=fmt(rule,u);
-      step.st='ok';step.note=`verified: ${rule.name} ${before} → ${after}`;
-      CL.forEach(k=>u.post[k]=k===c ? .96 : .01);norm(u.post);
-      L(`Verified: ${rule.name} ${before} → ${after}. Resolved remotely, no truck roll.${u.note?' '+u.note:''}`,'good');
-      u.state='resolved';u.fixedBy='remote';u.res.phase='resolved';busy=false;renderAll();return;
-    }
-    Object.assign(u.t,a.miss(u));const after=fmt(rule,u);
-    step.st='fail';step.note=`verify failed: ${rule.name} ${before} → ${after}`;
-    u.post[c]*=.05;norm(u.post);
-    L(`Verify failed: ${rule.name} ${before} → ${after}. A failed fix is evidence too: ${c} drops to ${pct(u.post[c])}.`,'bad');
-    renderAll();await sleep(450);
-  }
-  const top=rank(u.post)[0],kb=(KB[u.model]&&KB[u.model][top])||GEN[top];
-  u.res.pk=Object.assign({n:woN++,top,conf:u.post[top],tech:TECH[u.site],
-    ev,
-    tried:u.res.steps.filter(s=>s.st!=='ok').map(s=>s.txt+(s.st==='skip'?' (denied)':' (failed verify)'))},kb);
-  u.res.phase='ready';L(`Work order WO-${u.res.pk.n} ready: ${kb.cause}, parts and procedure attached for ${TECH[u.site]}.`,'good');
-  busy=false;renderAll();
-}
-function closeJob(){
-  const u=U(sel),pk=u.res.pk,cls=$('#finding').value,note=$('#note').value.trim().replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
-  const pb={id:'PB-'+(playbooks.length+1),model:u.model,cls,sig:u.diagSig.slice(),src:u.id,fix:(cls===pk.top?pk.cause:'field found '+cls+' fault')+(note?' ("'+note+'")':'')};
-  playbooks.push(pb);
-  if(cls==='hardware')Object.assign(u.t,{cur:1.01,temp:46,vib:2.1,cal:0},u.t.enc!=null?{enc:.04}:{});
-  else if(REMOTE[cls])Object.entries(REMOTE[cls].fix(u)).forEach(([k,v])=>{if(u.t[k]!=null)u.t[k]=v});
-  u.state='resolved';u.fixedBy='field';
-  const matches=units.filter(x=>x!==u&&x.model===u.model&&!x.state&&status(x)!=='fault').map(x=>({id:x.id,j:jac(sig(x,WARN),pb.sig)})).filter(m=>m.j>=.5).sort((a,b)=>b.j-a.j);
-  eng.push(`<b class="mono">ENG-${410+eng.length}</b> · ${cls===pk.top?pk.cause:cls+' fault'} on ${u.model} at ${Math.round(u.hrs/1000)}k h. ${matches.length} more unit${matches.length===1?'':'s'} show the early signature${matches.length?': '+matches.map(m=>m.id).join(', '):''}.`);
-  Object.assign(u.res,{phase:'closed',pb,matches});renderAll();
-}
-// ---------- events ----------
-$('#fleet').addEventListener('click',e=>{const b=e.target.closest('.unit');if(!b||busy)return;sel=b.dataset.id;renderAll()});
-$('#run').addEventListener('click',diagnose);
-$('#reset').addEventListener('click',()=>{if(busy)return;units=SEED();playbooks=[];eng=[];woN=3301;sel='AMR-117';renderAll()});
-$('#res').addEventListener('click',e=>{
-  const b=e.target.closest('button[data-act]');if(!b)return;const act=b.dataset.act,u=U(sel);
-  if(act==='approve'&&approve)approve(true);
-  if(act==='deny'&&approve)approve(false);
-  if(act==='dispatch'){u.state='dispatched';u.res.phase='dispatched';u.log.push([`${u.res.pk.tech} dispatched with WO-${u.res.pk.n}. Remote attempts and evidence travel with the job.`,'info']);renderAll()}
-  if(act==='close')closeJob();
-  if(act==='sched'||act==='schedall'){
-    const ids=act==='sched'?[b.dataset.id]:u.res.matches.map(m=>m.id);
-    ids.forEach(id=>{const x=U(id);if(!x.state){x.state='scheduled';x.log.push([`Preventive fix queued from ${b.dataset.pb} for the next maintenance window.`,'good'])}});renderAll();
-  }
-});
-renderAll();
+const TECHS={'Ridgeview DC':'M. Reyes','Harbor Crossdock':'J. Okafor','North Pit':'S. Lindqvist'};
+const inc={}; FLEET.forEach(m=>{ if(m.truth) inc[m.id]={...m,noise:m.noise||{},missing:m.missing||[],status:'open',run:[],failed:[],log:[],prior:null,decision:null,wo:null}; });
+const playbooks=[]; let sweep=null; let sel='ARM-07'; let busy=false; let woSeq=4101;
+
+const clamp=p=>Math.min(.97,Math.max(.03,p));
+const observe=(I,c)=>c in I.noise?I.noise[c]:CLASSES[I.cls].hyps[I.truth].p[c]>=.5;
+const H=d=>-Object.values(d).reduce((s,p)=>s+(p>0?p*Math.log2(p):0),0);
+const norm=w=>{const s=Object.values(w).reduce((a,b)=>a+b,0);const o={};for(const k in w)o[k]=w[k]/s;return o;};
+function priorFor(I){const w={};for(const k in CLASSES[I.cls].hyps){const pb=playbooks.find(p=>p.cls===I.cls&&p.hyp===k);w[k]=pb?1+2*pb.fixes:1;}return norm(w);}
+function belief(I){const C=CLASSES[I.cls],w={...(I.prior||priorFor(I))};
+  for(const r of I.run)for(const k in w){const p=clamp(C.hyps[k].p[r.c]);w[k]*=r.o?p:1-p;}
+  for(const k of I.failed)w[k]*=.02; return norm(w);}
+function bestCheck(I){const C=CLASSES[I.cls],b=belief(I),h0=H(b);let best=null;
+  for(const c in C.checks){ if(I.run.some(r=>r.c===c)||I.missing.includes(c))continue;
+    const wp={},wn={};let pp=0;for(const k in b){const p=clamp(C.hyps[k].p[c]);wp[k]=b[k]*p;wn[k]=b[k]*(1-p);pp+=wp[k];}
+    const g=h0-(pp*H(norm(wp))+(1-pp)*H(norm(wn)));
+    if(!best||g>best.gain)best={c,gain:g}; }
+  return best;}
+const leader=I=>Object.entries(belief(I)).sort((a,b)=>b[1]-a[1])[0];
+function decide(I){const [k,p]=leader(I),h=CLASSES[I.cls].hyps[k],b=bestCheck(I),spent=!b||b.gain<.02;
+  if(h.remote&&(p>=.85||(spent&&p>=.5)))return{type:'remote',k,p};
+  if(!h.remote&&p>=.85)return{type:'dispatch',k,p};
+  if(spent)return{type:'dispatch',k,p,uncertain:true};
+  return{type:'check',c:b.c,gain:b.gain};}
+function log(I,cls,t,sub){I.log.push({cls,t,sub});}
+const fmtSig=(cls,sig)=>Object.entries(sig).map(([c,o])=>c+(o?'+':'-')).join(' ');
+
+function start(I){ if(I.prior)return; I.prior=priorFor(I); I.status='diagnosing';
+  const boosted=playbooks.filter(p=>p.cls===I.cls);
+  log(I,'info','Opened incident. '+(boosted.length?'Prior raised by '+boosted.map(p=>p.id+' ('+p.fixes+' fix'+(p.fixes>1?'es':'')+')').join(', '):'Uniform prior over '+Object.keys(I.prior).length+' known causes for this class.'));}
+function step(I){ start(I); const d=decide(I);
+  if(d.type==='check'){const C=CLASSES[I.cls],o=observe(I,d.c);I.run.push({c:d.c,o});
+    log(I,o?'pos':'neg',C.checks[d.c].t+': '+(o?C.checks[d.c].pos:C.checks[d.c].neg),'picked for expected gain '+d.gain.toFixed(2)+' bits; top cause now '+CLASSES[I.cls].hyps[leader(I)[0]].n+' '+Math.round(leader(I)[1]*100)+'%');
+    I.decision=null; return 'check';}
+  I.decision=d; return d.type;}
+function wait(ms){return new Promise(r=>setTimeout(r,ms));}
+async function auto(I){ if(busy)return; busy=true;
+  while(true){ const t=step(I); render(); if(t==='check'){await wait(650);continue;}
+    if(t==='remote'){ const ok=await remoteFix(I,I.decision.k); if(!ok){await wait(500);continue;} }
+    break; }
+  busy=false; render();}
+async function remoteFix(I,k,fast){ const h=CLASSES[I.cls].hyps[k]; I.status='remote'; I.decision=null;
+  log(I,'info','Remote fix: '+h.remote.a+' (hypothesis '+Math.round(belief(I)[k]*100)+'%)');
+  for(const s of h.remote.steps){ log(I,'info','  - '+s); render(); await wait(fast?120:420); }
+  if(k===I.truth){ I.status='resolved'; I.how='remote'; log(I,'ok','Verified on telemetry: '+h.remote.ok+'. Resolved remotely, no truck roll.'); learn(I,k,fast); render(); return true; }
+  I.failed.push(k); I.status='diagnosing'; log(I,'bad','Fault persists after verification cycles. Rejecting "'+h.n+'" and updating belief.'); render(); return false;}
+function dispatch(I,viaPb){ const C=CLASSES[I.cls],b=belief(I),ranked=Object.entries(b).sort((a,c)=>c[1]-a[1]);
+  const lead=ranked.find(([k])=>C.hyps[k].wo)||ranked[0];
+  I.status='dispatched'; I.decision=null;
+  I.wo={no:'WO-'+(woSeq++),tech:TECHS[I.site],k:lead[0],ranked,viaPb,
+    ruled:I.failed.map(k=>C.hyps[k].n+' (remote fix tried, fault persisted)'),evidence:I.run.map(r=>C.checks[r.c].t+': '+(r.o?C.checks[r.c].pos:C.checks[r.c].neg))};
+  log(I,'info','Dispatched '+I.wo.no+' to '+I.wo.tech+' with procedure and parts for '+C.hyps[lead[0]].n+'.');}
+function closeout(I){ const C=CLASSES[I.cls]; I.status='resolved'; I.how='field';
+  const planned=I.wo.k; const found=I.truth;
+  log(I,found===planned?'ok':'bad','Technician close-out: found '+C.hyps[found].n+(found===planned?', matching the work order.':' (work order led with '+C.hyps[planned].n+'). Recorded as ground truth.'));
+  learn(I,found);}
+function learn(I,k,inSweep){ const sig={}; I.run.forEach(r=>sig[r.c]=r.o);
+  let pb=playbooks.find(p=>p.cls===I.cls&&p.hyp===k);
+  if(pb){pb.fixes++;pb.from.push(I.id);} else {pb={id:'PB-'+String(playbooks.length+1).padStart(3,'0'),cls:I.cls,hyp:k,sig,fixes:1,from:[I.id]};playbooks.push(pb);}
+  if(inSweep){log(I,'ok','Confirmed '+pb.id+' ('+pb.fixes+' fixes).');return;}
+  log(I,'ok','Saved to playbook '+pb.id+' (signature '+fmtSig(I.cls,pb.sig)+'). Querying fleet for the same signature...');
+  const ids=Object.values(inc).filter(J=>J.cls===I.cls&&J.status==='open'&&J.id!==I.id).filter(J=>{
+    const shared=Object.keys(pb.sig).filter(c=>!J.missing.includes(c)); return shared.length>=2&&shared.every(c=>observe(J,c)===pb.sig[c]);}).map(J=>J.id);
+  sweep=ids.length?{pb:pb.id,ids}:null;
+  log(I,'info',ids.length?ids.length+' open machine(s) match: '+ids.join(', '):'No other open machines match this signature.');}
+async function applySweep(){ if(!sweep||busy)return; busy=true; const pb=playbooks.find(p=>p.id===sweep.pb),ids=sweep.ids; sweep=null;
+  const h=CLASSES[pb.cls].hyps[pb.hyp];
+  for(const id of ids){ const J=inc[id]; if(J.status!=='open')continue; start(J);
+    Object.keys(pb.sig).filter(c=>!J.missing.includes(c)).forEach(c=>J.run.push({c,o:observe(J,c)}));
+    log(J,'info','Matched '+pb.id+' signature via fleet-wide query ('+fmtSig(J.cls,pb.sig)+'). Skipping fresh diagnosis.');
+    render();
+    if(h.remote){ await remoteFix(J,pb.hyp,true); } else { dispatch(J,pb.id); }
+    render(); }
+  busy=false; render();}
+
+function spark(I){ const C=CLASSES[I.cls]; let s=1;for(const ch of I.id)s=(s*31+ch.charCodeAt(0))%9973+1;
+  const rnd=()=>(s=(s*16807)%2147483647)/2147483647; const n=48,on=31,pts=[];
+  for(let i=0;i<n;i++){let v=50+(rnd()-.5)*8; if(i>=on)v+=C.dir*(14+(i-on)*1.1)+(rnd()-.5)*6; pts.push(v);}
+  const fixed=I.status==='resolved'; const post=fixed?Array.from({length:10},()=>50+(rnd()-.5)*8):[];
+  const all=pts.concat(post),W=600,Hh=84,x=i=>i/(all.length-1)*W,y=v=>Hh-6-(v-15)/(85-15)*(Hh-12);
+  const line=(arr,off)=>arr.map((v,i)=>x(i+off).toFixed(1)+','+y(v).toFixed(1)).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none">
+    <line x1="${x(on)}" x2="${x(on)}" y1="0" y2="${Hh}" stroke="#c4501c" stroke-dasharray="3 3"/>
+    <polyline fill="none" stroke="#1c1e21" stroke-width="1.6" points="${line(pts,0)}"/>
+    ${fixed?`<polyline fill="none" stroke="#1f7a72" stroke-width="2" points="${line([pts[n-1]].concat(post),n-1)}"/>`:''}
+    <text x="6" y="13" font-size="10" fill="#6b6f76" font-family="monospace">${C.signal}, last 48h${fixed?' + after fix':''}</text>
+    <text x="${x(on)+4}" y="${Hh-6}" font-size="10" fill="#c4501c" font-family="monospace">onset</text></svg>`;}
+
+const STATUS={open:'new',diagnosing:'diagnosing',remote:'fixing remotely',dispatched:'tech dispatched',resolved:'resolved'};
+function render(){
+  const all=Object.values(inc), remote=all.filter(I=>I.how==='remote').length, rolls=all.filter(I=>I.wo).length,
+    diag=all.filter(I=>I.status!=='open'), avg=diag.length?(diag.reduce((s,I)=>s+I.run.length,0)/diag.length).toFixed(1):'-';
+  document.getElementById('metrics').innerHTML=`<div><b>${all.filter(I=>I.status!=='resolved').length}</b>open incidents</div><div><b>${remote}</b>fixed remotely</div><div><b>${rolls}</b>truck rolls</div><div><b>${avg}</b>checks / incident</div>`;
+  let f=''; for(const cls in CLASSES){ f+=`<div class="grp">${CLASSES[cls].name}</div>`;
+    FLEET.filter(m=>m.cls===cls).forEach(m=>{ const I=inc[m.id];
+      f+=I?`<div class="row ${sel===m.id?'sel':''}" data-id="${m.id}"><span class="dot s-${I.status}"></span>${m.id}<span class="st">${STATUS[I.status]}</span></div>`
+          :`<div class="row healthy"><span class="dot"></span>${m.id}<span class="st">healthy</span></div>`;}); }
+  const fl=document.getElementById('fleet'); fl.innerHTML=f;
+  fl.querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>{sel=el.dataset.id;render();});
+  renderIncident(); renderSide();}
+function renderIncident(){ const I=inc[sel],C=CLASSES[I.cls],b=belief(I),el=document.getElementById('incident');
+  const hy=Object.entries(b).sort((a,c)=>c[1]-a[1]).map(([k,p])=>{const h=C.hyps[k];
+    return `<div class="hyp ${I.failed.includes(k)?'failed':''}"><div class="lbl"><span class="nm">${h.n}<span class="cat c-${h.cat}">${CATS[h.cat]}</span></span><span>${(p*100).toFixed(0)}%</span></div>
+    <div class="bar"><i style="width:${(p*100).toFixed(1)}%"></i></div>${h.remote?`<div class="rem">remote fix available</div>`:''}</div>`;}).join('');
+  const done=I.status==='resolved'||I.status==='dispatched';
+  let dec='';
+  if(I.decision&&I.status==='diagnosing'){ const d=I.decision,h=C.hyps[d.k];
+    if(d.type==='remote') dec=`<div class="decision r"><b>Agent proposes a remote fix.</b> "${h.n}" at ${(d.p*100).toFixed(0)}% and it can be fixed without a visit.<div class="btns"><button class="go" id="bRemote" ${busy?'disabled':''}>Run: ${h.remote.a}</button></div></div>`;
+    else dec=`<div class="decision d"><b>${d.uncertain?'Remote evidence exhausted.':'Physical fault confirmed.'}</b> ${d.uncertain?'Nothing left to check from here would change the picture much, so a technician goes with ranked suspects.':`"${h.n}" at ${(d.p*100).toFixed(0)}%. This needs hands on the machine.`}<div class="btns"><button class="warn" id="bDispatch">Create work order and dispatch</button></div></div>`; }
+  let wo=''; if(I.wo){ const W=I.wo,lh=C.hyps[W.k];
+    wo=`<div class="wo"><h3>${W.no} - ${I.id} @ ${I.site} - assigned to ${W.tech}</h3>
+    ${W.viaPb?`<div class="kv">Pre-diagnosed by ${W.viaPb}, no fresh triage needed</div>`:''}
+    <div><b>Lead physical suspect:</b> ${lh.n} <span class="cat c-${lh.cat}">${CATS[lh.cat]}</span></div>
+    <div class="kv">Ranked suspects: ${W.ranked.map(([k,p])=>C.hyps[k].n+' '+(p*100).toFixed(0)+'%').join(' / ')}</div>
+    ${W.ruled.length?`<div style="margin-top:6px"><b>Already ruled out remotely:</b> ${W.ruled.join('; ')}</div>`:''}
+    <div style="margin-top:6px"><b>Procedure</b> (est. ${lh.wo.hrs} h on site)</div><ol>${lh.wo.proc.map(s=>`<li>${s}</li>`).join('')}</ol>
+    <b>Parts to bring</b><table>${lh.wo.parts.map(p=>`<tr><td>${p[0]}</td><td>${p[1]}</td><td>x${p[2]}</td></tr>`).join('')}</table>
+    <b>Evidence for the tech</b><div class="kv">${W.evidence.map(e=>'- '+e).join('<br>')||'- matched playbook signature'}</div>
+    ${I.status==='dispatched'?`<div class="btns"><button id="bClose">Simulate technician close-out</button></div>`:''}</div>`; }
+  el.innerHTML=`<div class="inc-head"><div><h1>${I.id}</h1><div class="sym">${I.sym}</div></div>
+    <div class="kv" style="text-align:right">${C.name.replace(/s$/,'')} - ${I.site}<br>status: ${STATUS[I.status]}${I.missing.length?'<br>no sensor for: '+I.missing.map(c=>C.checks[c].t).join(', '):''}</div></div>
+    ${spark(I)}
+    <div class="btns"><button id="bStep" ${done||busy||I.status==='remote'?'disabled':''}>Run next check</button>
+      <button class="ghost" id="bAuto" ${done||busy||I.status==='remote'?'disabled':''}>Auto-diagnose</button>
+      <button class="ghost" id="bReset" ${busy?'disabled':''}>Reset incident</button></div>
+    ${dec}
+    <div class="cols"><div><h2 style="font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.09em;margin:6px 0">Belief over root causes</h2>${hy}
+      <div class="kv" style="margin-top:8px">uncertainty ${H(b).toFixed(2)} bits - ${I.run.length} check(s) run</div></div>
+    <div><h2 style="font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.09em;margin:6px 0">Agent log</h2>
+      <div class="log">${I.log.map(l=>`<div class="${l.cls==='pos'||l.cls==='neg'?'':l.cls}">${l.cls==='pos'?'<span class="pos">[+]</span> ':l.cls==='neg'?'<span class="neg">[-]</span> ':''}${l.t}${l.sub?`<span class="sub">${l.sub}</span>`:''}</div>`).join('')||'<div class="info">Press "Run next check" to step the agent, or "Auto-diagnose".</div>'}</div></div></div>
+    ${wo}`;
+  const on=(id,fn)=>{const e=document.getElementById(id);if(e)e.onclick=fn;};
+  on('bStep',()=>{const t=step(I);render();});
+  on('bAuto',()=>auto(I));
+  on('bRemote',async()=>{busy=true;render();const ok=await remoteFix(I,I.decision.k);busy=false;if(!ok)step(I);render();});
+  on('bDispatch',()=>{dispatch(I);render();});
+  on('bClose',()=>{closeout(I);render();});
+  on('bReset',()=>{const m=FLEET.find(x=>x.id===I.id);inc[I.id]={...m,noise:m.noise||{},missing:m.missing||[],status:'open',run:[],failed:[],log:[],prior:null,decision:null,wo:null};render();});
+  const lg=el.querySelector('.log'); if(lg)lg.scrollTop=lg.scrollHeight;}
+function renderSide(){
+  const sw=document.getElementById('sweep');
+  sw.innerHTML=sweep?`<div class="sweep"><b>Fleet sweep: ${sweep.ids.length} more machine(s) match ${sweep.pb}</b><div class="kv" style="margin:4px 0 8px">${sweep.ids.join(', ')}</div><button class="go" id="bSweep" ${busy?'disabled':''}>Apply playbook fleet-wide</button></div>`:'';
+  const b=document.getElementById('bSweep'); if(b)b.onclick=applySweep;
+  document.getElementById('playbooks').innerHTML=playbooks.length?playbooks.map(p=>{const h=CLASSES[p.cls].hyps[p.hyp];
+    return `<div class="pb"><div class="id">${p.id} - ${CLASSES[p.cls].name.toLowerCase()} - ${p.fixes} confirmed fix${p.fixes>1?'es':''}</div><b>${h.n}</b> <span class="cat c-${h.cat}">${CATS[h.cat]}</span>
+      <div>${h.remote?'Fix: '+h.remote.a:'Field: '+h.wo.proc.length+' steps, '+h.wo.parts.length+' parts'}</div><div class="sig">signature: ${fmtSig(p.cls,p.sig)}<br>from: ${p.from.join(', ')}</div></div>`;}).join('')
+    :'<div class="empty">None yet. Resolve an incident and its fix becomes a playbook that raises priors and sweeps the fleet. Try AMR-12, or ARM-03 for a case where the first remote fix is wrong.</div>';}
+render();
 </script>
 </body>
 </html>

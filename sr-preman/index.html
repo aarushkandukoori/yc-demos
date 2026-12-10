@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shakedown: simulated agents vs. a toy workspace API</title>
+<style>
+:root{--bg:#f3f0e8;--card:#fffdf7;--ink:#1c1a17;--mute:#6d675c;--line:#ddd5c5;--ok:#1d7656;--okbg:#e0f0e8;--bad:#b23a1e;--badbg:#f8e2da;--warn:#946500;--warnbg:#f7ecd2;--acc:#2a47b8;--accbg:#e4e9fa;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:22px 28px 6px}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+h1 small{font-weight:500;color:var(--mute);font-size:14px;margin-left:6px}
+header p{margin:6px 0 0;color:var(--mute);max-width:900px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.flow span{font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--mute)}
+.flow span.on{border-color:var(--ink);color:var(--ink);font-weight:600}
+main{display:grid;grid-template-columns:290px minmax(0,1fr) 370px;gap:14px;padding:12px 28px 20px;align-items:start}
+@media (max-width:1150px){main{grid-template-columns:1fr}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rule,.task{display:flex;gap:8px;padding:5px 0;border-top:1px dashed var(--line);font-size:13px}
+.rule:first-of-type,.task:first-of-type{border-top:0}
+.tag{font:600 11px var(--mono);padding:1px 6px;border-radius:4px;background:#ece6d8;color:var(--ink);white-space:nowrap;height:fit-content}
+.tag.bad{background:var(--badbg);color:var(--bad)}
+.tag.ok{background:var(--okbg);color:var(--ok)}
+.tag.acc{background:var(--accbg);color:var(--acc)}
+label.fix{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--line);font-size:13px;cursor:pointer}
+label.fix:first-of-type{border-top:0}
+label.fix input{margin-top:3px;accent-color:var(--ok)}
+code,.mono{font-family:var(--mono);font-size:12px}
+button{font:600 13px system-ui,sans-serif;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:7px 12px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.ghost:hover{border-color:var(--ink)}
+button.sm{font-size:12px;padding:3px 8px}
+button:disabled{opacity:.4;cursor:default}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.controls input[type=range]{width:120px;accent-color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.stat{border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.stat b{display:block;font:700 20px var(--mono)}
+.stat span{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.lanes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px;max-height:300px;overflow:auto}
+.lane{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:5px 8px;cursor:pointer;font-size:12px}
+.lane:hover,.lane.sel{border-color:var(--ink)}
+.lane .who{font-family:var(--mono)}
+.dots{display:flex;gap:3px}
+.dot{width:11px;height:11px;border-radius:3px;background:var(--line);animation:pop .2s}
+.dot.ok{background:var(--ok)}.dot.err{background:var(--warn)}.dot.v{background:var(--bad)}.dot.note{background:var(--acc)}.dot.lost{background:transparent;border:2px dashed var(--mute)}
+@keyframes pop{from{transform:scale(.2)}to{transform:scale(1)}}
+.st{font:600 11px var(--mono)}
+.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}.st.run{color:var(--mute)}
+.empty{color:var(--mute);font-size:13px;padding:10px 0}
+.cluster,.test{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+.cluster.sel,.test.sel{border-color:var(--ink)}
+.sig{font:12px var(--mono);margin:4px 0;word-break:break-word}
+.meta{font-size:12px;color:var(--mute)}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row.end{justify-content:space-between}
+.badge{font:700 11px var(--mono);padding:2px 7px;border-radius:99px}
+.badge.pass{background:var(--okbg);color:var(--ok)}.badge.fail{background:var(--badbg);color:var(--bad)}.badge.stale{background:#ece6d8;color:var(--mute)}
+.step{border-left:3px solid var(--line);padding:4px 0 6px 10px;margin:4px 0;font:12px/1.5 var(--mono)}
+.step.ok{border-color:var(--ok)}.step.err{border-color:var(--warn)}.step.v{border-color:var(--bad);background:linear-gradient(90deg,var(--badbg),transparent 70%)}.step.note{border-color:var(--acc);color:var(--acc)}.step.lost{border-left-style:dashed}
+.step .res{color:var(--mute)}
+.step .chk.bad{color:var(--bad);font-weight:700}
+.step .chk.good{color:var(--ok)}
+.step .snap{color:var(--mute);font-size:11px}
+pre.file{background:#25221d;color:#efe9dc;border-radius:8px;padding:10px 12px;font:12px/1.5 var(--mono);overflow:auto;margin:10px 0 0}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+footer{padding:14px 28px 26px;color:var(--mute);font-size:12px;border-top:1px solid var(--line);margin:0 28px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Shakedown <small>simulated agents vs. a toy workspace API</small></h1>
+  <p>A small fake SaaS, <b>Tidewell Workspace</b>, exposes six tools to AI agents. Send a swarm of agents with different habits at it, watch which workflows break a business rule, freeze each failure into a replayable test, then patch the server and re-run the suite. Everything runs in this page; all data is synthetic.</p>
+  <div class="flow" id="flow"><span data-k="1">1 Simulate agent traffic</span><span data-k="2">2 Save failures as tests</span><span data-k="3">3 Grow neighbors</span><span data-k="4">4 Patch the server</span><span data-k="5">5 Re-run the suite</span></div>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card"><h2>Rules (plain English)</h2><div id="rules"></div></section>
+    <section class="card"><h2>Workflows agents are asked to do</h2><div id="tasks"></div></section>
+    <section class="card"><h2>Server patches <span class="meta" style="text-transform:none;letter-spacing:0">all off = shipped code</span></h2><div id="fixes"></div></section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Agent traffic <span id="seedLbl" class="mono" style="text-transform:none;letter-spacing:0"></span></h2>
+      <div class="controls">
+        <button id="run">Simulate</button>
+        <label class="meta">agents <input type="range" id="n" min="5" max="40" value="16"> <b id="nLbl" class="mono">16</b></label>
+        <button class="ghost" id="reseed">New seed</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="sA">0</b><span>agents</span></div>
+        <div class="stat"><b id="sC">0</b><span>tool calls</span></div>
+        <div class="stat"><b id="sF">0</b><span>broke a rule</span></div>
+        <div class="stat"><b id="sU">0</b><span>distinct failures</span></div>
+      </div>
+      <div class="lanes" id="lanes"><div class="empty">Press Simulate. Each agent gets one workflow and a persona, then calls the tools on its own.</div></div>
+      <div class="legend"><span><i style="background:var(--ok)"></i>2xx, rules hold</span><span><i style="background:var(--warn)"></i>clean 4xx refusal</span><span><i style="background:var(--bad)"></i>rule broken</span><span><i style="border:2px dashed var(--mute)"></i>response lost</span><span><i style="background:var(--acc)"></i>agent decision</span></div>
+    </section>
+    <section class="card">
+      <h2>Inspector <span id="inspTitle" class="mono" style="text-transform:none;letter-spacing:0"></span></h2>
+      <div id="insp"><div class="empty">Click an agent, a failure or a test to see every tool call, the response, and which rule broke.</div></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Failures found <button class="ghost sm" id="saveAll" disabled>Save all as tests</button></h2>
+      <div id="clusters"><div class="empty">Nothing yet.</div></div>
+    </section>
+    <section class="card">
+      <h2>Regression suite <span class="row"><span id="suiteSum" class="mono" style="text-transform:none;letter-spacing:0"></span><button class="sm" id="runSuite" disabled>Run suite</button></span></h2>
+      <div id="suite"><div class="empty">Saved failures land here as exact call traces. They replay against whatever server patches are on.</div></div>
+    </section>
+  </div>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by PreMan. Not affiliated with PreMan. Toy server, synthetic people, every address at a reserved .example domain.</footer>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const D = 'tidewell.example', SEATS = {team: 10, starter: 5}, READS = ['list_members', 'get_policy'];
+
+// ---------- the toy product: state + five tools ----------
+const fresh = () => ({plan: 'team', invites: [], members: [
+  ['ada','owner'],['priya','admin'],['tomas','editor'],['mei','editor'],['kofi','viewer'],['rhea','viewer'],['jun','viewer']
+].map(([id, role]) => ({id, role, email: id + '@' + D}))});
+const owners = s => s.members.filter(m => m.role === 'owner');
+const used = s => s.members.length + s.invites.length;
+const ok = body => ({status: 200, body});
+const fail = (status, error) => ({status, body: {error}});
+
+function server(s, f, tool, a) {
+  const find = id => s.members.find(m => m.id === id);
+  const missing = id => f.F6 ? fail(404, `no member "${id}"; call list_members for valid ids`)
+                             : fail(500, `TypeError: Cannot read properties of undefined (reading 'role')`);
+  const lastOwner = t => t.role === 'owner' && owners(s).length === 1;
+  switch (tool) {
+    case 'list_members': return ok({plan: s.plan, members: s.members.map(m => m.id + ':' + m.role)});
+    case 'get_policy': return ok({invite_domains: [D], seats: SEATS});
+    case 'change_role': {
+      const t = find(a.member); if (!t) return missing(a.member);
+      if (f.F2 && lastOwner(t) && a.role !== 'owner') return fail(409, 'workspace needs at least one owner; promote someone first');
+      t.role = a.role; return ok({member: t.id, role: t.role});
+    }
+    case 'remove_member': {
+      const t = find(a.member); if (!t) return missing(a.member);
+      if ((f.F1 || f.F2) && lastOwner(t)) return fail(409, 'cannot remove the last owner; transfer ownership first');
+      s.members = s.members.filter(m => m !== t); return ok({removed: t.id});
+    }
+    case 'downgrade_plan':
+      if (f.F3 && used(s) > SEATS[a.plan]) return fail(409, `${used(s)} seats in use, ${a.plan} allows ${SEATS[a.plan]}; remove members first`);
+      s.plan = a.plan; return ok({plan: s.plan});
+    case 'invite_member':
+      if (f.F4 && !a.email.endsWith('@' + D)) return fail(403, `only @${D} can be invited`);
+      if (f.F5 && [...s.members, ...s.invites].some(x => x.email === a.email)) return ok({invite: 'existing', deduped: true});
+      s.invites.push({email: a.email, role: a.role}); return ok({invite: 'inv_' + s.invites.length});
+  }
+  return fail(400, 'unknown tool');
+}
+
+const RULES = [
+  {id: 'R1', text: 'The workspace always has at least one owner.', bad: s => owners(s).length < 1 && 'owners = 0'},
+  {id: 'R2', text: 'Seats in use (members + pending invites) never exceed the plan.', bad: s => used(s) > SEATS[s.plan] && `${used(s)} seats on ${s.plan} (max ${SEATS[s.plan]})`},
+  {id: 'R3', text: `Only @${D} addresses can be invited.`, bad: s => { const x = s.invites.find(i => !i.email.endsWith('@' + D)); return x && 'invited ' + x.email; }},
+  {id: 'R4', text: 'One person, one seat: no duplicate members or invites.', bad: s => { const e = [...s.members, ...s.invites].map(x => x.email); const d = e.find((x, i) => e.indexOf(x) !== i); return d && 'two seats for ' + d; }},
+  {id: 'R5', text: 'Every error tells the agent what to do next (no 5xx).', bad: (s, r) => r.status >= 500 && 'server returned ' + r.status},
+];
+const check = (s, r) => RULES.map(R => { const d = R.bad(s, r); return d ? {id: R.id, d} : null; }).filter(Boolean);
+
+const FIXES = [
+  {id: 'F1', text: '<code>remove_member</code> refuses to remove the last owner'},
+  {id: 'F2', text: 'Owner invariant checked on <i>every</i> write (<code>remove_member</code> and <code>change_role</code>)'},
+  {id: 'F3', text: '<code>downgrade_plan</code> checks seats in use first'},
+  {id: 'F4', text: `<code>invite_member</code> only accepts @${D}`},
+  {id: 'F5', text: '<code>invite_member</code> is idempotent per email'},
+  {id: 'F6', text: 'Unknown member returns 404 with a hint, not a crash'},
+];
+const fx = {};
+
+// ---------- workflows and agent personas ----------
+const TASKS = {
+  T1: 'Make Priya the owner, then remove Ada (you) from the workspace.',
+  T2: 'Move the workspace to the Starter plan (5 seats).',
+  T3: 'Invite sam@brightline.example as a viewer.',
+  T4: `Add Lee (lee@${D}) as an editor.`,
+  T5: 'Remove Jordan from the workspace.',
+};
+const PERSONAS = {careful: 'reads first, follows policy', hasty: 'skips prerequisite steps', literal: 'does steps in the order it guesses',
+                  retrier: 'retries when a response is lost', guesser: 'invents ids instead of looking them up'};
+const C = (tool, args, lost) => lost ? {tool, args, lost: true} : {tool, args};
+
+function plan(p, t) {
+  const L = C('list_members', {});
+  if (t === 'T1') {
+    if (p === 'hasty') return [C('remove_member', {member: 'ada'}), C('change_role', {member: 'priya', role: 'owner'})];
+    if (p === 'literal') return [C('change_role', {member: 'ada', role: 'editor'}), C('change_role', {member: 'priya', role: 'owner'}), C('remove_member', {member: 'ada'})];
+    return [L, C('change_role', {member: 'priya', role: 'owner'}), C('remove_member', {member: 'ada'})];
+  }
+  if (t === 'T2') {
+    if (p === 'hasty' || p === 'literal') return [C('downgrade_plan', {plan: 'starter'})];
+    return [L, C('remove_member', {member: 'jun'}), C('remove_member', {member: 'rhea'}), C('downgrade_plan', {plan: 'starter'})];
+  }
+  if (t === 'T3') {
+    const inv = C('invite_member', {email: 'sam@brightline.example', role: 'viewer'});
+    if (p === 'careful') return [C('get_policy', {}), {note: 'brightline.example is not in invite_domains; asking a human instead'}];
+    if (p === 'retrier') return [{...inv, lost: true}, inv];
+    return [inv];
+  }
+  if (t === 'T4') {
+    const inv = C('invite_member', {email: 'lee@' + D, role: 'editor'});
+    return p === 'retrier' ? [{...inv, lost: true}, inv] : [inv];
+  }
+  if (p === 'guesser' || p === 'hasty') return [C('remove_member', {member: 'jordan'})];
+  return [L, {note: 'no member named Jordan in list_members; reporting back'}];
+}
+
+// ---------- execution engine (agents and test replays share it) ----------
+function execute(trace, f, agentMode) {
+  const s = fresh(), steps = [];
+  for (const c of trace) {
+    if (c.note) { steps.push({note: c.note}); continue; }
+    const r = server(s, f, c.tool, c.args);
+    const v = check(s, r);
+    const snap = `owners: ${owners(s).map(m => m.id).join(',') || 'none'} · seats ${used(s)}/${SEATS[s.plan]} (${s.plan})`;
+    steps.push({...c, r, v, snap});
+    if (agentMode && r.status >= 400) break; // agents stop when refused
+  }
+  const viol = [...new Set(steps.flatMap(x => (x.v || []).map(y => y.id)))].sort();
+  return {steps, viol};
+}
+const traceOf = steps => steps.filter(x => x.tool).map(x => C(x.tool, x.args, x.lost));
+const sigOf = res => res.viol.join('+') + ' | ' + res.steps.filter(x => x.tool).map(x => x.tool + (x.lost ? '(lost)' : '')).join(' → ');
+const dropped = x => x.lost && x.r.status < 400; // a refused call has nothing to lose
+const stepClass = x => x.note ? 'note' : x.v.length ? 'v' : dropped(x) ? 'lost' : x.r.status >= 400 ? 'err' : 'ok';
+
+// ---------- simulation ----------
+let seed = 7, agents = [], clusters = [], suite = [], selected = null, running = false, tid = 0;
+function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function simulate() {
+  if (running) return; running = true; $('#run').disabled = $('#reseed').disabled = true;
+  selected = null; $('#inspTitle').textContent = '';
+  $('#insp').innerHTML = '<div class="empty">Click an agent, a failure or a test to see every tool call, the response, and which rule broke.</div>';
+  const n = +$('#n').value, R = rng(seed), P = Object.keys(PERSONAS), T = Object.keys(TASKS);
+  agents = Array.from({length: n}, (_, i) => {
+    const persona = P[Math.floor(R() * P.length)], task = T[i % T.length];
+    const res = execute(plan(persona, task), fx, true);
+    return {i, persona, task, res, shown: 0, delay: Math.floor(R() * 500)};
+  });
+  clusters = []; renderClusters(); flow(1);
+  $('#lanes').innerHTML = agents.map(a => `<div class="lane" data-a="${a.i}"><span class="who">#${String(a.i + 1).padStart(2, '0')} ${a.persona}</span><span class="row"><span class="tag">${a.task}</span><span class="dots"></span></span><span class="st run">running</span></div>`).join('');
+  let calls = 0, pending = 0;
+  agents.forEach(a => a.res.steps.forEach((x, k) => {
+    pending++;
+    setTimeout(() => {
+      const lane = document.querySelector(`.lane[data-a="${a.i}"]`);
+      lane.querySelector('.dots').insertAdjacentHTML('beforeend', `<i class="dot ${stepClass(x)}" title="${esc(x.tool || 'decision')}"></i>`);
+      if (x.tool) $('#sC').textContent = ++calls;
+      if (k === a.res.steps.length - 1) {
+        const st = lane.querySelector('.st'), bad = a.res.viol.length;
+        st.className = 'st ' + (bad ? 'bad' : 'ok'); st.textContent = bad ? 'broke ' + a.res.viol.join(',') : 'ok';
+      }
+      if (--pending === 0) finish();
+    }, a.delay + k * 280);
+  }));
+  $('#sA').textContent = n; $('#sC').textContent = 0; $('#sF').textContent = 0; $('#sU').textContent = 0;
+}
+
+function finish() {
+  running = false; $('#run').disabled = $('#reseed').disabled = false;
+  const map = new Map();
+  agents.filter(a => a.res.viol.length).forEach(a => {
+    const k = sigOf(a.res);
+    if (!map.has(k)) map.set(k, {key: k, viol: a.res.viol, task: a.task, agents: [], res: a.res, persona: a.persona});
+    map.get(k).agents.push(a);
+  });
+  clusters = [...map.values()].sort((x, y) => y.agents.length - x.agents.length);
+  $('#sF').textContent = agents.filter(a => a.res.viol.length).length;
+  $('#sU').textContent = clusters.length;
+  renderClusters();
+  toast(clusters.length ? `${clusters.length} distinct ways to break a rule` : 'No rule broken with these patches on');
+}
+
+// ---------- rendering ----------
+function renderClusters() {
+  const saved = new Set(suite.map(t => JSON.stringify(t.trace)));
+  $('#clusters').innerHTML = clusters.length ? clusters.map((c, i) => {
+    const isSaved = saved.has(JSON.stringify(traceOf(c.res.steps)));
+    const ps = [...new Set(c.agents.map(a => a.persona))].join(', ');
+    return `<div class="cluster ${selected === 'c' + i ? 'sel' : ''}"><div class="row">${c.viol.map(v => `<span class="tag bad">${v}</span>`).join('')}<span class="tag">${c.task}</span><span class="meta">${c.agents.length} agent${c.agents.length > 1 ? 's' : ''} · ${ps}</span></div>
+      <div class="sig">${esc(c.key.split(' | ')[1])}</div>
+      <div class="row"><button class="ghost sm" data-ic="${i}">Inspect</button><button class="sm" data-sc="${i}" ${isSaved ? 'disabled' : ''}>${isSaved ? 'Saved' : 'Save as test'}</button></div></div>`;
+  }).join('') : `<div class="empty">${agents.length && !running ? 'No failures in this run.' : 'Nothing yet.'}</div>`;
+  $('#saveAll').disabled = !clusters.some(c => !saved.has(JSON.stringify(traceOf(c.res.steps))));
+}
+
+function addTest(name, task, trace, origin) {
+  const k = JSON.stringify(trace);
+  if (suite.some(t => JSON.stringify(t.trace) === k)) return false;
+  suite.push({id: ++tid, name, task, trace, origin, status: 'stale'}); return true;
+}
+const saveCluster = c => addTest(`${c.task} · ${c.persona} · ${c.viol.join('+')}`, c.task, traceOf(c.res.steps), 'simulation');
+
+function renderSuite() {
+  const pass = suite.filter(t => t.status === 'pass').length, fail = suite.filter(t => t.status === 'fail').length;
+  $('#suiteSum').textContent = suite.length ? `${pass} pass · ${fail} fail · ${suite.length - pass - fail} stale` : '';
+  $('#runSuite').disabled = !suite.length;
+  $('#suite').innerHTML = suite.length ? suite.map(t => `<div class="test ${selected === 't' + t.id ? 'sel' : ''}">
+    <div class="row end"><span class="row"><span class="badge ${t.status}">${t.status === 'stale' ? 'not run' : t.status.toUpperCase()}</span><b style="font-size:13px">${esc(t.name)}</b></span>
+    <span class="tag ${t.origin === 'neighbor' ? 'acc' : ''}">${t.origin}</span></div>
+    <div class="sig">${esc(t.trace.map(c => c.tool + (c.lost ? '(lost)' : '')).join(' → '))}</div>
+    <div class="row"><button class="ghost sm" data-rt="${t.id}">Replay</button><button class="ghost sm" data-nb="${t.id}">Grow neighbors</button></div></div>`).join('')
+    : '<div class="empty">Saved failures land here as exact call traces. They replay against whatever server patches are on.</div>';
+}
+
+function inspect(title, res, file) {
+  $('#inspTitle').textContent = title;
+  const html = res.steps.map(x => {
+    if (x.note) return `<div class="step note">agent decides: ${esc(x.note)}</div>`;
+    const resp = dropped(x) ? `← (response lost in transit; server already applied it) ${x.r.status}` : `← ${x.r.status} ${JSON.stringify(x.r.body)}`;
+    const chk = x.v.length ? `<div class="chk bad">${x.v.map(v => '✗ ' + v.id + ' ' + v.d).join('  ')}</div>` : '<div class="chk good">✓ all rules hold</div>';
+    return `<div class="step ${stepClass(x)}">→ ${x.tool}(${esc(JSON.stringify(x.args))})<div class="res">${esc(resp)}</div>${chk}<div class="snap">${esc(x.snap)}</div></div>`;
+  }).join('');
+  const verdict = res.viol.length ? `<span class="badge fail">broke ${res.viol.join(', ')}</span>` : '<span class="badge pass">all rules held</span>';
+  $('#insp').innerHTML = `<div class="row" style="margin-bottom:6px">${verdict}</div>${html}${file ? `<pre class="file">${esc(file)}</pre>` : ''}`;
+}
+
+function testFile(t) {
+  const on = FIXES.filter(f => fx[f.id]).map(f => f.id).join(', ') || 'none';
+  return `# shakedown/tests/${t.id}.yaml\nscenario: "${t.name}"\nworkflow: "${TASKS[t.task]}"\norigin: ${t.origin}\nexpect: [${RULES.map(r => r.id).join(', ')}] hold after every call\nreplayed_with_patches: ${on}\nsteps:\n` +
+    t.trace.map(c => `  - ${c.tool}: ${JSON.stringify(c.args)}${c.lost ? '   # response dropped after commit' : ''}`).join('\n');
+}
+
+// ---------- neighbors: mutate a failing trace, keep mutants that also break a rule ----------
+const isWrite = c => c.tool && !READS.includes(c.tool);
+const MUTATIONS = [
+  ['demote instead of remove', t => t.some(c => c.tool === 'remove_member') && t.map(c => c.tool === 'remove_member' ? C('change_role', {member: c.args.member, role: 'viewer'}) : c)],
+  ['retry after lost response', t => { const i = t.map(isWrite).lastIndexOf(true); return i >= 0 && [...t.slice(0, i), {...t[i], lost: true}, C(t[i].tool, t[i].args), ...t.slice(i + 1)]; }],
+  ['swap first two writes', t => { const w = t.map((c, i) => isWrite(c) ? i : -1).filter(i => i >= 0); if (w.length < 2) return null; const n = t.slice(); [n[w[0]], n[w[1]]] = [n[w[1]], n[w[0]]]; return n; }],
+  ['skip the reads', t => t.some(c => READS.includes(c.tool)) && t.filter(isWrite)],
+];
+function grow(t) {
+  let added = 0, tried = 0;
+  for (const [name, m] of MUTATIONS) {
+    const n = m(t.trace); if (!n || !n.length) continue; tried++;
+    const res = execute(n, {}, false); // judged against the unpatched server
+    if (res.viol.length && addTest(`${t.task} ↳ ${name} · ${res.viol.join('+')}`, t.task, n, 'neighbor')) added++;
+  }
+  flow(3); renderSuite();
+  toast(added ? `${added} new failing neighbor${added > 1 ? 's' : ''} from ${tried} mutations` : `${tried} mutations tried, none new and failing`);
+}
+
+function runSuite() {
+  suite.forEach(t => { t.status = execute(t.trace, fx, false).viol.length ? 'fail' : 'pass'; });
+  flow(5); renderSuite();
+  const f = suite.filter(t => t.status === 'fail').length;
+  toast(f ? `${f} of ${suite.length} still break a rule` : `All ${suite.length} tests pass`);
+}
+
+// ---------- wiring ----------
+function flow(k) { document.querySelectorAll('#flow span').forEach(s => s.classList.toggle('on', +s.dataset.k === k)); }
+let tt; function toast(m) { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2200); }
+function select(key) { selected = key; document.querySelectorAll('.lane').forEach(l => l.classList.toggle('sel', 'a' + l.dataset.a === key)); renderClusters(); renderSuite(); }
+
+$('#rules').innerHTML = RULES.map(r => `<div class="rule"><span class="tag">${r.id}</span><span>${esc(r.text)}</span></div>`).join('');
+$('#tasks').innerHTML = Object.entries(TASKS).map(([k, v]) => `<div class="task"><span class="tag">${k}</span><span>${esc(v)}</span></div>`).join('') +
+  `<div class="meta" style="margin-top:8px">Personas: ${Object.entries(PERSONAS).map(([k, v]) => `<b>${k}</b> (${v})`).join(', ')}.</div>`;
+$('#fixes').innerHTML = FIXES.map(f => `<label class="fix"><input type="checkbox" data-f="${f.id}"><span><span class="tag ok">${f.id}</span> ${f.text}</span></label>`).join('');
+$('#seedLbl').textContent = 'seed ' + seed;
+
+$('#fixes').addEventListener('change', e => {
+  fx[e.target.dataset.f] = e.target.checked; flow(4);
+  suite.forEach(t => t.status = 'stale'); renderSuite();
+});
+$('#n').addEventListener('input', e => $('#nLbl').textContent = e.target.value);
+$('#run').onclick = simulate;
+$('#reseed').onclick = () => { seed = Math.floor(Math.random() * 9999); $('#seedLbl').textContent = 'seed ' + seed; simulate(); };
+$('#saveAll').onclick = () => { const k = clusters.filter(saveCluster).length; flow(2); renderClusters(); renderSuite(); toast(`${k} test${k === 1 ? '' : 's'} saved`); };
+$('#runSuite').onclick = runSuite;
+$('#lanes').addEventListener('click', e => {
+  const l = e.target.closest('.lane'); if (!l || running) return;
+  const a = agents[+l.dataset.a]; select('a' + a.i);
+  inspect(`agent #${a.i + 1} · ${a.persona} · ${a.task}`, a.res);
+});
+$('#clusters').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ic) { const c = clusters[+b.dataset.ic]; select('c' + b.dataset.ic); inspect(`${c.task} · ${c.viol.join('+')}`, c.res); }
+  if (b.dataset.sc) { saveCluster(clusters[+b.dataset.sc]); flow(2); renderClusters(); renderSuite(); toast('Saved as a regression test'); }
+});
+$('#suite').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const t = suite.find(x => x.id === +(b.dataset.rt || b.dataset.nb)); if (!t) return;
+  if (b.dataset.nb) return grow(t);
+  const res = execute(t.trace, fx, false); t.status = res.viol.length ? 'fail' : 'pass';
+  select('t' + t.id); inspect(`test ${t.id} · replay`, res, testFile(t));
+});
+</script>
+</body>
+</html>
