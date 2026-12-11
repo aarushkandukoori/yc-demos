@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Afterglow · a toy after-checkout concierge</title>
+<style>
+:root{--ink:#17201d;--paper:#f3f0e8;--card:#fffdf8;--line:#e2ddd1;--muted:#6c716a;--sage:#2f5d50;--sage2:#dfeae4;--amber:#b86a22;--amber2:#f7e7d3;--red:#a8413a;--red2:#f5dcd8;--blue:#2d5fa6}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--paper);color:var(--ink)}
+header{padding:18px 24px 8px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{font:600 23px/1.1 Georgia,"Times New Roman",serif;margin:0}
+h1 small{display:block;font:13px/1.4 system-ui,sans-serif;color:var(--muted);margin-top:6px;max-width:640px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lbl{font-size:12px;color:var(--muted)}
+.pill{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--card);overflow:hidden}
+.pill button{border:0;background:none;padding:6px 12px;cursor:pointer;font:inherit;color:var(--ink)}
+.pill button.on{background:var(--ink);color:#fff}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 11px;cursor:pointer;font:inherit;color:var(--ink)}
+.btn:hover{border-color:var(--ink)}
+.btn.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+.day{font:600 13px ui-monospace,Menlo,monospace;padding:6px 10px;background:var(--sage);color:#fff;border-radius:8px}
+main{display:grid;grid-template-columns:250px minmax(340px,410px) 1fr;gap:16px;padding:8px 24px 16px;align-items:start}
+@media(max-width:1060px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.panel+.panel{margin-top:14px}
+h2{font:600 11px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.cust{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;border-radius:10px;padding:9px 10px;cursor:pointer;font:inherit;color:inherit;margin-bottom:4px;position:relative}
+.cust:hover{background:#f6f3ec}
+.cust.on{background:var(--sage2);border-color:#c5d8ce}
+.cust b{display:block}
+.cust .sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{position:absolute;right:10px;top:12px;background:var(--blue);color:#fff;font-size:11px;border-radius:999px;padding:0 6px}
+.chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;margin:3px 4px 0 0;background:#eee9de}
+.chip.service{background:var(--red2);color:var(--red)}
+.chip.sales{background:var(--amber2);color:var(--amber)}
+.chip.ok{background:var(--sage2);color:var(--sage)}
+.phone{background:#fff;border:9px solid #1c1f1e;border-radius:34px;height:650px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 40px -22px rgba(0,0,0,.45)}
+.ph-head{padding:12px 14px 10px;border-bottom:1px solid #eee;text-align:center}
+.av{width:38px;height:38px;border-radius:50%;background:var(--sage);color:#fff;display:inline-grid;place-items:center;font-weight:700}
+.ph-head .n{font-weight:600;margin-top:3px}
+.ph-head .c{font-size:11px;color:var(--muted)}
+.thread{flex:1;overflow-y:auto;padding:10px 12px;background:#fbfbfa}
+.msg{max-width:82%;padding:8px 12px;border-radius:18px;margin:5px 0;white-space:pre-wrap;word-wrap:break-word}
+.msg.brand{background:#e9ebe8;border-bottom-left-radius:5px}
+.msg.cust{background:var(--blue);color:#fff;margin-left:auto;border-bottom-right-radius:5px}
+.tag{font-size:10px;color:var(--muted);margin:8px 0 0 4px;text-transform:uppercase;letter-spacing:.05em}
+.sys{text-align:center;font-size:11px;color:var(--sage);margin:8px 0;font-family:ui-monospace,Menlo,monospace}
+.typing{display:inline-flex;gap:4px;padding:11px 14px}
+.typing i{width:6px;height:6px;border-radius:50%;background:#999;animation:b 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1}}
+.chips{padding:8px 10px 0;display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid #eee}
+.chips button{border:1px solid #cfd8e8;background:#f1f5fb;color:var(--blue);border-radius:999px;padding:4px 10px;font:12px system-ui,sans-serif;cursor:pointer}
+form{display:flex;gap:6px;padding:8px 10px 12px}
+form input{flex:1;border:1px solid #ddd;border-radius:999px;padding:8px 12px;font:inherit}
+form button{border:0;background:var(--blue);color:#fff;border-radius:999px;padding:0 14px;font:inherit;cursor:pointer}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:4px 10px;font-size:13px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+td,th{text-align:left;padding:5px 6px;border-top:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);border-top:0}
+.st-send{color:var(--sage);font-weight:600}.st-held{color:var(--red)}.st-q{color:var(--amber)}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.mem{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:13px}
+.mem:first-child{border-top:0}
+.mem span:last-child{font-size:11px;color:var(--muted);white-space:nowrap}
+.mem.new{animation:hl 1.6s}
+@keyframes hl{from{background:#fff1c9}to{background:transparent}}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#f6f3ec;border-radius:10px;padding:8px 10px}
+.stat b{display:block;font:600 19px Georgia,serif}
+.stat span{font-size:11px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:1300px){.two{grid-template-columns:1fr}}
+.hint{font-size:12px;color:var(--muted);margin-top:8px}
+footer{text-align:center;padding:14px 24px 26px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Afterglow
+    <small>A toy concierge for a made-up shop, <b>Tidepool Goods</b>. Every tick, it scans each customer's orders, social signals and memory, decides <i>whether</i> to text first and what to say, then handles replies in-thread: swaps, reorders, waitlists, handoffs. You play the customer.</small>
+  </h1>
+  <div class="controls">
+    <span class="lbl">Brand voice</span>
+    <div class="pill" id="voice"><button data-v="warm" class="on">Warm</button><button data-v="crisp">Crisp</button><button data-v="playful">Playful</button></div>
+    <span class="day" id="day">Day 0</span>
+    <button class="btn" data-adv="1">+1 day</button>
+    <button class="btn" data-adv="3">+3 days</button>
+    <button class="btn" data-adv="7">+7 days</button>
+    <button class="btn" id="reset">Reset</button>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="panel"><h2>Customers</h2><div id="list"></div>
+      <div class="hint">Advance the clock and watch who gets a text, and who the agent deliberately leaves alone.</div></div>
+    <div class="panel"><h2>Ledger (all customers)</h2><div class="stats" id="stats"></div></div>
+  </section>
+
+  <section>
+    <div class="phone">
+      <div class="ph-head"><div class="av" id="av"></div><div class="n" id="pname"></div><div class="c" id="pchan"></div></div>
+      <div class="thread" id="thread"></div>
+      <div class="chips" id="chips"></div>
+      <form id="form"><input id="inp" autocomplete="off" placeholder="Reply as the customer…"><button>Send</button></form>
+    </div>
+  </section>
+
+  <section>
+    <div class="two">
+      <div class="panel"><h2>What the agent knows</h2><dl class="kv" id="signals"></dl></div>
+      <div class="panel"><h2>Memory: why they buy</h2><div id="memory"></div></div>
+    </div>
+    <div class="panel"><h2>Last decision</h2><div id="trace"></div></div>
+  </section>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Saru. Not affiliated with Saru. All customers, orders and products are synthetic.</footer>
+
+<script>
+const CAT = {
+  tee:   {name:'Merino Crew Tee', price:58, sized:true},
+  beans: {name:'Ridgeline Kenya Beans', price:19, days:14, consumable:true},
+  decaf: {name:'Night Shift Decaf', price:19, days:14, consumable:true},
+  mug:   {name:'Speckled Stoneware Mug', price:32, fragile:true},
+  glaze: {name:'Ember Glaze Mug', price:36, fragile:true, restock:12}
+};
+const SIZES = ['S','M','L','XL'];
+const SEED = [
+  {id:'maya', name:'Maya Ortiz', channel:'iMessage', ig:[], mem:[],
+   orders:[{id:'T-2201', sku:'tee', size:'M', qty:1, placed:-7, delivered:-3}]},
+  {id:'dev', name:'Dev Raman', channel:'SMS', ig:['Liked a reel about pour-over ratios'],
+   mem:[{f:'Brews pour-over every morning', src:'past chat', day:-30}],
+   orders:[{id:'T-2177', sku:'beans', qty:2, placed:-24, delivered:-21}]},
+  {id:'lena', name:'Lena Kowalski', channel:'Instagram DM', mem:[],
+   ig:['Saved the Ember Glaze teaser post', 'Commented "need this in blue" on a reel'],
+   orders:[{id:'T-1934', sku:'mug', qty:2, placed:-80, delivered:-75}]},
+  {id:'sam', name:'Sam Achebe', channel:'WhatsApp', ig:[], mem:[],
+   orders:[{id:'T-2150', sku:'decaf', qty:1, placed:-16, delivered:-13},
+           {id:'T-2214', sku:'tee', size:'L', qty:1, placed:-8, delivered:null, arrive:2}],
+   issue:{type:'late', order:'T-2214'}}
+];
+const CHIPS = {
+  maya:['It\'s a little snug in the shoulders','Love it, fits great','Any gift ideas for my sister?'],
+  dev:['Running low already','Can I try decaf? I can\'t sleep','Not now'],
+  lena:['Yes, hold one!','Is there a blue one?','Stop texting me'],
+  sam:['Where\'s my order??','My last decaf bag arrived split open','I want a refund']
+};
+const EMO = {sorry:'🙏', happy:'✨', sale:'☕', fit:'👕', ok:'👍'};
+let S, seq, busy = false;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const cur = () => S.cust.find(c => c.id === S.sel);
+const money = n => '$' + n.toFixed(0);
+const first = c => c.name.split(' ')[0];
+const lastOrder = (c, pred) => c.orders.filter(pred).slice(-1)[0];
+
+function init() {
+  seq = 2300;
+  S = {day:0, voice:S ? S.voice : 'warm', sel:'maya', revenue:0, resolved:0, sent:0, held:0,
+       inv:{tee:{S:4, M:7, L:5, XL:0}},
+       cust:JSON.parse(JSON.stringify(SEED)).map(c => Object.assign(
+         {msgs:[], unread:0, lastOut:-99, lastIn:-99, pending:null, waitlist:false, optedOut:false,
+          done:{}, heldKeys:{}, trace:null, issue:null}, c))};
+  S.cust.forEach(c => { c.mem.forEach(m => m.seed = true); if (c.ig.some(x => /blue/.test(x))) c.mem.push({f:'Likes blue colorways', src:'instagram', day:-20, seed:true}); });
+  S.cust.forEach(tick);
+  render();
+}
+
+/* ---------- brand voice: same decision, different words ---------- */
+function V(c, body, o = {}) {
+  if (S.voice === 'crisp') return body;
+  if (S.voice === 'warm') return (o.pro ? `Hi ${first(c)}! ` : '') + body + (o.mood === 'sorry' ? ' Really sorry about this.' : '');
+  return (o.pro ? `${first(c)}!! ` : 'Ooh. ') + body + ' ' + (EMO[o.mood] || '✨');
+}
+function say(c, text, tag) { c.msgs.push({who:'brand', text, tag, day:S.day}); c.lastOut = S.day; S.sent++; if (c.id !== S.sel) c.unread++; }
+function sys(c, text) { c.msgs.push({who:'sys', text, day:S.day}); }
+function remember(c, f, src = 'conversation') {
+  if (c.mem.some(m => m.f === f)) return null;
+  c.mem.push({f, src, day:S.day, fresh:true}); return f;
+}
+const knows = (c, re) => c.mem.some(m => re.test(m.f));
+
+/* ---------- proactive: decide WHEN to speak first ---------- */
+function candidates(c) {
+  const d = S.day, out = [];
+  if (c.issue && c.issue.type === 'late' && !c.done.late)
+    out.push({key:'late', label:'Late-delivery heads-up', cls:'service', score:.95});
+  c.orders.forEach(o => {
+    const p = CAT[o.sku], k = d - o.delivered;
+    if (o.delivered != null && (p.sized || p.fragile) && k >= 2 && k <= 6 && !c.done['chk' + o.id])
+      out.push({key:'chk' + o.id, label:`Post-delivery check-in: ${p.name}`, cls:'service', score:.7, o, k});
+  });
+  const o = lastOrder(c, o => CAT[o.sku].consumable);
+  if (o && o.delivered != null) {
+    const left = o.delivered + o.qty * CAT[o.sku].days - d;
+    if (left <= 4 && left >= -10 && !c.done['rep' + o.id])
+      out.push({key:'rep' + o.id, label:`Replenish ${CAT[o.sku].name} (${left}d of supply left)`, cls:'sales', score:.8, o, left});
+  }
+  if (c.waitlist && d >= CAT.glaze.restock && !c.done.restock)
+    out.push({key:'restock', label:'Waitlisted item back in stock', cls:'sales', score:.9});
+  const quiet = d - Math.max(c.lastIn, ...c.orders.map(o => o.delivered ?? o.placed));
+  if (quiet >= 45 && !c.done.wb)
+    out.push({key:'wb', label:`Win-back (${quiet} days quiet)`, cls:'sales', score:.5});
+  return out.sort((a, b) => b.score - a.score);
+}
+function gate(c, x) {
+  if (c.optedOut) return 'opted out: never text';
+  if (x.cls === 'sales' && c.issue) return 'open service issue: no selling until fixed';
+  if (x.cls === 'sales' && c.pending) return 'still waiting on their last answer';
+  if (c.lastIn === S.day) return 'mid-conversation: don\'t interrupt';
+  if (x.cls === 'sales' && S.day - c.lastOut < 2) return 'frequency cap: texted under 2 days ago';
+  return null;
+}
+function tick(c) {
+  const cands = candidates(c);
+  if (!cands.length) return;
+  let chosen = null;
+  cands.forEach(x => {
+    x.why = gate(c, x);
+    if (x.why) { x.status = 'held'; if (!c.heldKeys[x.key + x.why]) { c.heldKeys[x.key + x.why] = 1; S.held++; } }
+    else if (!chosen) { chosen = x; x.status = 'send'; }
+    else { x.status = 'queued'; x.why = 'one proactive text per day'; }
+  });
+  if (chosen) { c.done[chosen.key] = true; fire(c, chosen); }
+  c.trace = {kind:'Proactive scan', day:S.day, cands, action: chosen ? `Texted first: ${chosen.label}` : 'Stayed quiet', learned:[]};
+}
+function fire(c, x) {
+  const tag = 'proactive · ' + x.cls;
+  if (x.key === 'late') {
+    const o = c.orders.find(o => o.id === c.issue.order);
+    say(c, V(c, `Heads up before you have to ask: your ${CAT[o.sku].name} (${o.id}) is stuck at the carrier hub. New ETA is day ${o.arrive}, and I've already refunded your $6 shipping.`, {pro:1, mood:'sorry'}), tag);
+    sys(c, `Shipping refund $6 on ${o.id} · no customer ask needed`);
+  } else if (x.key.startsWith('chk')) {
+    const p = CAT[x.o.sku];
+    say(c, V(c, p.sized ? `Your ${p.name} in ${x.o.size} landed ${x.k} days ago. How's the fit? If it's off, I can swap it right here.`
+                        : `Your ${p.name}s arrived ${x.k} days ago. Everything in one piece?`, {pro:1, mood:'fit'}), tag);
+  } else if (x.key.startsWith('rep')) {
+    const sku = knows(c, /decaf/i) ? 'decaf' : x.o.sku, q = x.o.qty;
+    c.pending = {type:'buy', sku, qty:q};
+    say(c, V(c, `By my math you have about ${Math.max(x.left, 0)} days of ${CAT[x.o.sku].name} left. Want the same ${q} bag${q > 1 ? 's' : ''}${sku !== x.o.sku ? ' of ' + CAT[sku].name : ''} again? Reply YES and it ships today, ${money(CAT[sku].price * q)} on your card ending 0007.`, {pro:1, mood:'sale'}), tag);
+  } else if (x.key === 'restock') {
+    c.pending = {type:'buy', sku:'glaze', qty:1};
+    say(c, V(c, `The Ember Glaze mug is back and I held one for you for 24h. ${money(CAT.glaze.price)}, reply YES to check out.`, {pro:1, mood:'happy'}), tag);
+  } else if (x.key === 'wb') {
+    if (c.ig.some(s => /Ember Glaze/.test(s))) {
+      c.pending = {type:'wait'};
+      say(c, V(c, `It's been a while! You saved our Ember Glaze post. It restocks on day ${CAT.glaze.restock} and the last batch went in a day. Want me to hold you a spot in line?`, {pro:1, mood:'happy'}), tag);
+    } else say(c, V(c, `It's been a while. Anything you'd like me to keep an eye out for?`, {pro:1}), tag);
+  }
+}
+
+/* ---------- inbound: understand, remember, act ---------- */
+const LEARN = [
+  [/gift|for my (mom|dad|sister|brother|partner|wife|husband|friend)/, () => 'Buys gifts for others'],
+  [/sister|brother|mom|dad|partner/, m => `Has a ${m[0]} they shop for`],
+  [/(try|switch to|want|more) decaf|caffeine|can'?t sleep/, () => 'Prefers decaf (sleep)'],
+  [/(pour.?over|french press|espresso|aeropress|chemex)/, m => `Brews with ${m[1]}`],
+  [/blue/, () => 'Likes blue colorways'],
+  [/tight|snug|shoulder/, () => 'Between sizes; tops run small on them'],
+  [/love|perfect|amazing|fits great/, () => 'Happy with recent purchase'],
+  [/where|late|still waiting/, () => 'Sensitive to shipping delays']
+];
+const KEYW = {glaze:/glaze/, decaf:/decaf/, beans:/bean|kenya/, mug:/mug/, tee:/tee|shirt/};
+const INTENTS = [
+  ['start', /^start\b/, .99], ['stop', /\b(stop|unsubscribe|opt.?out)\b/, .98],
+  ['damage', /crack|broke|chip|damag|shatter|split|torn|leak/, .93], ['refund', /refund|money back|return it/, .9],
+  ['where', /where|tracking|late|still waiting|eta\b/, .88],
+  ['yes', /^(y|yes|yep|yeah|sure|ok|okay|please|do it|sounds good)\b/, .9, c => c.pending],
+  ['no', /^(no|nah|nope|not now|maybe later)\b/, .9],
+  ['happy', /fits (great|well|perfect)|love (it|them)/, .85],
+  ['size', /tight|snug|small|too big|loose|baggy|size|shoulder/, .86],
+  ['reorder', /running low|run out|ran out|more|again|reorder|another bag/, .82],
+  ['restock', /blue|notify|let me know|waitlist|hold one|glaze/, .8],
+  ['advice', /recommend|suggest|gift|what should|ideas|try/, .78],
+  ['happy', /love|great|perfect|amazing|thank/, .75]
+];
+function classify(c, t) {
+  for (const [name, re, conf, need] of INTENTS) if (re.test(t) && (!need || need(c))) return {name, conf};
+  return {name:'unknown', conf:.3};
+}
+
+function checkout(c, sku, qty) {
+  const id = 'T-' + (++seq), amt = CAT[sku].price * qty;
+  c.orders.push({id, sku, qty, placed:S.day, delivered:null, arrive:S.day + 2});
+  S.revenue += amt;
+  if (sku === 'glaze') { c.waitlist = false; c.done.restock = true; }
+  sys(c, `Order ${id} · ${qty} × ${CAT[sku].name} · ${money(amt)} · card ending 0007 · attributed to this thread`);
+  return `Done! ${id} ships today and lands by day ${S.day + 2}.`;
+}
+
+function respond(c, text) {
+  const t = text.toLowerCase().trim();
+  const learned = LEARN.map(([re, f]) => { const m = t.match(re); return m ? remember(c, f(m)) : null; }).filter(Boolean);
+  const it = classify(c, t);
+  let r, action, mood = 'ok';
+  const sized = lastOrder(c, o => CAT[o.sku].sized && o.delivered != null);
+  const cons = lastOrder(c, o => CAT[o.sku].consumable);
+  switch (it.name) {
+    case 'start': c.optedOut = false; r = 'You\'re back on. Text anytime.'; action = 'Re-subscribed'; break;
+    case 'stop':
+      c.optedOut = true; c.pending = null; r = 'Done, no more texts from us. Reply START anytime.'; action = 'Opted out; all future proactive texts blocked';
+      return finish(c, r, it, action, learned, true);
+    case 'damage': {
+      const named = ['glaze', 'decaf', 'beans', 'mug', 'tee'].find(k => KEYW[k].test(t));
+      const o = lastOrder(c, o => o.delivered != null && (!named || o.sku === named)) || lastOrder(c, o => o.delivered != null) || c.orders[0];
+      if (CAT[o.sku].price >= 50) {
+        sys(c, `Handoff → human agent · damaged ${o.id} over $50 auto-replace limit · photos requested`);
+        r = `I'm so sorry. Could you send a quick photo of the ${CAT[o.sku].name}? A teammate will sort a replacement today.`; mood = 'sorry';
+        action = 'Over $50: escalated to a human (guardrail)'; break;
+      }
+      const id = 'R-' + (++seq);
+      c.orders.push({id, sku:o.sku, qty:1, placed:S.day, delivered:null, arrive:S.day + 3, free:true});
+      sys(c, `Replacement ${id} · $0 · no return needed (item under $50 policy)`); S.resolved++;
+      r = `That's on us. A new ${CAT[o.sku].name} ships today as ${id}. No need to send the broken one back.`; mood = 'sorry';
+      action = 'Auto-replaced under $50 policy, no human needed'; break;
+    }
+    case 'refund':
+      sys(c, 'Handoff → human agent · refund request · full thread + order history attached');
+      r = 'I can get that started. Refunds go to a teammate to approve, and I\'ve sent them everything so you won\'t have to repeat yourself.';
+      action = 'Escalated: refunds need human approval (guardrail)'; break;
+    case 'where': {
+      const late = c.orders.find(o => o.delivered == null && !o.free);
+      if (late) { r = `${late.id} is at the carrier hub, ETA day ${late.arrive}. ${c.done.late ? 'Your shipping is already refunded.' : 'I\'ve refunded your $6 shipping for the wait.'}`; c.done.late = true; mood = 'sorry'; }
+      else r = 'Everything you\'ve ordered has been delivered. Anything look off?';
+      action = 'Answered from live order status'; break;
+    }
+    case 'yes': {
+      const p = c.pending; c.pending = null;
+      if (p.type === 'swap') {
+        S.inv.tee[p.to]--; sized.size = p.to; S.resolved++;
+        sys(c, `Exchange EX-${++seq} · ${p.from} → ${p.to} · prepaid return · ${p.to} stock now ${S.inv.tee[p.to]}`);
+        remember(c, `Tee size: ${p.to}`, 'swap');
+        r = `Done! Your ${p.to} ships today. Keep the ${p.from} until it arrives, I'll text the return label then.`; action = 'Executed size exchange';
+      } else if (p.type === 'buy') { r = checkout(c, p.sku, p.qty); action = 'In-thread checkout'; mood = 'happy'; }
+      else if (p.type === 'wait') { c.waitlist = true; r = `You're first in line. I'll text you the day it lands.`; action = 'Added to Ember Glaze waitlist'; }
+      else { r = 'Noted.'; action = 'Acknowledged'; }
+      break;
+    }
+    case 'no': if (c.pending) remember(c, `Passed on an offer (day ${S.day})`); c.pending = null; r = 'No problem at all. I\'ll check back another time.'; action = 'Offer declined; logged so it isn\'t repeated soon'; break;
+    case 'size': {
+      if (!sized) { r = 'Which item is fitting off? I can sort it out.'; action = 'Asked to clarify'; break; }
+      const up = !/big|loose|baggy/.test(t), i = SIZES.indexOf(sized.size) + (up ? 1 : -1), to = SIZES[i];
+      if (!to) { r = `${sized.size} is our ${up ? 'largest' : 'smallest'} size. Want a refund instead?`; action = 'No size available'; break; }
+      if (S.inv.tee[to] > 0) {
+        c.pending = {type:'swap', from:sized.size, to};
+        r = `Easy fix. I can swap your ${sized.size} for a ${to}, free both ways, and you keep the ${sized.size} until the ${to} shows up. Want it?`; mood = 'fit';
+        action = `Checked inventory (${to}: ${S.inv.tee[to]} left), offered exchange`;
+      } else { r = `The ${to} is sold out right now. I'll text you the moment it's back.`; remember(c, `Waiting on tee in ${to}`); action = `${to} out of stock; set restock alert`; }
+      break;
+    }
+    case 'reorder': {
+      const sku = knows(c, /decaf/i) ? 'decaf' : (cons ? cons.sku : 'beans'), q = cons ? cons.qty : 1;
+      c.pending = {type:'buy', sku, qty:q};
+      r = `Same as last time: ${q} × ${CAT[sku].name}, ${money(CAT[sku].price * q)}. Reply YES and it ships today.`; mood = 'sale';
+      action = 'Built cart from purchase history'; break;
+    }
+    case 'restock':
+      c.pending = null;
+      if (S.day >= CAT.glaze.restock) { c.pending = {type:'buy', sku:'glaze', qty:1}; r = `It's in stock now: Ember Glaze, ${money(CAT.glaze.price)}. Reply YES and it's yours.`; action = 'Offered in-stock item'; }
+      else { c.waitlist = true; r = `The Ember Glaze is a deep blue-black, the closest we have to blue. You're on the list for day ${CAT.glaze.restock}.`; action = 'Waitlisted + answered from catalog'; }
+      break;
+    case 'advice': {
+      let sku = 'mug', why = 'owns nothing from mugs yet';
+      if (knows(c, /decaf/i)) { sku = 'decaf'; why = 'memory: prefers decaf'; }
+      else if (knows(c, /gift/i)) { sku = 'glaze'; why = 'memory: buys gifts; limited item, ships boxed'; }
+      else if (c.orders.some(o => o.sku === 'mug')) { sku = 'beans'; why = 'owns mugs, never bought beans'; }
+      if (sku === 'glaze' && S.day < CAT.glaze.restock) {
+        c.pending = {type:'wait'};
+        r = `For a gift, our Ember Glaze mug comes boxed and it's limited. It's back on day ${CAT.glaze.restock}. Want me to hold one?`;
+      } else {
+        c.pending = {type:'buy', sku, qty:1};
+        r = `I'd go with ${CAT[sku].name} (${money(CAT[sku].price)}). Want me to send one? Reply YES.`;
+      }
+      action = `Recommended ${CAT[sku].name} (${why})`; break;
+    }
+    case 'happy': {
+      const f = sized ? remember(c, `Tee size: ${sized.size}`, 'confirmed') : null; if (f) learned.push(f);
+      r = sized ? `Love hearing that. I'll remember you're a ${sized.size} for next time.` : 'Love hearing that. Thanks for telling me!'; mood = 'happy';
+      action = 'Logged positive signal'; break;
+    }
+    default:
+      sys(c, 'Handoff → human agent · low-confidence intent · thread attached');
+      r = 'Good question, I want to get this right. Looping in someone from the team, they\'ll reply right here.'; action = 'Low confidence: handed to a human';
+  }
+  finish(c, V(c, r, {mood}), it, action, learned);
+}
+function finish(c, text, it, action, learned, raw) {
+  say(c, text, 'reply');
+  c.trace = {kind:'Inbound reply', day:S.day, intent:it, action, learned, cands:candidates(c).map(x => ({...x, why:gate(c, x) || 'next daily scan', status:gate(c, x) ? 'held' : 'queued'}))};
+}
+
+/* ---------- clock ---------- */
+function advance(n) {
+  for (let i = 0; i < n; i++) {
+    S.day++;
+    S.cust.forEach(c => c.orders.forEach(o => {
+      if (o.delivered == null && o.arrive <= S.day) {
+        o.delivered = o.arrive; sys(c, `Order ${o.id} delivered`);
+        if (c.issue && c.issue.order === o.id) { c.issue = null; S.resolved++; sys(c, 'Service issue closed → selling unblocked'); }
+      }
+    }));
+    S.cust.forEach(tick);
+  }
+  render();
+}
+
+/* ---------- render ---------- */
+function render() {
+  $('day').textContent = 'Day ' + S.day;
+  const c = cur(); c.unread = 0;
+  $('list').innerHTML = S.cust.map(x => {
+    const last = x.msgs.filter(m => m.who !== 'sys').slice(-1)[0];
+    const chips = [x.issue && '<span class="chip service">open issue</span>', x.pending && '<span class="chip sales">awaiting reply</span>',
+      x.waitlist && '<span class="chip">waitlist</span>', x.optedOut && '<span class="chip">opted out</span>'].filter(Boolean).join('');
+    return `<button class="cust ${x.id === S.sel ? 'on' : ''}" data-id="${x.id}"><b>${esc(x.name)}</b>
+      <div class="sub">${esc(x.channel)} · ${last ? esc(last.text) : 'no messages'}</div>${chips}
+      ${x.unread ? `<span class="dot">${x.unread}</span>` : ''}</button>`;
+  }).join('');
+  $('stats').innerHTML = [[money(S.revenue), 'in-thread revenue'], [S.resolved, 'issues resolved'], [S.sent, 'texts sent'],
+    [S.held, 'texts held back'], [S.cust.reduce((a, x) => a + x.mem.length, 0), 'memory facts'], [S.inv.tee.L, 'tee L in stock']]
+    .map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('av').textContent = c.name.split(' ').map(w => w[0]).join('');
+  $('pname').textContent = c.name;
+  $('pchan').textContent = c.channel + ' · Tidepool concierge';
+  let lastDay = null;
+  $('thread').innerHTML = c.msgs.map(m => {
+    let h = '';
+    if (m.day !== lastDay) { h += `<div class="sys" style="color:var(--muted)">Day ${m.day}</div>`; lastDay = m.day; }
+    if (m.who === 'sys') return h + `<div class="sys">⚙ ${esc(m.text)}</div>`;
+    if (m.who === 'brand') return h + `<div class="tag">${esc(m.tag)}</div><div class="msg brand">${esc(m.text)}</div>`;
+    return h + `<div class="msg cust">${esc(m.text)}</div>`;
+  }).join('') + (busy ? '<div class="msg brand typing"><i></i><i></i><i></i></div>' : '') ||
+    '<div class="sys" style="color:var(--muted)">Nothing to say yet. The agent only texts when it has a reason.</div>';
+  $('thread').scrollTop = 1e6;
+  const chips = (c.pending ? ['Yes please'] : []).concat(c.optedOut ? ['START'] : CHIPS[c.id]);
+  $('chips').innerHTML = chips.map(t => `<button type="button">${esc(t)}</button>`).join('');
+  const orders = c.orders.map(o => `<div class="mono">${o.id} · ${CAT[o.sku].name}${o.size ? ' (' + o.size + ')' : ''}${o.qty > 1 ? ' ×' + o.qty : ''} · ${o.delivered != null ? 'delivered d' + o.delivered : 'in transit, ETA d' + o.arrive}</div>`).join('');
+  const pend = c.pending ? ({swap:`size swap ${c.pending.from}→${c.pending.to}`, buy:`checkout: ${c.pending.qty} × ${CAT[c.pending.sku || 'beans'].name}`, wait:'waitlist yes/no'}[c.pending.type]) : 'nothing';
+  $('signals').innerHTML = `<dt>Channel</dt><dd>${esc(c.channel)}</dd><dt>Orders</dt><dd>${orders}</dd>
+    <dt>Social</dt><dd>${c.ig.length ? c.ig.map(esc).join('<br>') : '<span class="lbl">no engagement</span>'}</dd>
+    <dt>Open issue</dt><dd>${c.issue ? '<span class="chip service">late delivery ' + c.issue.order + '</span>' : 'none'}</dd>
+    <dt>Waiting on</dt><dd>${pend}</dd>
+    <dt>Last text</dt><dd>${c.lastOut > -99 ? 'brand d' + c.lastOut : 'never'}${c.lastIn > -99 ? ', customer d' + c.lastIn : ''}</dd>`;
+  $('memory').innerHTML = c.mem.length ? c.mem.map(m => `<div class="mem ${m.fresh ? 'new' : ''}"><span>${esc(m.f)}</span><span>${esc(m.src)} · d${m.day}</span></div>`).join('')
+    : '<div class="lbl">Nothing yet. Reply in the thread and watch what it learns.</div>';
+  c.mem.forEach(m => m.fresh = false);
+  const tr = c.trace;
+  $('trace').innerHTML = !tr ? '<div class="lbl">No decision yet for this customer. Advance the clock.</div>' :
+    `<div style="margin-bottom:8px"><b>${tr.kind}</b> <span class="lbl">· day ${tr.day}</span>
+     ${tr.intent ? `<span class="chip ok">intent: ${tr.intent.name} · ${tr.intent.conf.toFixed(2)}</span>` : ''}</div>
+     <div style="margin-bottom:8px">→ ${esc(tr.action)}</div>
+     ${tr.learned.length ? `<div style="margin-bottom:8px" class="lbl">Learned: ${tr.learned.map(esc).join(' · ')}</div>` : ''}
+     ${tr.cands.length ? `<table><tr><th>Proactive candidate</th><th>Score</th><th>Status</th></tr>${tr.cands.map(x =>
+       `<tr><td><span class="chip ${x.cls}">${x.cls}</span> ${esc(x.label)}</td><td class="mono">${x.score.toFixed(2)}</td>
+        <td class="${x.status === 'send' ? 'st-send' : x.status === 'held' ? 'st-held' : 'st-q'}">${x.status}${x.why ? ': ' + esc(x.why) : ''}</td></tr>`).join('')}</table>`
+       : '<div class="lbl">No proactive triggers pending.</div>'}
+     <div class="hint">Toy rules: one proactive text per customer per day; service beats sales; an open issue or unanswered offer blocks selling.</div>`;
+}
+
+function send(text) {
+  const c = cur(); text = text.trim();
+  if (!text || busy) return;
+  c.msgs.push({who:'cust', text, day:S.day}); c.lastIn = S.day;
+  busy = true; render();
+  setTimeout(() => { busy = false; respond(c, text); render(); }, 650);
+}
+
+$('list').onclick = e => { const b = e.target.closest('.cust'); if (b && !busy) { S.sel = b.dataset.id; render(); } };
+$('chips').onclick = e => { if (e.target.tagName === 'BUTTON') send(e.target.textContent); };
+$('form').onsubmit = e => { e.preventDefault(); send($('inp').value); $('inp').value = ''; };
+document.querySelectorAll('[data-adv]').forEach(b => b.onclick = () => { if (!busy) advance(+b.dataset.adv); });
+$('reset').onclick = () => { if (!busy) init(); };
+$('voice').onclick = e => {
+  const v = e.target.dataset.v; if (!v) return; S.voice = v;
+  [...$('voice').children].forEach(b => b.classList.toggle('on', b.dataset.v === v));
+};
+init();
+</script>
+</body>
+</html>

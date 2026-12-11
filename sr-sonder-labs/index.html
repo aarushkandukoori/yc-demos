@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Understudy - a toy ambient workflow learner</title>
+<style>
+  :root{
+    --bg:#efeee9; --paper:#fbfaf7; --ink:#1c2128; --mute:#6b7280; --line:#dcd9d0;
+    --you:#2f5d8a; --agent:#b4530f; --ok:#2f7a4f; --hl:#fff3c4;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:18px 24px 10px}
+  .brand{display:flex;gap:12px;align-items:center}
+  .mark{width:34px;height:34px;border-radius:50%;border:2px solid var(--ink);position:relative}
+  .mark::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--agent)}
+  h1{font-size:19px;margin:0;letter-spacing:-.01em}
+  .tag{color:var(--mute);font-size:13px;max-width:560px}
+  .btns{display:flex;gap:8px}
+  button{font:inherit;cursor:pointer;border:1px solid var(--ink);background:var(--paper);color:var(--ink);border-radius:7px;padding:6px 12px}
+  button:hover{background:#fff}
+  button.primary{background:var(--ink);color:#fff}
+  button.warm{background:var(--agent);border-color:var(--agent);color:#fff}
+  button:disabled{opacity:.45;cursor:default}
+  #hint{margin:0 24px 12px;padding:9px 14px;border-left:3px solid var(--agent);background:var(--paper);border-radius:0 8px 8px 0}
+  main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(330px,1fr);gap:16px;padding:0 24px 16px}
+  .desk{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:12px;padding:12px;border-radius:12px;
+    background:repeating-linear-gradient(45deg,#e4e2da 0 10px,#e9e7e0 10px 20px)}
+  .win{background:var(--paper);border:1px solid var(--line);border-radius:9px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+  .bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute);background:#f3f1ec}
+  .bar i{width:9px;height:9px;border-radius:50%;background:#cfcabd}
+  .bar b{margin-left:6px;color:var(--ink);font-weight:600}
+  #mail{grid-row:1/3}
+  .mrow{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:7px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+  .mrow:hover{background:#f4f2ec}
+  .mrow.sel{background:#e9eef4}
+  .mrow .s{grid-column:1/3;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mrow .k{font-size:11px;color:var(--ok)}
+  #reader{padding:12px 14px;border-top:2px solid var(--line);flex:1}
+  #reader h3{margin:0 0 2px;font-size:15px}
+  .from{color:var(--mute);font-size:12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+  #star{padding:2px 8px;font-size:12px}
+  #star.on{background:var(--hl)}
+  .chip{display:inline-block;padding:0 6px;margin:0 1px;border:1px dashed var(--you);border-radius:5px;background:#eef3f8;cursor:copy;font-weight:600}
+  .chip:hover{background:#dce7f2}
+  .small{font-size:12px;color:var(--mute)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:4px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--mute);font-weight:500}
+  td.by{font-size:11px;color:var(--mute)}
+  tr.new td{animation:fl 1.4s}
+  @keyframes fl{from{background:var(--hl)}to{background:transparent}}
+  .form{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:6px;padding:8px 10px;background:#f6f4ef}
+  .slot{border:1px dashed #b9b4a6;border-radius:6px;padding:4px 7px;min-height:42px;cursor:pointer;background:#fff;font-size:12.5px}
+  .slot span{display:block;font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+  .slot.filled{border-style:solid;border-color:var(--you)}
+  .shake{animation:sh .35s}
+  @keyframes sh{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  #msgs{padding:8px 10px;flex:1;overflow:auto;max-height:170px;font-size:13px}
+  .cm{margin-bottom:5px}.cm b{font-size:12px}
+  .cm.agent b{color:var(--agent)}
+  .comp{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line)}
+  #msg{flex:1;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+  #clip{font:12px var(--mono);color:var(--mute);padding:4px 2px 0;grid-column:1/3}
+  #clip b{color:var(--you)}
+  aside{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 8px;font-weight:600}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+  .stats div{font:600 18px var(--mono)}
+  .stats span{display:block;font:11px system-ui;color:var(--mute)}
+  #suggest:empty{display:none}
+  .offer{border:2px solid var(--agent);background:#fff8f1}
+  .offer p{margin:0 0 10px}
+  .note{font-size:13px;color:var(--mute)}
+  .done{color:var(--ok);font-weight:600}
+  .sk-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+  .sk-hd code{font:600 14px var(--mono)}
+  .pill{font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--mute);color:var(--mute);white-space:nowrap}
+  .pill.ok{border-color:var(--ok);color:var(--ok)}
+  ol{margin:6px 0 8px;padding-left:22px}
+  ol li{padding:2px 4px;border-radius:4px}
+  ol li.on{background:var(--hl)}
+  .seq{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0;align-items:center;font-size:11px}
+  .seq em{font-style:normal;color:var(--mute);width:62px}
+  .seq span{font-family:var(--mono);padding:1px 5px;border-radius:4px;background:#e6edf3}
+  .seq span.x{background:none;border:1px dashed #c4bfb2;color:#9a958a;text-decoration:line-through}
+  code{font-family:var(--mono);font-size:12.5px;background:#f0eee8;padding:1px 4px;border-radius:4px}
+  #log{font:11.5px/1.5 var(--mono);max-height:230px;overflow:auto}
+  .f{display:grid;grid-template-columns:48px 46px 1fr;gap:4px;padding:1px 0;border-bottom:1px dotted #e3e0d8}
+  .f .w{color:var(--you)}.f.agent .w{color:var(--agent)}
+  .f .t{color:#9a958a}
+  #ghost{position:fixed;left:0;top:0;width:22px;height:22px;pointer-events:none;z-index:9;transition:transform .32s ease;display:none}
+  #ghost.on{display:block}
+  dialog{border:1px solid var(--line);border-radius:12px;max-width:600px;width:92vw;padding:18px 20px;background:var(--paper);color:var(--ink)}
+  dialog::backdrop{background:rgba(28,33,40,.35)}
+  pre{font:12px/1.55 var(--mono);background:#f0eee8;padding:10px 12px;border-radius:8px;white-space:pre-wrap;margin:8px 0}
+  .mate{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  footer{padding:14px 24px 22px;color:var(--mute);font-size:12.5px;border-top:1px solid var(--line);margin:0 24px}
+  @media (max-width:980px){main{grid-template-columns:1fr}.desk{grid-template-columns:1fr}#mail{grid-row:auto}#clip{grid-column:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="mark" aria-hidden="true"></div>
+    <div>
+      <h1>Understudy</h1>
+      <div class="tag">A toy ambient learner. It watches a pretend desktop, turns work you repeat into a skill, then offers to do it the next time it sees the job start.</div>
+    </div>
+  </div>
+  <div class="btns">
+    <button id="sim" class="primary">Simulate me doing it</button>
+    <button id="reset">Reset</button>
+  </div>
+</header>
+<div id="hint"></div>
+
+<main>
+  <section class="desk" aria-label="Pretend desktop">
+    <div class="win" id="mail">
+      <div class="bar"><i></i><i></i><i></i><b>Mail</b></div>
+      <div id="mlist"></div>
+      <div id="reader"></div>
+    </div>
+    <div class="win" id="ledger">
+      <div class="bar"><i></i><i></i><i></i><b>Ledger - Payables</b></div>
+      <table><thead><tr><th>Vendor</th><th>Amount</th><th>Due</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+      <div class="form">
+        <div class="slot" data-f="vendor"><span>Vendor</span><i></i></div>
+        <div class="slot" data-f="amount"><span>Amount</span><i></i></div>
+        <div class="slot" data-f="due"><span>Due</span><i></i></div>
+        <button id="save">Save</button>
+      </div>
+    </div>
+    <div class="win" id="chat">
+      <div class="bar"><i></i><i></i><i></i><b>Chat - #finance-ops</b></div>
+      <div id="msgs"></div>
+      <div class="comp">
+        <input id="msg" placeholder="Message #finance-ops" autocomplete="off">
+        <button id="cpaste" title="Paste clipboard">Paste</button>
+        <button id="post">Post</button>
+      </div>
+    </div>
+    <div id="clip"></div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Observer (runs locally)</h2>
+      <div class="stats">
+        <div id="stF">0<span>frames seen</span></div>
+        <div id="stE">0<span>episodes</span></div>
+        <div id="stR">0<span>agent runs</span></div>
+        <div>0 B<span>sent off-device</span></div>
+      </div>
+    </div>
+    <div id="suggest"></div>
+    <div class="card" id="skill"></div>
+    <div class="card">
+      <h2>Frame log</h2>
+      <div id="log"></div>
+      <p class="small" style="margin:8px 0 0">Every click becomes a structured frame. A real system would have a small on-device vision model read these from screen pixels; here the page's own events stand in for that, so the learning step stays visible.</p>
+    </div>
+  </aside>
+</main>
+
+<dialog id="share">
+  <div class="sk-hd"><b>Share skill with your team</b><button id="close">Close</button></div>
+  <p class="small">Only the learned structure leaves this machine: trigger, steps and message template. No email text, values or screenshots.</p>
+  <pre id="spec"></pre>
+  <div id="mates"></div>
+</dialog>
+
+<svg id="ghost" viewBox="0 0 22 22" aria-hidden="true"><path id="gp" d="M3 2 L3 18 L7.5 13.8 L10.6 20.5 L13.4 19.2 L10.4 12.7 L16.5 12.5 Z" stroke="#fff" stroke-width="1.4"/></svg>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Sonder Labs. Not affiliated with Sonder Labs. All names, companies and amounts are synthetic.</footer>
+
+<script>
+// ---------- synthetic data ----------
+const EMAILS = [
+  {id:'e1', from:'Northwind Supply', addr:'billing@northwind.example', subj:'Invoice #4471 - Northwind Supply',
+   f:{vendor:'Northwind Supply', amount:'$4,180.00', due:'Dec 30'},
+   body:'Hi team, here is invoice #4471 from {vendor} for October fulfillment. Total due: {amount}. Terms net 30, so payment is due {due}.'},
+  {id:'e2', from:'Dana Okafor', addr:'d.okafor@acme.example', subj:'Lunch Friday?', f:{},
+   body:'Thai or tacos? I will book a table for 6 unless someone objects.'},
+  {id:'e3', from:'Bluefin Logistics', addr:'ar@bluefin.example', subj:'Invoice INV-0932 from Bluefin Logistics',
+   f:{vendor:'Bluefin Logistics', amount:'$912.50', due:'Jan 6'},
+   body:'Hello, {vendor} has issued INV-0932 for 3 pallet transfers. Amount: {amount}. Please remit by {due}.'},
+  {id:'e4', from:'Marco Reyes', addr:'m.reyes@acme.example', subj:'Q1 offsite agenda', f:{},
+   body:'Draft agenda is in the shared folder. Comments by Wednesday please.'},
+  {id:'e5', from:'Quarry & Co', addr:'accounts@quarry.example', subj:'Invoice 2026-118: Quarry & Co',
+   f:{vendor:'Quarry & Co', amount:'$12,040.00', due:'Jan 12'},
+   body:'Statement for {vendor}, invoice 2026-118 (stone and fixtures). Balance {amount}, due {due}.'},
+  {id:'e6', from:'Priya Nair', addr:'p.nair@acme.example', subj:'Re: invoice question', f:{},
+   body:'Is the Bluefin one coded to logistics or facilities? No rush.'},
+  {id:'e7', from:'Hollow Pine Print', addr:'billing@hollowpine.example', subj:'Your invoice from Hollow Pine Print',
+   f:{vendor:'Hollow Pine Print', amount:'$386.20', due:'Jan 3'},
+   body:'Thanks for your order! {vendor} invoice total {amount}, payable by {due}.'},
+];
+const EM = Object.fromEntries(EMAILS.map(e => [e.id, e]));
+const FIELDS = ['vendor','amount','due'];
+const SIM_TPL = 'Logged {vendor} invoice: {amount}, due {due}';
+const MATES = [['Dana Okafor','Accounts payable'],['Marco Reyes','Operations'],['Priya Nair','Finance lead']];
+const STOP = new Set(['from','the','your','for','and','re']);
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const toks = s => [...new Set((s.toLowerCase().match(/[a-z]+/g) || []).filter(w => w.length > 1 && !STOP.has(w)))];
+const fill = (tpl, f) => tpl.replace(/\{(\w+)\}/g, (m, k) => f[k] ?? m);
+const short = s => s === 'open' ? 'open' : s === 'star' ? 'star' : s === 'save' ? 'save' : s === 'post' ? 'post'
+  : (([a, b]) => a === b ? a + ' >' : a + ' > ' + b)(s.slice(5).split('>'));
+
+let S;
+function init() {
+  S = {sel:null, clip:null, form:{}, starred:new Set(), frames:[], episodes:[], cur:null, skill:null,
+       dismissed:new Set(), busy:false, t0:Date.now(), runs:0, sims:0, installed:new Set(),
+       ledger:[{vendor:'Larkspur Cleaning', amount:'$640.00', due:'Dec 18', by:'earlier', emailId:null}],
+       chat:[{who:'Priya Nair', text:'Reminder: post here whenever a vendor invoice lands in the ledger.'}]};
+  $('#msg').value = ''; $('#log').innerHTML = ''; $('#suggest').innerHTML = '';
+  renderAll();
+}
+
+// ---------- observation ----------
+function record(ev, actor = 'user', sim = false) {
+  ev.actor = actor; ev.sim = sim; ev.t = ((Date.now() - S.t0) / 1000).toFixed(1);
+  S.frames.push(ev);
+  const who = actor === 'agent' ? 'agent' : sim ? 'sim' : 'you';
+  const d = document.createElement('div');
+  d.className = 'f ' + actor;
+  d.innerHTML = `<span class="t">+${ev.t}s</span><span class="w">${who}</span><span>${esc(ev.desc)}</span>`;
+  $('#log').prepend(d);
+  if (actor === 'user') {
+    if (ev.act === 'open') { S.cur = {email: ev.id, steps: []}; S.episodes.push(S.cur); }
+    if (S.cur) S.cur.steps.push(ev);
+    if (ev.act === 'save' || ev.act === 'post') mine();
+  }
+  renderStats();
+}
+
+// Episode -> ordered step signatures. Copy+paste pairs become one "transfer" step,
+// and only the last paste into each ledger field counts (corrections are not steps).
+function norm(ep) {
+  const out = [];
+  for (const e of ep.steps) {
+    let s = null;
+    if (e.act === 'open') s = 'open';
+    else if (e.act === 'paste') {
+      s = 'xfer:' + e.src + '>' + e.field;
+      const i = out.findIndex(x => x.endsWith('>' + e.field));
+      if (i >= 0) out.splice(i, 1);
+    } else if (['star','save','post'].includes(e.act)) s = e.act;
+    if (s && !out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
+// Align every completed episode: shared steps become the skill, one-offs are dropped,
+// shared subject words become the trigger, chat text is traced back to copied values.
+function mine() {
+  const eps = S.episodes.filter(ep => norm(ep).includes('save'));
+  if (!eps.length) { S.skill = null; return renderSkill(); }
+  const seqs = eps.map(norm), last = seqs[seqs.length - 1];
+  const steps = last.filter(s => seqs.every(q => q.includes(s)));
+  const dropped = [...new Set(seqs.flat())].filter(s => !steps.includes(s));
+  const subj = eps.map(ep => EM[ep.email].subj);
+  const trig = toks(subj[0]).filter(w => subj.every(s => toks(s).includes(w)));
+  const tpls = eps.map(ep => {
+    const p = [...ep.steps].reverse().find(e => e.act === 'post');
+    if (!p) return null;
+    const f = EM[ep.email].f; let t = p.text;
+    Object.keys(f).sort((a, b) => f[b].length - f[a].length).forEach(k => { t = t.split(f[k]).join('{' + k + '}'); });
+    return t;
+  }).filter(Boolean);
+  const tpl = tpls[tpls.length - 1] || null;
+  const reads = steps.filter(s => s.startsWith('xfer:')).map(s => s.slice(5).split('>')[0]);
+  const slots = ((tpl || '').match(/\{(\w+)\}/g) || []).map(m => m.slice(1, -1));
+  S.skill = {name: 'log-' + (trig[0] || 'email') + '-to-ledger',
+    support: eps.length, steps, dropped, trig, tpl, stable: tpls.length > 1 && tpls.every(t => t === tpl),
+    nT: tpls.length, needs: [...new Set([...reads, ...slots])], seqs};
+  renderSkill(); renderHint();
+}
+
+// ---------- actions (shared by you, the simulator and the agent) ----------
+function openEmail(id, actor = 'user', sim = false) {
+  S.sel = id; renderMail();
+  record({app:'mail', act:'open', id, desc:`mail · open "${EM[id].subj}"`}, actor, sim);
+  if (actor === 'user' && !sim) offer(); else if (!S.busy) $('#suggest').innerHTML = '';
+}
+function copy(field, actor = 'user', sim = false) {
+  const v = EM[S.sel].f[field];
+  S.clip = {value: v, field, email: S.sel}; renderClip();
+  record({app:'mail', act:'copy', field, desc:`mail · copy ${field} = "${v}"`}, actor, sim);
+}
+function paste(field, actor = 'user', sim = false) {
+  const el = $(`.slot[data-f="${field}"]`);
+  if (!S.clip) return bump(el);
+  S.form[field] = {...S.clip}; renderForm();
+  record({app:'ledger', act:'paste', field, src:S.clip.field, desc:`ledger · paste into ${field} <- mail.${S.clip.field}`}, actor, sim);
+}
+function save(actor = 'user', sim = false) {
+  const F = S.form;
+  if (!F.vendor || !F.amount) return bump($('#save'));
+  const row = {vendor:F.vendor.value, amount:F.amount.value, due:F.due ? F.due.value : '-',
+    by: actor === 'agent' ? 'agent' : 'you', emailId: F.amount.email, fresh:true};
+  S.ledger.push(row); S.form = {}; renderForm(); renderLedger(); renderMail();
+  record({app:'ledger', act:'save', desc:`ledger · save row (${row.vendor})`}, actor, sim);
+}
+function post(text, actor = 'user', sim = false) {
+  text = text.trim(); if (!text) return bump($('#msg'));
+  S.chat.push({who: actor === 'agent' ? 'Understudy (for you)' : 'You', text, agent: actor === 'agent'});
+  $('#msg').value = ''; renderChat();
+  record({app:'chat', act:'post', text, desc:`chat · post "${text}"`}, actor, sim);
+}
+function star(actor = 'user', sim = false) {
+  S.starred.has(S.sel) ? S.starred.delete(S.sel) : S.starred.add(S.sel); renderMail();
+  record({app:'mail', act:'star', desc:'mail · toggle star'}, actor, sim);
+}
+function bump(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+
+// ---------- proactive offer ----------
+function offer() {
+  const box = $('#suggest'), k = S.skill, e = EM[S.sel];
+  box.innerHTML = '';
+  if (!k || k.support < 2) return;
+  const t = toks(e.subj);
+  if (!k.trig.every(w => t.includes(w))) return;
+  const miss = k.needs.filter(f => !e.f[f]);
+  if (miss.length) { box.innerHTML = `<div class="card note">Subject matches "${esc(k.trig.join(' '))}", but this email shows no ${miss.join(', ')}. Staying quiet.</div>`; return; }
+  if (S.ledger.some(r => r.emailId === e.id)) { box.innerHTML = `<div class="card note">This invoice is already in the ledger. Nothing to do.</div>`; return; }
+  if (S.dismissed.has(e.id)) return;
+  const n = k.steps.filter(s => s !== 'open').reduce((a, s) => a + (s.startsWith('xfer:') ? 2 : s === 'post' ? 2 : 1), 0);
+  box.innerHTML = `<div class="card offer"><h2>Understudy noticed</h2>
+    <p>You've done this ${k.support} times. Log <b>${esc(e.f.vendor || e.subj)}</b>${e.f.amount ? ` (${esc(e.f.amount)}${e.f.due ? ', due ' + esc(e.f.due) : ''})` : ''} in the ledger${k.steps.includes('post') ? ' and post it to #finance-ops' : ''}?</p>
+    <p class="small">Saves about ${n} clicks. Values come from the email that is open right now.</p>
+    <button class="warm" id="yes">Do it</button> <button id="no">Not now</button></div>`;
+}
+
+async function runSkill() {
+  const k = S.skill, e = EM[S.sel], before = S.frames.length;
+  S.busy = true; setBusy();
+  $('#suggest').innerHTML = '<div class="card note">Running the skill...</div>';
+  ghost(true, 'agent');
+  for (let i = 0; i < k.steps.length; i++) {
+    const s = k.steps[i]; mark(i);
+    if (s === 'open') { await sleep(250); continue; }
+    if (s.startsWith('xfer:')) {
+      const [src, dst] = s.slice(5).split('>');
+      await moveTo(`.chip[data-f="${src}"]`); copy(src, 'agent');
+      await moveTo(`.slot[data-f="${dst}"]`); paste(dst, 'agent');
+    } else if (s === 'save') { await moveTo('#save'); save('agent'); }
+    else if (s === 'star') { await moveTo('#star'); star('agent'); }
+    else if (s === 'post' && k.tpl) {
+      await moveTo('#msg'); await typeInto(fill(k.tpl, e.f));
+      await moveTo('#post'); post($('#msg').value, 'agent');
+    }
+  }
+  mark(-1); ghost(false); S.busy = false; S.runs++; setBusy(); renderStats();
+  $('#suggest').innerHTML = `<div class="card done">Done. ${S.frames.length - before} actions taken for you from one click.</div>`;
+}
+
+// ---------- simulated user (so a visitor can skip the clicking) ----------
+async function simulate() {
+  if (S.busy) return;
+  const e = EMAILS.find(x => x.f.vendor && !S.ledger.some(r => r.emailId === x.id));
+  if (!e) { $('#hint').textContent = 'Every invoice is logged. Press Reset to start over.'; return; }
+  S.busy = true; setBusy(); $('#suggest').innerHTML = ''; ghost(true, 'sim');
+  await moveTo(`.mrow[data-id="${e.id}"]`); openEmail(e.id, 'user', true);
+  if (S.sims === 0) { await moveTo('#star'); star('user', true); }   // a one-off the learner should drop
+  for (const f of FIELDS) {
+    await moveTo(`.chip[data-f="${f}"]`); copy(f, 'user', true);
+    await moveTo(`.slot[data-f="${f}"]`); paste(f, 'user', true);
+  }
+  await moveTo('#save'); save('user', true);
+  await moveTo('#msg'); await typeInto(fill(SIM_TPL, e.f));
+  await moveTo('#post'); post($('#msg').value, 'user', true);
+  S.sims++; ghost(false); S.busy = false; setBusy(); renderHint();
+}
+
+// ---------- ghost cursor ----------
+function ghost(on, who) {
+  const g = $('#ghost'); g.classList.toggle('on', on);
+  $('#gp').setAttribute('fill', who === 'agent' ? '#b4530f' : '#2f5d8a');
+}
+async function moveTo(sel) {
+  const el = $(sel); el.scrollIntoView({block:'nearest'});
+  const r = el.getBoundingClientRect();
+  $('#ghost').style.transform = `translate(${r.left + Math.min(r.width / 2, 40)}px,${r.top + r.height / 2}px)`;
+  await sleep(380);
+}
+async function typeInto(text) {
+  const m = $('#msg'); m.value = '';
+  for (const c of text) { m.value += c; await sleep(14); }
+}
+function mark(i) { document.querySelectorAll('#steps li').forEach((li, j) => li.classList.toggle('on', j === i)); }
+function setBusy() { ['#sim','#reset'].forEach(s => $(s).disabled = S.busy); $('#msg').readOnly = S.busy; }
+
+// ---------- rendering ----------
+function renderAll() { renderMail(); renderLedger(); renderForm(); renderChat(); renderClip(); renderSkill(); renderStats(); renderHint(); }
+function renderMail() {
+  $('#mlist').innerHTML = EMAILS.map(e => `<div class="mrow${S.sel === e.id ? ' sel' : ''}" data-id="${e.id}">
+    <b>${S.starred.has(e.id) ? '★ ' : ''}${esc(e.from)}</b><span class="k">${S.ledger.some(r => r.emailId === e.id) ? 'in ledger' : ''}</span>
+    <div class="s">${esc(e.subj)}</div></div>`).join('');
+  const e = EM[S.sel];
+  $('#reader').innerHTML = !e ? '<p class="small">Open an email. Invoice values show as dashed chips: click one to copy it, then click a Ledger field to paste.</p>' :
+    `<h3>${esc(e.subj)}</h3><div class="from"><span>${esc(e.from)} &lt;${esc(e.addr)}&gt;</span>
+     <button id="star" class="${S.starred.has(e.id) ? 'on' : ''}">★ Star</button></div>
+     <div>${esc(e.body).replace(/\{(\w+)\}/g, (m, k) => `<span class="chip" data-f="${k}">${esc(e.f[k])}</span>`)}</div>`;
+}
+function renderLedger() {
+  $('#rows').innerHTML = S.ledger.map(r => `<tr class="${r.fresh ? 'new' : ''}"><td>${esc(r.vendor)}</td><td>${esc(r.amount)}</td><td>${esc(r.due)}</td><td class="by">${r.by}</td></tr>`).join('');
+  S.ledger.forEach(r => r.fresh = false);
+}
+function renderForm() {
+  document.querySelectorAll('.slot').forEach(el => {
+    const v = S.form[el.dataset.f];
+    el.classList.toggle('filled', !!v); el.querySelector('i').textContent = v ? v.value : '';
+  });
+}
+function renderChat() {
+  $('#msgs').innerHTML = S.chat.map(m => `<div class="cm${m.agent ? ' agent' : ''}"><b>${esc(m.who)}</b> ${esc(m.text)}</div>`).join('');
+  $('#msgs').scrollTop = 1e6;
+}
+function renderClip() { $('#clip').innerHTML = 'clipboard: ' + (S.clip ? `<b>${esc(S.clip.value)}</b> (from mail.${S.clip.field})` : 'empty'); }
+function renderStats() {
+  $('#stF').firstChild.nodeValue = S.frames.length;
+  $('#stE').firstChild.nodeValue = S.episodes.filter(ep => norm(ep).includes('save')).length + '/' + S.episodes.length;
+  $('#stR').firstChild.nodeValue = S.runs;
+}
+function stepText(s, k) {
+  if (s === 'open') return `Open an email whose subject has "${esc(k.trig.join(' ') || 'anything')}"`;
+  if (s === 'star') return 'Star the email';
+  if (s === 'save') return 'Save the ledger row';
+  if (s === 'post') return `Post to #finance-ops: <code>${esc(k.tpl)}</code>`;
+  const [a, b] = s.slice(5).split('>');
+  return `Copy <b>${a}</b> from the email into Ledger &gt; ${b[0].toUpperCase() + b.slice(1)}`;
+}
+function renderSkill() {
+  const k = S.skill, el = $('#skill');
+  if (!k) { el.innerHTML = '<h2>Learned skills</h2><p class="note">Nothing yet. Finish the invoice routine once (open, copy values into the Ledger, Save, post in chat) and a candidate appears. Twice and it becomes a skill.</p>'; return; }
+  const sure = k.support >= 2;
+  el.innerHTML = `<h2>Learned skills</h2>
+    <div class="sk-hd"><code>${esc(k.name)}</code><span class="pill${sure ? ' ok' : ''}">${sure ? 'learned' : 'candidate'} · seen ${k.support}×</span></div>
+    <div class="small">Trigger: subject contains ${k.trig.length ? k.trig.map(w => `<code>${esc(w)}</code>`).join(' ') : '(no shared words)'} and the email shows ${k.needs.join(', ') || 'nothing'}</div>
+    <ol id="steps">${k.steps.map(s => `<li>${stepText(s, k)}</li>`).join('')}</ol>
+    ${k.tpl ? `<div class="small">Message template: ${k.nT < 2 ? 'one example so far' : k.stable ? 'stable across ' + k.nT + ' runs' : 'differs between runs, using the latest'}</div>` : ''}
+    <div class="small" style="margin-top:8px">Alignment of completed episodes (struck = dropped as a one-off):</div>
+    ${k.seqs.map((q, i) => `<div class="seq"><em>episode ${i + 1}</em>${q.map(s => `<span class="${k.steps.includes(s) ? '' : 'x'}">${esc(short(s))}</span>`).join('')}</div>`).join('')}
+    <div style="margin-top:10px"><button id="shareBtn" ${sure ? '' : 'disabled'}>Share with team</button></div>`;
+}
+function renderHint() {
+  const k = S.skill;
+  $('#hint').innerHTML = !k || k.support < 2
+    ? `<b>Step 1.</b> Do the invoice routine ${k ? 'once more' : 'twice'}: open an invoice, copy vendor, amount and due into the Ledger, Save, post a note in chat. Or press <b>Simulate me doing it</b>.`
+    : `<b>Step 2.</b> Now open another invoice yourself (try <b>Quarry &amp; Co</b> or <b>Hollow Pine Print</b>). Understudy will offer to finish it. Also try "Re: invoice question".`;
+}
+function openShare() {
+  const k = S.skill;
+  $('#spec').textContent = [
+    `skill   ${k.name}  (v${k.support}, learned from ${k.support} sessions on this device)`,
+    `when    subject mentions ${k.trig.map(w => '"' + w + '"').join(' + ') || 'anything'} and the email shows ${k.needs.join(', ')}`,
+    'steps   ' + k.steps.filter(s => s !== 'open').map((s, i) => `${i + 1}. ` + stepText(s, k).replace(/<[^>]+>/g, '').replace(/&gt;/g, '>')).join('\n        '),
+    `dropped ${k.dropped.map(short).join(', ') || 'none'}`,
+  ].join('\n');
+  renderMates(); $('#share').showModal();
+}
+function renderMates() {
+  $('#mates').innerHTML = MATES.map(([n, r]) => `<div class="mate"><span><b>${n}</b> <span class="small">${r}</span></span>
+    <button class="inst" data-n="${n}">${S.installed.has(n) ? 'Installed on their agent ✓' : 'Install on their agent'}</button></div>`).join('');
+}
+
+// ---------- wiring ----------
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button,.mrow,.chip,.slot');
+  if (!t) return;
+  if (t.id === 'close') return $('#share').close();
+  if (t.classList.contains('inst')) { const n = t.dataset.n; S.installed.has(n) ? S.installed.delete(n) : S.installed.add(n); return renderMates(); }
+  if (S.busy) return;
+  if (t.id === 'sim') return simulate();
+  if (t.id === 'reset') return init();
+  if (t.id === 'yes') return runSkill();
+  if (t.id === 'no') { S.dismissed.add(S.sel); $('#suggest').innerHTML = '<div class="card note">OK, not for this one.</div>'; return; }
+  if (t.id === 'shareBtn') return openShare();
+  if (t.id === 'star') return star();
+  if (t.id === 'save') return save();
+  if (t.id === 'post') return post($('#msg').value);
+  if (t.id === 'cpaste') {
+    if (!S.clip) return bump(t);
+    $('#msg').value += S.clip.value;
+    return record({app:'chat', act:'type', desc:`chat · paste "${S.clip.value}"`});
+  }
+  if (t.classList.contains('mrow')) return openEmail(t.dataset.id);
+  if (t.classList.contains('chip')) return copy(t.dataset.f);
+  if (t.classList.contains('slot')) return paste(t.dataset.f);
+});
+$('#msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !S.busy) post($('#msg').value); });
+init();
+</script>
+</body>
+</html>

@@ -3,404 +3,363 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kettle - a toy proactive household agent</title>
+<title>Household autopilot - a toy proactive planner</title>
 <style>
-:root{--bg:#f5f0e6;--card:#fffdf8;--ink:#23201b;--mute:#7a7266;--line:#e3dacb;--acc:#c4532d;--ok:#2f7a4f;--warn:#a8691a;--soft:#f0e9dc}
+:root{--bg:#f3f0e8;--card:#fffdf8;--ink:#1f1d18;--mut:#787260;--line:#e2dccd;--acc:#2f6b4f;--warn:#b7791f;--bad:#b42318;--soft:#ece7da}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.logo{width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:15px}
-h1{font-size:17px;margin:0}
-header p{margin:0;color:var(--mute);font-size:13px}
-.stat{margin-left:auto;text-align:right;font-size:12px;color:var(--mute)}
-.stat b{display:block;font-size:20px;color:var(--ink)}
-.howto{margin:12px 22px 0;padding:10px 14px;background:var(--soft);border-radius:10px;font-size:13px;color:#4a443b}
-main{display:grid;grid-template-columns:300px minmax(0,1fr) 290px;gap:14px;padding:14px 22px}
-@media (max-width:1050px){main{grid-template-columns:1fr}}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
-h2{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
-button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer;color:var(--ink)}
-button:hover{border-color:var(--ink)}
-button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-button.link{border:0;background:none;color:var(--acc);padding:0;font-size:12px}
-.msg{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:13px}
-.msg.used{opacity:.45}
-.msg .from{font-size:11px;color:var(--mute);display:flex;gap:6px;align-items:center;margin-bottom:2px}
-.src{font-size:10px;font-weight:700;letter-spacing:.05em;padding:1px 6px;border-radius:5px;background:var(--soft);color:var(--mute)}
-.src.chat{background:#e3efe6;color:var(--ok)}
-.src.you{background:#f6e2d9;color:var(--acc)}
-.msg .row{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
-textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical;min-height:58px;background:#fff}
-select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:3px 6px;background:#fff}
-.compose{display:flex;gap:6px;margin-top:6px}
-.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:#fff;animation:pop .25s ease}
-@keyframes pop{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
-.raw{font-size:13px;color:#4a443b;margin:4px 0 8px}
-mark{border-radius:4px;padding:0 2px;background:#fbe7b5}
-mark.k-time,mark.k-day{background:#d9e7f5}
-mark.k-amount{background:#f6d6c8}
-mark.k-who{background:#dcefdf}
-mark.k-kind{background:#ece2f3}
-.chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}
-.chip{font-size:11px;border:1px solid var(--line);border-radius:20px;padding:1px 8px;color:var(--mute);background:var(--card)}
-.chip b{color:var(--ink);font-weight:600}
-.title{font-weight:650;font-size:15px;margin-bottom:6px}
-.trace{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border-radius:8px;padding:6px 9px;margin-bottom:8px;color:#4a443b}
-.trace .y{color:var(--ok)}.trace .n{color:var(--acc)}
-.act{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px dashed var(--line);font-size:13px}
-.act:first-child{border-top:0}
-.act input{margin-top:3px}
-.kind{font-size:10px;font-weight:700;letter-spacing:.05em;min-width:46px;text-align:center;border-radius:5px;padding:2px 4px;background:var(--soft);color:var(--mute)}
-.kind.text,.kind.call{background:#e3efe6;color:var(--ok)}
-.kind.pay,.kind.queue{background:#f6e2d9;color:var(--acc)}
-.lock{font-size:11px;color:var(--warn);white-space:nowrap;margin-left:auto}
-.lock.free{color:var(--ok)}
-.btns{display:flex;gap:8px;margin-top:10px;align-items:center}
-.btns .note{font-size:12px;color:var(--mute);margin-left:auto}
-.done{font-size:13px;padding:6px 0;border-top:1px solid var(--line);display:flex;gap:8px}
-.done .tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;background:#e3efe6;color:var(--ok);height:fit-content}
-.done .tag.ask{background:#e8e3f6;color:#5b4b95}
-.done .tag.x{background:var(--soft);color:var(--mute)}
-.empty{color:var(--mute);font-size:13px;text-align:center;padding:22px 8px}
-.person{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-size:13px}
-.dot{width:10px;height:10px;border-radius:50%;margin-top:5px;flex:none}
-.person small{display:block;color:var(--mute);font-size:12px}
-label.tog{display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0;cursor:pointer}
-.fact{font-size:12px;color:#4a443b;padding:2px 0}
-.cal{display:grid;grid-template-columns:44px repeat(7,1fr);position:relative;font-size:11px;min-width:640px}
-.calwrap{overflow-x:auto}
-.cal .hd{text-align:center;font-weight:600;padding:4px 0;border-bottom:1px solid var(--line)}
-.cal .hd.today{color:var(--acc)}
-.cal .tcol div{height:24px;color:var(--mute);text-align:right;padding-right:6px;transform:translateY(-6px)}
-.cal .col{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(#fff 0 23px,var(--line) 23px 24px)}
-.ev{position:absolute;left:2px;right:2px;border-radius:6px;padding:2px 5px;overflow:hidden;color:#fff;line-height:1.25;font-size:10.5px;border:1px solid transparent}
-.ev.bg{background:repeating-linear-gradient(45deg,#efe8dc 0 6px,#f6f1e8 6px 12px)!important;color:var(--mute)}
-.ev.trip{opacity:.35}
-.ev.pending{background:#fff!important;border:1.5px dashed currentColor}
-.ev.new{animation:flash 1.2s ease}
-@keyframes flash{0%{box-shadow:0 0 0 4px #f2b14a}100%{box-shadow:none}}
-.log{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:220px;overflow:auto}
-.log div{padding:2px 0;border-bottom:1px dotted var(--line)}
-.log .who{font-weight:700}
-.log .reply{color:var(--ok)}
-footer{text-align:center;color:var(--mute);font-size:12px;padding:16px 22px 26px;border-top:1px solid var(--line);margin-top:6px}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:18px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+header h1{font-size:17px;margin:0;letter-spacing:-.01em}
+header h1 small{font-weight:400;color:var(--mut);margin-left:8px}
+.stats{display:flex;gap:8px;margin-left:auto}
+.stat{border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:12px;color:var(--mut)}
+.stat b{color:var(--ink);font-variant-numeric:tabular-nums}
+.stat.hot b{color:var(--bad)}.stat.ask b{color:var(--warn)}.stat.ok b{color:var(--acc)}
+main{display:grid;grid-template-columns:270px minmax(0,1fr) 340px;gap:14px;padding:14px;max-width:1500px;margin:0 auto}
+@media(max-width:1150px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.card h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 9px;font-weight:600;display:flex;justify-content:space-between}
+.person{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+.person .r{color:var(--mut);font-size:12px;margin-left:auto;text-align:right}
+.fact{font-size:12.5px;padding:4px 0;border-top:1px dashed var(--line)}
+.fact:first-child{border-top:0}
+.fact.l{color:var(--acc)}.fact.l:before{content:"learned · ";font-weight:600}
+label.row{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.hint{font-size:11.5px;color:var(--mut);margin-top:6px}
+button{font:inherit;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:6px 12px;cursor:pointer}
+button.g{background:transparent;color:var(--ink);border-color:var(--line)}
+button:disabled{opacity:.35;cursor:default}
+button:hover:not(:disabled){filter:brightness(1.15)}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+/* calendar */
+.cal{display:grid;grid-template-columns:42px repeat(7,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.dh{height:26px;font-size:12px;font-weight:600;text-align:center;line-height:26px;border-bottom:1px solid var(--line);background:var(--soft)}
+.hcol .hl{font-size:10px;color:var(--mut);text-align:right;padding-right:5px;position:relative;top:-6px}
+.day{border-left:1px solid var(--line)}
+.slots{position:relative;background:repeating-linear-gradient(#fff 0 33px,#f1ede3 33px 34px)}
+.ev{position:absolute;border-radius:5px;padding:1px 5px;font-size:11px;line-height:14px;overflow:hidden;background:#f6f3ec;border:1px solid #ddd6c4;border-left:4px solid #999;cursor:default;white-space:nowrap;text-overflow:ellipsis}
+.ev b{font-weight:600}.ev i{font-style:normal;color:var(--mut)}
+.ev.work{background:repeating-linear-gradient(135deg,#f3efe4 0 6px,#ebe5d6 6px 12px);border-color:#e0d9c7;color:var(--mut);left:2px;right:2px}
+.ev.gap{background:#fdecea;border:1.5px dashed var(--bad);border-left:4px solid var(--bad);animation:pulse 1.4s infinite}
+.ev.pend{background:#fdf4e3;border:1.5px dashed var(--warn);border-left:4px solid var(--warn);animation:none}
+.ev.new{box-shadow:0 0 0 2px var(--acc)}
+@keyframes pulse{50%{box-shadow:0 0 0 3px #b4231833}}
+.away{position:absolute;left:0;right:0;background:repeating-linear-gradient(45deg,#2f6b8f14 0 5px,#2f6b8f26 5px 10px);border-top:2px solid #2f6b8f;font-size:10px;color:#2f6b8f;padding:2px 4px;pointer-events:none}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--mut);margin-top:8px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:12px;height:10px;border-radius:2px;display:inline-block}
+/* approvals */
+.prop{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:#fffaf0;animation:in .35s}
+.prop h3{margin:0 0 3px;font-size:14px}
+.prop p{margin:0 0 6px;font-size:12.5px;color:#4a463b}
+.why{font-size:11.5px;color:var(--warn);margin-bottom:8px}
+.tag{font-size:10.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--mut);margin-left:6px;font-weight:400}
+.empty{color:var(--mut);font-size:12.5px;padding:6px 0}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}}
+/* feed */
+.sig{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#fff;animation:in .35s}
+.sig.q{opacity:.5;background:transparent;border-style:dashed}
+.ch{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--acc)}
+.sig .from{font-size:11.5px;color:var(--mut)}
+.sig .sub{font-size:13px;margin:2px 0}
+.trace{font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#4a463b;background:var(--soft);border-radius:6px;padding:6px 8px;margin-top:6px;white-space:pre-wrap}
+.trace div:before{content:"› ";color:var(--acc)}
+.say{display:flex;gap:6px;margin-top:8px}
+.say input{flex:1;font:inherit;border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:#fff;min-width:0}
+.log{font-size:12.5px;padding:6px 0;border-top:1px solid var(--line);animation:in .35s}
+.log:first-child{border-top:0}
+.log .k{font-size:10px;font-weight:700;text-transform:uppercase;border-radius:3px;padding:1px 5px;margin-right:6px;color:#fff}
+.k.auto{background:var(--acc)}.k.ok{background:#2f6b8f}.k.no{background:#8a8473}.k.msg{background:#6b4f8f}.k.warn{background:var(--bad)}
+.log .d{color:var(--mut);font-size:11.5px;margin-top:1px}
+.bubble{background:#e9f2ec;border-radius:10px 10px 10px 2px;padding:5px 9px;margin-top:4px;font-size:12px}
+.groc{display:flex;flex-wrap:wrap;gap:5px}
+.groc span{font-size:12px;background:var(--soft);border-radius:999px;padding:2px 9px}
+.groc span.o{text-decoration:line-through;color:var(--mut)}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:16px 10px 26px}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">K</div>
-  <div><h1>Kettle</h1><p>A toy proactive household agent: messages in, a household model in the middle, approved actions out.</p></div>
-  <div class="stat"><b id="saved">0 min</b>family admin handled</div>
-  <div class="stat"><b id="pendingN">0</b>waiting on you</div>
+  <h1>Household autopilot <small>a toy proactive planner · all data synthetic, runs in your browser</small></h1>
+  <div class="stats" id="stats"></div>
 </header>
-<div class="howto"><b>Try it:</b> deliver the dentist email. Kettle spots Ada's swim clash, sees Priya at the office and Sam on a trip, so it asks the sitter. Now untick <i>Sam's work trip</i> on the right and watch the plan rewrite itself. Small, internal actions run on their own; anything that spends money or contacts someone outside the home waits for you. All data is synthetic.</div>
 <main>
-  <div>
-    <section class="panel">
-      <h2>Incoming <button class="link" id="allBtn">deliver all</button></h2>
-      <div id="inbox"></div>
-      <h2 style="margin-top:12px">Or write your own</h2>
-      <textarea id="own" placeholder="e.g. Leo has a doctor checkup Friday at 11am"></textarea>
-      <div class="compose">
-        <select id="ownSrc"><option value="chat">family chat</option><option value="email">email</option></select>
-        <button class="primary" id="ownBtn" style="margin-left:auto">Send to Kettle</button>
+  <section>
+    <div class="card"><h2>Household model</h2><div id="people"></div></div>
+    <div class="card"><h2>Autonomy rules</h2>
+      <label class="row" style="justify-content:space-between">Spend without asking, up to <b id="limv"></b></label>
+      <input type="range" id="lim" min="0" max="200" step="10">
+      <label class="row"><input type="checkbox" id="ext"> Message people outside the home without asking</label>
+      <div class="hint">Swapping drivers between parents is always automatic. Moving someone's work hours always asks.</div>
+    </div>
+    <div class="card"><h2>What it knows</h2><div id="facts"></div></div>
+    <div class="card"><h2>Shared list</h2><div class="groc" id="groc"></div></div>
+  </section>
+  <section>
+    <div class="card"><h2>This week <span style="text-transform:none;letter-spacing:0;font-weight:400">every kid commitment needs a free adult behind the wheel</span></h2>
+      <div id="cal"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:#fdecea;border:1.5px dashed #b42318"></i>no driver</span>
+        <span><i class="sw" style="background:#fdf4e3;border:1.5px dashed #b7791f"></i>fix waiting on you</span>
+        <span><i class="sw" style="background:repeating-linear-gradient(135deg,#f3efe4 0 4px,#e3dccb 4px 8px)"></i>work block</span>
+        <span><i class="sw" style="background:#2f6b8f33"></i>away</span>
+        <span>left stripe = who drives</span>
       </div>
-    </section>
-  </div>
-  <div>
-    <section class="panel"><h2>Kettle's plans <span id="qhint"></span></h2><div id="queue"></div></section>
-    <section class="panel"><h2>Family week <span>Mon is today</span></h2><div class="calwrap"><div class="cal" id="cal"></div></div></section>
-    <section class="panel"><h2>Activity</h2><div class="log" id="log"></div></section>
-  </div>
-  <div>
-    <section class="panel"><h2>Household model</h2><div id="people"></div>
-      <label class="tog"><input type="checkbox" id="trip" checked> Sam's work trip (Wed-Thu)</label>
-      <div id="facts" style="margin-top:6px"></div>
-    </section>
-    <section class="panel"><h2>Act without asking</h2>
-      <label class="tog"><input type="checkbox" id="pCal" checked> Calendar changes and to-dos</label>
-      <label class="tog"><input type="checkbox" id="pExt"> Messages to people outside the home</label>
-      <label class="tog">Spend up to <select id="pLim"><option>0</option><option selected>25</option><option>100</option><option>500</option></select> dollars</label>
-      <div class="fact" style="color:var(--mute);margin-top:4px">Rules apply when a message arrives. Locked actions show why.</div>
-    </section>
-  </div>
+    </div>
+    <div class="card"><h2>Waiting on you <span id="pc"></span></h2><div id="props"></div></div>
+  </section>
+  <section>
+    <div class="card"><h2>Incoming <span id="qc"></span></h2>
+      <div class="btns"><button id="nextb">Deliver next signal</button><button class="g" id="allb">Deliver all</button><button class="g" id="resetb">Reset</button></div>
+      <form class="say" id="say"><input id="sayi" placeholder="Tell it: Lena dentist Wed 3:30pm" autocomplete="off"><button class="g">Send</button></form>
+      <div style="margin-top:10px" id="feed"></div>
+    </div>
+    <div class="card"><h2>Activity</h2><div id="log"></div></div>
+  </section>
 </main>
-<footer>Independent demo built by Aarush Kandukoori, inspired by Orbits. Not affiliated with Orbits.</footer>
-
+<footer>Independent demo built by Aarush Kandukoori, inspired by Orbits. Not affiliated with Orbits. Names, places and messages are made up.</footer>
 <script>
-const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-const H0=7,H1=21,ROW=24;
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], H0=7, H1=21, PX=34;
 const P={
-  priya:{name:'Priya',kind:'parent',color:'#3b6aa0',note:'Parent · office Mon-Thu 9-5 · pays bills'},
-  sam:{name:'Sam',kind:'parent',color:'#2f7a4f',note:'Parent · works from home, focus 9-12'},
-  leo:{name:'Leo',kind:'kid',color:'#b7791f',note:'9 · soccer Tue evening'},
-  ada:{name:'Ada',kind:'kid',color:'#a34f8a',note:'6 · swim Thu afternoon'},
-  rosa:{name:'Rosa',kind:'sitter',outside:true,color:'#6b5b95',note:'Sitter · on call Tue and Thu 2-7pm',avail:[[1,14,19],[3,14,19]]},
+  maya:{name:'Maya',role:'parent · office Tue/Thu',c:'#b4532a'},
+  dev:{name:'Dev',role:'parent · works from home',c:'#2f6b8f'},
+  ari:{name:'Ari',role:'9 · soccer Tue/Thu',c:'#5f7f22',kid:true},
+  lena:{name:'Lena',role:'6 · swim Sat',c:'#a3417a',kid:true},
+  rosa:{name:'Rosa',role:'sitter · Mon-Thu 12-7 · $22/h',c:'#8a6d1f',avail:{days:[0,1,2,3],from:12,to:19},rate:22},
+  ines:{name:'Grandma Ines',role:'Thu-Sat 3-8 PM · free',c:'#3f6f6a',avail:{days:[3,4,5],from:15,to:20},rate:0},
+  sam:{name:'Sam',role:'plumber',c:'#77715f'}
 };
-const ADULTS=['priya','sam'];
-const FAV={plumber:'Mendez Plumbing',restaurant:'Trattoria Lume'};
-const FACTS=['Ada: peanut allergy (tell restaurants)','Favorite restaurant: '+FAV.restaurant,'Plumber: '+FAV.plumber,'Priya owns bills and school forms'];
-const MINS={appointment:14,registration:25,repair:15,delivery:6,bill:5,form:7,reservation:10,note:2};
-const policy={cal:true,ext:false,limit:25};
-
-const SAMPLES=[
-  {src:'email',from:'Brightsmile Pediatric Dental <frontdesk@brightsmile.example>',text:'Reminder: Ada has a cleaning appointment Thursday at 3:30pm. Please come 10 minutes early.'},
-  {src:'email',from:'Pinecrest Day Camp <hello@pinecrest-camp.example>',text:"Summer registration opens Wednesday at 9am. Last year every session filled within two hours. A $350 deposit holds Leo's spot."},
-  {src:'chat',from:'Sam (family chat)',text:'kitchen sink is leaking again, can someone get the plumber'},
-  {src:'email',from:'Parcel tracking <noreply@parcels.example>',text:"Leo's soccer cleats arrive Tuesday between 1-5pm. Signature required."},
-  {src:'email',from:'City Water <billing@citywater.example>',text:'Your water bill of $84.20 is due Friday.'},
-  {src:'email',from:'Ms. Hale, Grade 4 <hale@school.example>',text:'Field trip form for Leo due Friday, plus a $12 bus fee.'},
-  {src:'chat',from:'Priya (family chat)',text:'can we do dinner out Saturday 7pm? the 4 of us'},
-];
-
-let uid=0,events=[],items=[],logs=[],saved=0,clock=8*60,fresh=new Set();
-const ev=(day,start,end,title,who,extra={})=>({id:++uid,day,start,end,title,who,...extra});
-function seed(){
-  for(const d of [0,1,2,3]) events.push(ev(d,9,17,'Priya · office',['priya'],{bg:true}));
-  for(const d of [0,1,4]) events.push(ev(d,9,12,'Sam · focus',['sam'],{bg:true}));
-  events.push(ev(1,17.5,18.5,'Leo soccer (Sam drives)',['leo','sam']));
-  events.push(ev(3,15.5,16.5,'Ada swim',['ada']));
-  events.push(ev(5,10,11,'Leo game',['leo','priya']));
-  setTrip(true);
-}
-function setTrip(on){
-  events=events.filter(e=>!e.trip);
-  if(on) for(const d of [2,3]) events.push(ev(d,H0,H1,'Sam · work trip',['sam'],{trip:true}));
-}
-
-/* ---------- helpers ---------- */
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function fmt(h){const hh=Math.floor(h),mm=Math.round((h-hh)*60);return ((hh+11)%12+1)+(mm?':'+String(mm).padStart(2,'0'):'')+(hh>=12?'pm':'am');}
-function to24(h,m,ap){h=+h%12;if(ap)h+=ap.toLowerCase()==='pm'?12:0;else if(h<7)h+=12;return h+(m?+m/60:0);}
-const stamp=()=>{clock+=2+Math.floor(Math.random()*5);return 'Mon '+fmt(clock/60);};
-const money=n=>'$'+(Number.isInteger(n)?n:n.toFixed(2));
-/* why can't this person cover [s,t) on day d? null = free */
-function why(pid,d,s,t){
-  const p=P[pid];
-  if(p.avail&&!p.avail.some(a=>a[0]===d&&a[1]<=s&&t<=a[2])) return 'not on call then';
-  const e=events.find(e=>e.who.includes(pid)&&e.day===d&&e.start<t&&s<e.end);
-  return e?e.title:null;
-}
-
-/* ---------- extraction: free text -> structured fields ---------- */
-const DAYRX=[/\bmon(day)?\b/i,/\btue(s|sday)?\b/i,/\bwed(nesday)?\b/i,/\bthu(rs|rsday)?\b/i,/\bfri(day)?\b/i,/\bsat(urday)?\b/i,/\bsun(day)?\b/i];
-const CATS=[
-  ['registration',/\bregist\w*|\bsign[- ]?ups?\b|\benroll\w*/i],
-  ['repair',/\bleak\w*|\bbroken\b|\bclogg?ed\b|\brepair\w*|\bplumber\b/i],
-  ['delivery',/\bdeliver\w*|\barriv\w*|\bpackage\b/i],
-  ['reservation',/\bdinner\b|\breservation\b|\btable for\b/i],
-  ['appointment',/\bappointment\b|\bcleaning\b|\bcheck-?up\b|\bdentist\b|\bdoctor\b/i],
-  ['form',/\bform\b|\bpermission slip\b|\bwaiver\b/i],
-  ['bill',/\bbill\b|\binvoice\b|\bamount due\b/i],
-];
-const WORDN={two:2,three:3,four:4,five:5,six:6};
-function parse(text){
-  const hits=[],add=(m,k)=>m&&hits.push({i:m.index,n:m[0].length,k});
-  const x={day:null,start:null,end:null,amount:null,people:[],cat:'note',what:null,party:null};
-  let best=null,m;
-  DAYRX.forEach((rx,d)=>{const r=rx.exec(text);if(r&&(!best||r.index<best.m.index))best={m:r,d};});
-  [[/\btoday\b/i,0],[/\btomorrow\b/i,1]].forEach(([rx,d])=>{const r=rx.exec(text);if(r&&(!best||r.index<best.m.index))best={m:r,d};});
-  if(best){x.day=best.d;add(best.m,'day');}
-  if(m=/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(text)){
-    x.end=to24(m[4],m[5],m[6]);x.start=to24(m[1],m[2],m[3]||m[6]);if(x.start>=x.end)x.start-=12;add(m,'time');
-  }else if(m=/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(text)){x.start=to24(m[1],m[2],m[3]);add(m,'time');}
-  else if(m=/\bnoon\b/i.exec(text)){x.start=12;add(m,'time');}
-  if(m=/\$\s?(\d+(?:\.\d{1,2})?)/.exec(text)){x.amount=+m[1];add(m,'amount');}
-  for(const id of ['priya','sam','leo','ada']){const r=new RegExp('\\b'+P[id].name+'\\b','i').exec(text);if(r){x.people.push(id);add(r,'who');}}
-  if(m=/\bthe (\d+|two|three|four|five|six) of us\b|\b(?:party|table) (?:of|for) (\d+)\b/i.exec(text)){const v=m[1]||m[2];x.party=WORDN[v.toLowerCase()]||+v;add(m,'who');}
-  for(const [cat,rx] of CATS){const r=rx.exec(text);if(r){x.cat=cat;x.what=r[0].toLowerCase();add(r,'kind');break;}}
-  x.hits=hits;return x;
-}
-function highlight(text,hits){
-  let out='',pos=0;
-  for(const h of [...hits].sort((a,b)=>a.i-b.i)){if(h.i<pos)continue;out+=esc(text.slice(pos,h.i))+`<mark class="k-${h.k}">${esc(text.substr(h.i,h.n))}</mark>`;pos=h.i+h.n;}
-  return out+esc(text.slice(pos));
-}
-
-/* ---------- planner: fields + household model -> actions ---------- */
-function plan(item){
-  const x=item.parsed,A=[],T=[],name=id=>P[id].name;
-  const kid=x.people.find(p=>P[p].kind==='kid');
-  const sender=item.from.split('<')[0].split('(')[0].trim();
-  const cal=(d,s,t,title,who,extra={})=>({kind:'cal',tier:'internal',label:`Add “${title}” ${DAYS[d]} ${fmt(s)}-${fmt(t)}`,run:()=>add(ev(d,s,t,title,who,extra))});
-  const text=(to,msg,reply,onReply)=>({kind:'text',tier:'external',label:`Text ${to}: “${msg}”`,run:()=>{log('Kettle → '+to,msg);later(reply,to,onReply);}});
-  let title='',d=x.day,s=x.start,t=x.end;
-  const assume=(v,def,what)=>{if(v==null){T.push(`· no ${what} found, assuming ${what==='day'?DAYS[def]:fmt(def)}`);return def;}return v;};
-  switch(x.cat){
-  case 'appointment':{
-    d=assume(d,1,'day');s=assume(s,10,'time');t=t??s+1;
-    const subj=kid||x.people[0]||'priya';
-    title=`${name(subj)}'s ${x.what} at ${sender||'the office'}, ${DAYS[d]} ${fmt(s)}`;
-    const clash=events.find(e=>!e.bg&&!e.trip&&e.who.includes(subj)&&e.day===d&&e.start<t&&s<e.end);
-    A.push(cal(d,s,t,`${name(subj)} · ${x.what}`,[subj]));
-    if(clash){T.push(`<span class="n">✗</span> ${name(subj)} already has “${esc(clash.title)}” then`);
-      A.push({kind:'cal',tier:'internal',label:`Skip “${clash.title}” this week`,run:()=>{events=events.filter(e=>e.id!==clash.id);}});}
-    if(kid){
-      const ws=s-.5,we=t+.25;let driver=null;
-      T.push(`· ${name(kid)} is ${P[kid].note.split(' ')[0]}, needs an adult ${fmt(ws)}-${fmt(we)}`);
-      for(const c of ['priya','sam','rosa']){const r=why(c,d,ws,we);
-        if(r)T.push(`<span class="n">✗</span> ${name(c)}: ${esc(r)}`);else{T.push(`<span class="y">✓</span> ${name(c)} is free`);driver=c;break;}}
-      if(!driver)A.push({kind:'task',tier:'internal',label:`Nobody can drive: ask ${sender||'them'} for another time`,run:()=>{}});
-      else if(P[driver].outside){
-        const pend=ev(d,ws,we,`${name(driver)} takes ${name(kid)}`,[driver,kid],{pending:true});
-        A.push(text(name(driver),`Hi ${name(driver)}, could you take ${name(kid)} to the ${x.what} ${DAYS[d]} at ${fmt(s)}? Pickup ${fmt(ws)}.`,
-          `Yes, I can do ${DAYS[d]}. I'll grab ${name(kid)} at ${fmt(ws)}.`,()=>{pend.pending=false;fresh.add(pend.id);}));
-        A.push({kind:'cal',tier:'internal',label:`Hold “${pend.title}” until ${name(driver)} replies`,run:()=>add(pend)});
-      }else A.push(cal(d,ws,we,`${name(driver)} drives ${name(kid)}`,[driver]));
-    }
-    break;}
-  case 'registration':{
-    d=assume(d,2,'day');s=assume(s,9,'time');
-    const who=kid?name(kid):'the kids';
-    title=`Register ${who} the minute it opens`;
-    T.push(`· opens ${DAYS[d]} ${fmt(s)}; sender says spots go fast`);
-    T.push(`· so act at open, not whenever someone remembers`);
-    if(!x.amount)T.push('· fee not stated, will ask before paying');
-    A.push({kind:'queue',tier:'money',amount:x.amount,label:`At ${DAYS[d]} ${fmt(s)} sharp, submit ${who}'s form${x.amount?' and pay the '+money(x.amount)+' deposit':''}`,
-      run:()=>add(ev(d,s,s+.5,`Kettle registers ${who}`,kid?[kid]:[],{agent:true}))});
-    A.push({kind:'text',tier:'internal',label:`Post in the family chat once it is confirmed`,run:()=>log('Kettle → family chat',`${who} is registered for camp.`)});
-    break;}
-  case 'repair':{
-    const slots=[];
-    for(let dd=1;dd<7&&slots.length<2;dd++)for(const ss of [8,10,13,15]){if(slots.length>=2)break;const h=ADULTS.find(a=>!why(a,dd,ss,ss+2));if(h)slots.push({d:dd,s:ss,h});}
-    title=`Get ${FAV.plumber} out for the ${x.what||'repair'}`;
-    T.push(`· household plumber on file: ${FAV.plumber}`);
-    slots.forEach(o=>T.push(`<span class="y">✓</span> ${name(o.h)} home ${DAYS[o.d]} ${fmt(o.s)}-${fmt(o.s+2)}`));
-    if(!slots.length){T.push('<span class="n">✗</span> no 2h window with an adult home this week');A.push({kind:'task',tier:'internal',label:'Find a window next week',run:()=>{}});break;}
-    const o=slots[0],txt=slots.map(o=>`${DAYS[o.d]} ${fmt(o.s)}`).join(' or ');
-    A.push(text(FAV.plumber,`Kitchen sink leak. Can you come ${txt}?`,`${DAYS[o.d]} ${fmt(o.s)} works, see you then.`,()=>add(ev(o.d,o.s,o.s+2,'Plumber visit',[o.h]))));
-    break;}
-  case 'delivery':{
-    d=assume(d,1,'day');s=assume(s,12,'time');t=t??s+4;
-    title=`Someone home for the ${x.what} ${DAYS[d]} ${fmt(s)}-${fmt(t)}`;
-    if(/signature/i.test(item.text))T.push('· signature required, so someone must be physically home');
-    let home=null;
-    for(const a of ADULTS){const r=why(a,d,s,t);if(r)T.push(`<span class="n">✗</span> ${name(a)}: ${esc(r)}`);else{T.push(`<span class="y">✓</span> ${name(a)} is home the whole window`);home=a;break;}}
-    if(home)A.push(cal(d,s,t,`${name(home)} home for delivery`,[home]));
-    else A.push(text(sender||'Carrier','Please hold this package at the pickup locker.','Done, it will be held for 5 days.'));
-    break;}
-  case 'reservation':{
-    d=assume(d,5,'day');s=assume(s,19,'time');t=s+1.5;
-    const party=x.party||4;
-    title=`Dinner for ${party} at ${FAV.restaurant}, ${DAYS[d]} ${fmt(s)}`;
-    T.push(`· no place named, using the family favorite`);
-    const fam=['priya','sam','leo','ada'],busy=fam.filter(f=>why(f,d,s,t));
-    T.push(busy.length?`<span class="n">✗</span> busy then: ${busy.map(name).join(', ')}`:'<span class="y">✓</span> all four are free');
-    T.push('· Ada has a peanut allergy, adding it to the booking note');
-    A.push({kind:'call',tier:'external',label:`Call ${FAV.restaurant}: table for ${party}, ${DAYS[d]} ${fmt(s)}, note peanut allergy`,
-      run:()=>{log('Kettle → '+FAV.restaurant,`(call) table for ${party}, ${DAYS[d]} ${fmt(s)}, one guest with a peanut allergy`);
-        later(`Booked, ${party} at ${fmt(s)}. Kitchen has the allergy note.`,FAV.restaurant,()=>add(ev(d,s,t,'Family dinner',fam)));}});
-    break;}
-  case 'form':{
-    d=assume(d,4,'day');
-    title=`${kid?name(kid)+"'s ":''}${x.what} due ${DAYS[d]}`;
-    T.push('· school forms belong to Priya in the household model');
-    A.push(cal(d-1<0?d:d-1,20,20.5,`Priya signs ${kid?name(kid)+"'s ":''}form`,['priya']));
-    if(x.amount)A.push({kind:'pay',tier:'money',amount:x.amount,label:`Pay the ${money(x.amount)} fee to ${sender}`,run:()=>{}});
-    break;}
-  case 'bill':{
-    d=assume(d,4,'day');
-    title=`${sender} bill${x.amount?' '+money(x.amount):''}, due ${DAYS[d]}`;
-    T.push('· bills belong to Priya; paying today clears it before the due date');
-    if(x.amount)A.push({kind:'pay',tier:'money',amount:x.amount,label:`Pay ${sender} ${money(x.amount)} from the household card`,run:()=>{}});
-    else A.push({kind:'task',tier:'internal',label:'Amount missing, ask Priya to check the bill',run:()=>{}});
-    break;}
-  default:
-    title='Not sure what this needs';
-    T.push('· no known pattern matched, so nothing runs on its own');
-    A.push({kind:'task',tier:'review',label:`Ask Priya:“${item.text.slice(0,60)}”`,run:()=>{}});
-  }
-  return {title,trace:T,actions:A,mins:MINS[x.cat]};
-}
-function gate(a){
-  if(a.tier==='internal')return policy.cal?null:'calendar needs OK';
-  if(a.tier==='external')return policy.ext?null:'contacts someone outside';
-  if(a.tier==='review')return 'unclear message, needs a human';
-  if(a.amount==null)return 'amount unknown';
-  return a.amount<=policy.limit?null:`over ${money(policy.limit)} limit`;
-}
-
-/* ---------- state changes ---------- */
-function add(e){events.push(e);fresh.add(e.id);}
-function log(who,text,cls=''){logs.unshift({t:stamp(),who,text,cls});}
-function later(reply,from,fn){setTimeout(()=>{fn&&fn();log(from,reply,'reply');render();},1300+Math.random()*900);}
-function receive(src,from,text){
-  const item={id:++uid,src,from,text,parsed:parse(text),status:'pending',off:new Set()};
-  items.unshift(item);
-  log(from.split('<')[0].trim(),text);
-  const p=plan(item);
-  if(p.actions.every(a=>!gate(a)))apply(item,true);else render();
-}
-function apply(item,auto){
-  const p=plan(item);
-  p.actions.forEach((a,i)=>{if(item.off.has(i))return;a.run();if(a.kind!=='text'&&a.kind!=='call')log('Kettle',(auto?'[auto] ':'')+a.label);});
-  item.status=auto?'auto':'done';item.title=p.title;saved+=p.mins;render();
-}
-
-/* ---------- render ---------- */
+const PARENTS=['maya','dev'], HELPERS=['rosa','ines'];
 const $=id=>document.getElementById(id);
-function render(){
-  $('inbox').innerHTML=SAMPLES.map((m,i)=>`<div class="msg ${m.used?'used':''}"><div class="from"><span class="src ${m.src}">${m.src==='chat'?'CHAT':'EMAIL'}</span>${esc(m.from)}</div>
-    <div class="row"><span>${esc(m.text)}</span>${m.used?'':`<button data-s="${i}">Deliver</button>`}</div></div>`).join('');
-  const pend=items.filter(i=>i.status==='pending'),past=items.filter(i=>i.status!=='pending');
-  $('pendingN').textContent=pend.length;$('saved').textContent=saved+' min';
-  $('qhint').textContent=pend.length?pend.length+' need your OK':'';
-  $('queue').innerHTML=(pend.length||past.length?'':'<div class="empty">Nothing yet. Deliver a message on the left and Kettle will read it, check the household, and draft a plan.</div>')+
-    pend.map(card).join('')+past.map(i=>`<div class="done"><span class="tag ${i.status==='auto'?'':i.status==='done'?'ask':'x'}">${i.status==='auto'?'AUTO':i.status==='done'?'APPROVED':'DISMISSED'}</span><span>${esc(i.title)}</span></div>`).join('');
-  renderCal();
-  $('people').innerHTML=Object.entries(P).map(([id,p])=>`<div class="person"><span class="dot" style="background:${p.color}"></span><div><b>${p.name}</b><small>${p.note}</small></div></div>`).join('')+
-    `<div class="person"><span class="dot" style="background:#999"></span><div><b>${FAV.plumber}</b><small>Outside helper · plumber</small></div></div>`;
-  $('facts').innerHTML=FACTS.map(f=>`<div class="fact">• ${esc(f)}</div>`).join('');
-  $('log').innerHTML=logs.map(l=>`<div class="${l.cls}">${l.t} <span class="who">${esc(l.who)}</span> ${esc(l.text)}</div>`).join('')||'<div style="color:var(--mute)">quiet so far</div>';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=h=>{const hh=Math.floor(h),m=Math.round((h-hh)*60);return (((hh+11)%12)+1)+(m?':'+String(m).padStart(2,'0'):'')+(hh>=12?' PM':' AM')};
+const ov=(a,b,c,d)=>a<d&&c<b;
+const byId=id=>S.events.find(e=>e.id===id);
+const label=e=>e.title+' ('+DAYS[e.day]+' '+fmt(e.s)+')';
+let S;
+
+function ev(day,s,e,title,o={}){return Object.assign({id:'e'+(S.seq++),day,s,e,title,who:[],kids:[],driver:null,needs:false,kind:'event'},o)}
+function init(){
+  S={events:[],away:[],props:[],log:[],grocery:[{item:'eggs'}],pantry:['salsa','rice','cumin'],facts:[],
+     excluded:new Set(),warned:new Set(),trusted:{},limit:30,allowExt:false,next:0,seq:1,done:[],fresh:new Set()};
+  [1,3].forEach(d=>S.events.push(ev(d,8.5,17.5,'Maya · office',{who:['maya'],kind:'work',flex:true})));
+  for(let d=0;d<5;d++)S.events.push(ev(d,15,15.5,'School pickup',{kids:['ari','lena'],needs:true,driver:(d===1||d===3)?'dev':'maya',tag:'pickup'}));
+  [1,3].forEach(d=>S.events.push(ev(d,17,18.5,'Ari · soccer',{kids:['ari'],needs:true,driver:'dev'})));
+  S.events.push(ev(5,10,11,'Lena · swim',{kids:['lena'],needs:true,driver:'maya'}));
+  S.events.push(ev(0,19,20.5,'Dev · climbing',{who:['dev']}));
+  S.facts=['Lena: tree-nut allergy','Dev: vegetarian','Pickups: Maya Mon/Wed/Fri, Dev Tue/Thu','Maya\'s office days can flex if it is the only option','Pantry: salsa, rice, cumin'].map(t=>({t}));
 }
-function card(item){
-  const x=item.parsed,p=plan(item);
-  const chips=[['type',x.cat],['day',x.day!=null?DAYS[x.day]:'?'],['time',x.start!=null?fmt(x.start)+(x.end?'-'+fmt(x.end):''):'?'],
-    ['who',x.people.map(id=>P[id].name).join(', ')||'?'],x.amount!=null&&['amount',money(x.amount)]].filter(Boolean);
-  let needs=0;
-  const acts=p.actions.map((a,i)=>{const g=gate(a),on=!item.off.has(i);if(g&&on)needs++;
-    return `<div class="act"><input type="checkbox" data-a="${item.id}:${i}" ${on?'checked':''}><span class="kind ${a.kind}">${a.kind.toUpperCase()}</span><span>${esc(a.label)}</span><span class="lock ${g?'':'free'}">${g?'🔒 '+g:'within your rules'}</span></div>`;}).join('');
-  return `<div class="card"><div class="from" style="font-size:11px;color:var(--mute)"><span class="src ${item.src}">${item.src==='chat'?'CHAT':item.src==='you'?'YOU':'EMAIL'}</span> ${esc(item.from)}</div>
-    <div class="raw">${highlight(item.text,x.hits)}</div>
-    <div class="chips">${chips.map(([k,v])=>`<span class="chip">${k} <b>${esc(v)}</b></span>`).join('')}</div>
-    <div class="title">${esc(p.title)}</div><div class="trace">${p.trace.join('<br>')}</div>
-    <div>${acts}</div>
-    <div class="btns"><button class="primary" data-ok="${item.id}">Approve plan</button><button data-no="${item.id}">Dismiss</button>
-    <span class="note">${needs?needs+' step'+(needs>1?'s':'')+' outside your rules':'all steps within your rules'}</span></div></div>`;
+function learn(t){S.facts.push({t,l:true})}
+function addLog(k,t,d,msg){S.log.unshift({k,t,d,msg})}
+
+/* ---------- the core: who is free, and who covers each commitment ---------- */
+function busy(p,day,s,e,skip){
+  if(S.away.some(a=>a.who===p&&a.day===day&&ov(a.s,a.e,s,e)))return 'away';
+  const x=S.events.find(x=>x.id!==skip&&x.day===day&&ov(x.s,x.e,s,e)&&(x.who.includes(p)||x.driver===p));
+  return x?x.title:null;
 }
-function renderCal(){
-  let h='<div></div>'+DAYS.map((d,i)=>`<div class="hd ${i===0?'today':''}">${d}</div>`).join('');
-  h+='<div class="tcol">'+Array.from({length:H1-H0},(_,i)=>`<div>${i?fmt(H0+i):''}</div>`).join('')+'</div>';
-  for(let d=0;d<7;d++){
-    h+=`<div class="col" style="height:${(H1-H0)*ROW}px">`;
-    for(const e of events.filter(e=>e.day===d).sort((a,b)=>(b.bg||b.trip?1:0)-(a.bg||a.trip?1:0))){
-      const top=(Math.max(e.start,H0)-H0)*ROW,ht=Math.max((Math.min(e.end,H1)-Math.max(e.start,H0))*ROW-2,14);
-      const c=e.agent?'#c4532d':P[e.who[0]]?.color||'#888';
-      h+=`<div class="ev ${e.bg?'bg':''} ${e.trip?'trip':''} ${e.pending?'pending':''} ${fresh.has(e.id)?'new':''}" style="top:${top}px;height:${ht}px;background:${c};color:${e.pending?c:''}" title="${esc(e.title)}">${esc(e.title)}${e.pending?' (asked)':''}</div>`;
+function helperOK(h,g){
+  const a=P[h].avail;
+  return a&&a.days.includes(g.day)&&g.s>=a.from&&g.e<=a.to&&!busy(h,g.day,g.s,g.e,g.id)&&!S.excluded.has(h+'@'+g.day);
+}
+function gate(p){ // why a proposal needs a human; empty = do it now
+  const r=[];
+  if(p.alwaysAsk)r.push('changes someone\'s work hours');
+  if(p.cost>S.limit)r.push('$'+p.cost+' is over your $'+S.limit+' limit');
+  if(p.external&&!S.allowExt&&!(p.helper&&S.trusted[p.helper]))r.push('contacts someone outside the home');
+  return r;
+}
+function propose(p){
+  if(p.key&&S.props.some(x=>x.key===p.key&&(x.status==='pending'||x.status==='dismissed')))return;
+  p.id='p'+(S.seq++);p.status='pending';S.props.push(p);
+  if(!gate(p).length)execute(p,true);
+}
+function execute(p,auto){
+  p.apply();p.status='done';
+  addLog(auto?'auto':'ok',p.title,auto?'Inside your rules, so it just happened.':'You approved.',p.msg);
+  (p.events||[]).forEach(id=>S.fresh.add(id));
+  if(!auto&&p.helper&&!S.trusted[p.helper]){S.trusted[p.helper]=true;learn(P[p.helper].name+' can be texted directly about pickups (you approved once)')}
+}
+function replan(){
+  const notes=[];
+  S.props=S.props.filter(p=>!(p.kind==='cover'&&p.status==='pending')); // coverage is re-solved from scratch
+  const gaps=S.events.filter(e=>e.needs&&(!e.driver||busy(e.driver,e.day,e.s,e.e,e.id))).sort((a,b)=>a.day-b.day||a.s-b.s);
+  if(!gaps.length)return notes;
+  notes.push('coverage check: '+gaps.length+' gap'+(gaps.length>1?'s':'')+' → '+gaps.map(label).join(', '));
+  const rest=[];
+  gaps.forEach(g=>{ // 1) another parent is free: swap silently, tell the family
+    const b=g.driver&&busy(g.driver,g.day,g.s,g.e,g.id);
+    const why=g.driver?P[g.driver].name+(b==='away'?' is away':' is in "'+b+'"'):'nobody assigned';
+    const alt=PARENTS.find(p=>p!==g.driver&&!busy(p,g.day,g.s,g.e,g.id));
+    if(alt){g.driver=alt;S.fresh.add(g.id);notes.push(label(g)+': '+why+' → '+P[alt].name+' is free, reassigned');
+      addLog('auto','Reassigned '+label(g)+' to '+P[alt].name,why+'. Family swaps never need approval.',{to:'Family chat',text:'Heads up '+P[alt].name+', you have '+g.title.toLowerCase()+' on '+DAYS[g.day]+' at '+fmt(g.s)+'.'});}
+    else rest.push({g,why});
+  });
+  const bundles={},rest2=[];
+  rest.forEach(r=>{ // 2) a helper is available: bundle all of one day's gaps into one ask
+    const h=HELPERS.filter(h=>helperOK(h,r.g)).sort((a,b)=>P[a].rate-P[b].rate)[0]; // cheapest available
+    if(h)(bundles[h+'@'+r.g.day]??={h,day:r.g.day,items:[]}).items.push(r);else rest2.push(r);
+  });
+  Object.values(bundles).forEach(b=>{
+    const hrs=b.items.reduce((a,i)=>a+i.g.e-i.g.s,0),rate=P[b.h].rate,cost=Math.round(hrs*rate);
+    const what=b.items.map(i=>i.g.title+' at '+fmt(i.g.s)).join(' and ');
+    notes.push('no parent free → '+P[b.h].name+' (cheapest free helper) for '+b.items.length+' on '+DAYS[b.day]+(rate?' ('+hrs+'h × $'+rate+' = $'+cost+')':' (unpaid)'));
+    propose({kind:'cover',helper:b.h,day:b.day,external:true,cost,events:b.items.map(i=>i.g.id),
+      title:'Ask '+P[b.h].name+' to cover '+DAYS[b.day],
+      detail:b.items.map(i=>label(i.g)+': '+i.why).join('. ')+'.',
+      msg:{to:P[b.h].name,text:'Hi '+P[b.h].name.replace('Grandma ','')+'! Could you take '+what+' on '+DAYS[b.day]+'? Kids\' pickup notes are in the shared doc. Thank you!'},
+      apply(){this.events.forEach(id=>{byId(id).driver=b.h})}});
+  });
+  const shifts={};
+  rest2.forEach(r=>{ // 3) last resort: bend a parent's flexible work block
+    const g=r.g;let done=false;
+    for(const p of PARENTS){
+      if(busy(p,g.day,g.s,g.e,g.id)==='away')continue;
+      const bl=S.events.filter(x=>x.id!==g.id&&x.day===g.day&&ov(x.s,x.e,g.s,g.e)&&(x.who.includes(p)||x.driver===p));
+      if(bl.length===1&&bl[0].flex&&g.s>bl[0].s&&!S.excluded.has('shift@'+bl[0].id)){(shifts[bl[0].id]??={p,blk:bl[0],gs:[]}).gs.push(g);done=true;break}
     }
-    h+='</div>';
-  }
-  $('cal').innerHTML=h;fresh.clear();
+    if(!done){notes.push(label(g)+': nobody can cover, flagged for you');const wk=g.id+'@'+g.day+'@'+g.s;if(!S.warned.has(wk)){S.warned.add(wk);addLog('warn','Still uncovered: '+label(g),r.why+'. No parent, helper or flexible block fits.')}}
+  });
+  Object.values(shifts).forEach(x=>{
+    const end=Math.min(...x.gs.map(g=>g.s))-.5;
+    notes.push('no helper fits → propose '+P[x.p].name+' leaves work at '+fmt(end));
+    propose({kind:'cover',alwaysAsk:true,cost:0,blk:x.blk.id,events:x.gs.map(g=>g.id),
+      title:P[x.p].name+' leaves the office at '+fmt(end)+' on '+DAYS[x.blk.day],
+      detail:'Only option left for '+x.gs.map(label).join(', ')+'.',
+      msg:{to:P[x.p].name,text:'Can you head out at '+fmt(end)+' '+DAYS[x.blk.day]+'? Nobody else can do '+x.gs[0].title+'.'},
+      apply(){x.blk.e=end;x.blk.title=P[x.p].name+' · office (short)';x.gs.forEach(g=>{g.driver=x.p})}});
+  });
+  return notes;
+}
+function settle(){ // apply anything the current rules now allow, then re-solve
+  for(let i=0;i<4;i++){replan();const ready=S.props.filter(p=>p.status==='pending'&&!gate(p).length);if(!ready.length)break;ready.forEach(p=>execute(p,true))}
+}
+
+/* ---------- synthetic signals (email, calendar, chats) ---------- */
+const PRICE={milk:4.5,cereal:5,eggs:4,tortillas:4,'ground beef':9,'black beans':2.5,cheddar:6,lettuce:3,limes:2,'sour cream':3.5,avocados:6};
+const SIG=[
+ {ch:'Email',from:'office@lincoln-elem.example',sub:'Early dismissal this Thursday: all grades out at 12:30 PM',run(){
+   const e=S.events.find(e=>e.tag==='pickup'&&e.day===3);e.s=12.5;e.e=13;S.fresh.add(e.id);
+   return ['matched existing event "School pickup · Thu"','moved 3:00 PM → 12:30 PM, driver stays '+P[e.driver].name];}},
+ {ch:'Calendar',from:'Dev',sub:'Flight to Denver, Wed 6:00 AM, back Fri 7:00 PM',run(){
+   S.away.push({who:'dev',day:2,s:0,e:24},{who:'dev',day:3,s:0,e:24},{who:'dev',day:4,s:0,e:19});
+   const hit=S.events.filter(e=>e.driver==='dev'&&e.day>=2&&e.day<=4).length;
+   return ['Dev away Wed 6:00 AM → Fri 7:00 PM','re-checking every commitment Dev drives: '+hit+' affected'];}},
+ {ch:'Family chat',from:'Ari',sub:'we\'re out of milk and cereal',run(){
+   ['milk','cereal'].forEach(i=>S.grocery.push({item:i}));addLog('auto','Added milk, cereal to the shared list','From Ari in the family chat.');
+   return ['intent: restock → milk, cereal','added to shared list (no cost yet, no approval needed)'];}},
+ {ch:'Email',from:'hello@pinehollow-camp.example',sub:'Summer registration opens Mon 9:00 AM. 40 spots, ages 6-10, $310/week',run(){
+   propose({kind:'buy',key:'camp',cost:620,title:'Register Ari + Lena for Pine Hollow week 1',
+     detail:'Both kids fit ages 6-10. Spots go fast, so it will submit at Mon 9:00:00 sharp. $310 × 2.',
+     apply(){S.events.push(ev(0,9,9.5,'Camp signup (scheduled)',{who:[],kind:'task'}));learn('Kids are doing Pine Hollow camp, week 1')}});
+   return ['eligible: Ari (9), Lena (6)','deadline-sensitive: schedule submit for Mon 9:00:00','$620 total → check rules'];}},
+ {ch:'Text',from:'Sam (plumber)',sub:'Can come Tue 10-12 or Thu 2-4 for the leaky shutoff valve. $180.',run(){
+   const slots=[[1,10,12],[3,14,16]],t=[];let pick=null;
+   slots.forEach(([d,s,e])=>{const home=PARENTS.find(p=>!busy(p,d,s,e));
+     t.push(DAYS[d]+' '+fmt(s)+'-'+fmt(e)+': '+(home?P[home].name+' is home ✓':PARENTS.map(p=>P[p].name+' '+(busy(p,d,s,e)==='away'?'away':'busy')).join(', ')+' ✗'));
+     if(home&&!pick)pick={d,s,e,home};});
+   if(pick)propose({kind:'buy',key:'plumber',external:true,cost:180,title:'Book Sam '+DAYS[pick.d]+' '+fmt(pick.s)+'-'+fmt(pick.e),
+     detail:'Someone has to be home. '+P[pick.home].name+' is the only adult free in that window.',
+     msg:{to:'Sam',text:DAYS[pick.d]+' '+fmt(pick.s)+' works. '+P[pick.home].name+' will let you in.'},
+     apply(){S.events.push(ev(pick.d,pick.s,pick.e,'Plumber · Sam',{who:[pick.home],kind:'visit'}))}});
+   else t.push('no slot works, flagged');
+   return t;}},
+ {ch:'Family chat',from:'Maya',sub:'taco night friday for all 4?',run(){
+   const recipe=['tortillas','ground beef','cheddar','lettuce','salsa','limes','almond crema'],t=[],need=[];
+   recipe.forEach(i=>{
+     if(i==='almond crema'){t.push('almond crema ✗ Lena tree-nut allergy → sour cream');need.push('sour cream');}
+     else if(i==='ground beef'){t.push('ground beef + black beans (Dev is vegetarian)');need.push('ground beef','black beans');}
+     else if(S.pantry.includes(i))t.push(i+': already in pantry, skip');else need.push(i);});
+   need.forEach(i=>S.grocery.push({item:i}));
+   S.events.push(ev(4,18,19.5,'Taco night',{who:['maya'],kind:'meal'}));
+   const items=S.grocery.filter(g=>!g.o),cost=Math.round(items.reduce((a,g)=>a+(PRICE[g.item]||4),0));
+   propose({kind:'buy',key:'groceries',cost,title:'Place grocery order: '+items.length+' items, ~$'+cost,
+     detail:items.map(g=>g.item).join(', ')+'. Delivery Fri 4-5 PM, Maya is home.',
+     apply(){S.grocery.forEach(g=>g.o=true)}});
+   return [...t,'Fri 6:00 PM taco night added, Maya hosts (Dev lands 7:00 PM)','list now '+items.length+' items → order ~$'+cost];}}
+];
+
+function deliver(sg){
+  const trace=sg.run?sg.run():sg.trace;const notes=replan();settle();
+  S.done.unshift({sg,trace:[...trace,...notes]});render();
+}
+function custom(text){
+  const t=text.toLowerCase(),who=Object.keys(P).filter(k=>(P[k].kid||PARENTS.includes(k))&&new RegExp('\\b'+k+'\\b').test(t));
+  const dm=t.match(/\b(mon|tue|wed|thu|fri|sat|sun)(day|sday|nesday|rsday|urday)?\b/),tm=t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/)||t.match(/\b(\d{1,2}):(\d{2})\b/);
+  if(!who.length||!dm||!tm)return deliver({ch:'You',from:'you',sub:text,trace:['could not parse: need a name (Ari, Lena, Maya, Dev), a day and a time like 3:30pm']});
+  let h=+tm[1]+(tm[2]?+tm[2]/60:0);if(tm[3]==='pm'&&h<12)h+=12;if(tm[3]==='am'&&h===12)h=0;if(!tm[3]&&h<7)h+=12;
+  h=Math.min(Math.max(h,H0),H1-1);
+  const day=DAYS.findIndex(d=>d.toLowerCase()===dm[1]),kids=who.filter(k=>P[k].kid),adults=who.filter(k=>!P[k].kid);
+  const title=text.replace(/\b(on|at)\b/gi,'').replace(/\d{1,2}(:\d{2})?\s*(am|pm)?/i,'').replace(new RegExp('\\b'+dm[0]+'\\b','i'),'').replace(/\s+/g,' ').trim().slice(0,28)||'Event';
+  const e=ev(day,h,h+1,title,{who:adults,kids,needs:kids.length>0});S.events.push(e);S.fresh.add(e.id);
+  deliver({ch:'You',from:'you',sub:text,trace:['parsed → '+label(e)+(kids.length?', kid event, needs a driver':', adult event: re-checking what '+adults.map(a=>P[a].name).join(', ')+' drives')]});
+}
+
+/* ---------- rendering ---------- */
+function render(){
+  const pend=S.props.filter(p=>p.status==='pending');
+  const gaps=S.events.filter(e=>e.needs&&(!e.driver||busy(e.driver,e.day,e.s,e.e,e.id)));
+  const doneN=S.log.filter(l=>l.k==='auto'||l.k==='ok').length;
+  $('stats').innerHTML=`<span class="stat hot">open gaps <b>${gaps.length}</b></span><span class="stat ask">waiting on you <b>${pend.length}</b></span><span class="stat ok">handled <b>${doneN}</b></span>`;
+  $('people').innerHTML=Object.entries(P).map(([k,p])=>`<div class="person"><i class="dot" style="background:${p.c}"></i>${p.name}${S.trusted[k]?'<span class="tag">trusted</span>':''}<span class="r">${p.role}</span></div>`).join('');
+  $('facts').innerHTML=S.facts.map(f=>`<div class="fact${f.l?' l':''}">${esc(f.t)}</div>`).join('');
+  $('groc').innerHTML=S.grocery.map(g=>`<span class="${g.o?'o':''}">${g.item}</span>`).join('');
+  $('lim').value=S.limit;$('limv').textContent='$'+S.limit;$('ext').checked=S.allowExt;
+  // calendar
+  let h='<div class="cal"><div class="hcol"><div class="dh"></div><div style="height:'+(H1-H0)*PX+'px">';
+  for(let i=H0;i<H1;i++)h+=`<div class="hl" style="height:${PX}px">${i>H0?fmt(i).replace(':00',''):''}</div>`;
+  h+='</div></div>';
+  DAYS.forEach((d,i)=>{
+    h+=`<div class="day"><div class="dh">${d}</div><div class="slots" style="height:${(H1-H0)*PX}px">`;
+    S.away.filter(a=>a.day===i).forEach(a=>{const s=Math.max(a.s,H0),e=Math.min(a.e,H1);h+=`<div class="away" style="top:${(s-H0)*PX}px;height:${(e-s)*PX}px">${P[a.who].name} away</div>`});
+    const evs=S.events.filter(e=>e.day===i).sort((a,b)=>a.s-b.s),lanes=[];
+    evs.filter(e=>e.kind==='work').forEach(e=>h+=`<div class="ev work" style="top:${(e.s-H0)*PX}px;height:${(e.e-e.s)*PX-2}px" title="${esc(e.title)}">${esc(e.title)}</div>`);
+    const rest=evs.filter(e=>e.kind!=='work');rest.forEach(e=>{let l=lanes.findIndex(x=>x<=e.s);if(l<0){l=lanes.length;lanes.push(0)}lanes[l]=e.e;e._l=l});
+    rest.forEach(e=>{
+      const n=lanes.length,w=(100-12)/n,gap=e.needs&&(!e.driver||busy(e.driver,e.day,e.s,e.e,e.id));
+      const pd=pend.some(p=>(p.events||[]).includes(e.id));
+      const owner=e.driver||e.who[0],col=owner?P[owner].c:'#999';
+      const sub=e.needs?(gap?(pd?'fix pending':'no driver'):P[e.driver].name+' drives'):(e.who.map(w=>P[w].name).join(', ')||'');
+      h+=`<div class="ev${gap?' gap':''}${gap&&pd?' pend':''}${S.fresh.has(e.id)?' new':''}" style="top:${(Math.max(e.s,H0)-H0)*PX+1}px;height:${Math.max((e.e-e.s)*PX-2,15)}px;left:${10+e._l*w}%;width:calc(${w}% - 3px);border-left-color:${gap?'':col}"
+        title="${esc(label(e)+' to '+fmt(e.e)+(sub?' · '+sub:''))}"><b>${esc(e.title)}</b> <i>${fmt(e.s)}</i><br><i>${esc(sub)}</i></div>`;
+    });
+    h+='</div></div>';
+  });
+  $('cal').innerHTML=h+'</div>';
+  // approvals
+  $('pc').textContent=pend.length?pend.length+' pending':'';
+  $('props').innerHTML=pend.length?pend.map(p=>`<div class="prop"><h3>${esc(p.title)}${p.cost?`<span class="tag">$${p.cost}</span>`:''}${p.external?'<span class="tag">outside contact</span>':''}</h3>
+    <p>${esc(p.detail)}</p>${p.msg?`<p><i>Will send to ${esc(p.msg.to)}:</i> "${esc(p.msg.text)}"</p>`:''}<div class="why">Asking because it ${gate(p).join(' and ')}.</div>
+    <div class="btns"><button data-a="${p.id}">Approve</button><button class="g" data-d="${p.id}">Dismiss</button></div></div>`).join('')
+    :'<div class="empty">Nothing needs you. Deliver a signal, or loosen the rules on the left and watch queued items run.</div>';
+  // feed
+  $('qc').textContent=(SIG.length-S.next)+' queued';
+  $('nextb').disabled=$('allb').disabled=S.next>=SIG.length;
+  $('feed').innerHTML=SIG.slice(S.next,S.next+2).map(s=>`<div class="sig q"><span class="ch">${s.ch}</span> <span class="from">${esc(s.from)}</span><div class="sub">${esc(s.sub)}</div></div>`).join('')+
+    S.done.map(({sg,trace})=>`<div class="sig"><span class="ch">${sg.ch}</span> <span class="from">${esc(sg.from)}</span><div class="sub">${esc(sg.sub)}</div><div class="trace">${trace.map(t=>`<div>${esc(t)}</div>`).join('')}</div></div>`).join('');
+  $('log').innerHTML=S.log.length?S.log.map(l=>`<div class="log"><span class="k ${l.k}">${{auto:'auto',ok:'approved',no:'dismissed',warn:'gap'}[l.k]}</span>${esc(l.t)}<div class="d">${esc(l.d)}</div>${l.msg?`<div class="bubble"><b>→ ${esc(l.msg.to)}:</b> ${esc(l.msg.text)}</div>`:''}</div>`).join(''):'<div class="empty">Nothing yet.</div>';
+  S.fresh.clear();
 }
 
 /* ---------- wiring ---------- */
-document.addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.s!=null){const m=SAMPLES[+b.dataset.s];m.used=true;receive(m.src,m.from,m.text);}
-  if(b.dataset.ok){apply(items.find(i=>i.id==b.dataset.ok),false);}
-  if(b.dataset.no){const it=items.find(i=>i.id==b.dataset.no);it.status='dismissed';it.title=plan(it).title;render();}
+$('props').addEventListener('click',e=>{
+  const a=e.target.dataset.a,d=e.target.dataset.d,p=S.props.find(p=>p.id===(a||d));if(!p)return;
+  if(a)execute(p,false);
+  else{p.status='dismissed';
+    if(p.helper){S.excluded.add(p.helper+'@'+p.day);learn('Don\'t ask '+P[p.helper].name+' to cover '+DAYS[p.day])}
+    if(p.blk){S.excluded.add('shift@'+p.blk);learn('Don\'t move work hours for this week')}
+    addLog('no',p.title,'Dismissed. It will look for the next-best option.');}
+  settle();render();
 });
-document.addEventListener('change',e=>{
-  const a=e.target.dataset.a;
-  if(a){const [id,i]=a.split(':').map(Number),it=items.find(x=>x.id===id);e.target.checked?it.off.delete(i):it.off.add(i);render();}
-});
-$('allBtn').onclick=()=>SAMPLES.forEach((m,i)=>{if(!m.used)setTimeout(()=>{if(m.used)return;m.used=true;receive(m.src,m.from,m.text);},i*250);});
-$('ownBtn').onclick=()=>{const v=$('own').value.trim();if(!v)return;receive('you',$('ownSrc').value==='chat'?'You (family chat)':'You (forwarded email)',v);$('own').value='';};
-$('trip').onchange=e=>{setTrip(e.target.checked);log('Model',`Sam's trip ${e.target.checked?'added':'removed'}; open plans re-checked`);render();};
-$('pCal').onchange=e=>{policy.cal=e.target.checked;render();};
-$('pExt').onchange=e=>{policy.ext=e.target.checked;render();};
-$('pLim').onchange=e=>{policy.limit=+e.target.value;render();};
-seed();render();
+$('nextb').onclick=()=>deliver(SIG[S.next++]);
+$('allb').onclick=()=>{while(S.next<SIG.length){const sg=SIG[S.next++];S.done.unshift({sg,trace:[...sg.run(),...replan()]});settle()}render()};
+$('resetb').onclick=()=>{init();render()};
+$('lim').oninput=e=>{S.limit=+e.target.value;settle();render()};
+$('ext').onchange=e=>{S.allowExt=e.target.checked;settle();render()};
+$('say').onsubmit=e=>{e.preventDefault();const v=$('sayi').value.trim();if(v){custom(v);$('sayi').value=''}};
+init();render();
 </script>
 </body>
 </html>
