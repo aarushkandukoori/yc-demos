@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handoff Radar - a toy detector for agent handoffs in logged-in sessions</title>
+<style>
+:root{--paper:#f6f3ec;--ink:#1d2433;--mute:#6b7280;--line:#ddd6c8;--card:#fffdf8;--hum:#1f7a8c;--agt:#d1495b;--unk:#8a8f98;--gold:#edae49}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--paper);color:var(--ink)}
+header{padding:22px 28px 4px}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+h1 span{color:var(--agt)}
+header p{margin:4px 0 0;color:var(--mute);max-width:900px}
+.steps{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:13px}
+.steps b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:#fff;font-size:11px;margin-right:6px}
+main{display:grid;grid-template-columns:minmax(360px,1fr) minmax(440px,1.2fr);gap:18px;padding:14px 28px 8px}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--mute);margin:0 0 10px;font-weight:600}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+button,select,input{font:inherit}
+.btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:7px 12px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+/* the mock product */
+#app{position:relative;overflow:hidden;padding:0;border:2px solid var(--ink)}
+.appbar{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--ink);color:#fff}
+.appbar .who{font-size:12px;opacity:.85}
+.appbody{padding:14px}
+.appbody label{display:block;font-size:12px;color:var(--mute);margin:8px 0 3px}
+.appbody input,.appbody select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.appbody input:focus,.appbody select:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#submit{margin-top:12px;width:100%}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12.5px}
+th{text-align:left;color:var(--mute);font-weight:500;border-bottom:1px solid var(--line);padding:4px}
+td{padding:5px 4px;border-bottom:1px solid #efe9dd}
+.chip{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;color:#fff}
+.chip.h{background:var(--hum)}.chip.a{background:var(--agt)}.chip.m{background:var(--gold);color:var(--ink)}
+#cursor{position:absolute;left:0;top:0;pointer-events:none;display:none;z-index:5;transition:none}
+#cursor span{position:absolute;left:16px;top:14px;background:var(--agt);color:#fff;font-size:10px;padding:1px 5px;border-radius:4px;white-space:nowrap}
+#cursor.click svg{transform:scale(.8)}
+#confirm{position:absolute;inset:0;background:rgba(29,36,51,.55);display:none;place-items:center;z-index:4}
+#confirm .box{background:#fff;border-radius:10px;padding:16px;max-width:300px}
+#toast{position:absolute;left:14px;right:14px;bottom:12px;padding:8px 12px;border-radius:8px;background:var(--ink);color:#fff;font-size:12.5px;opacity:0;transition:opacity .25s;z-index:6}
+#toast.show{opacity:1}
+/* monitor */
+.verdict{display:flex;align-items:center;gap:14px}
+.pill{font-size:20px;font-weight:700;padding:6px 16px;border-radius:99px;color:#fff;background:var(--unk);min-width:118px;text-align:center}
+.pill.Human{background:var(--hum)}.pill.Agent{background:var(--agt)}
+.vmeta{font-size:13px}
+.vmeta .mute{color:var(--mute)}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.ctl select{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#fff}
+#status{margin-top:8px;font-size:12.5px;color:var(--mute);min-height:18px}
+.meters{display:grid;grid-template-columns:150px 1fr 70px;gap:6px 10px;align-items:center;font-size:12.5px}
+.bar{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--hum),#d9d4c7 50%,var(--agt));position:relative}
+.bar i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--ink);transform:translateX(-2px);transition:left .3s}
+.scale{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mute);grid-column:2}
+canvas{width:100%;height:170px;display:block}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--mute);margin-top:4px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px}
+#stats{margin-top:8px;font-size:12.5px}
+#log{max-height:200px;overflow:auto}
+.ev{display:grid;grid-template-columns:52px 64px 44px 1fr 64px;gap:6px;padding:4px 0;border-bottom:1px solid #efe9dd;font-size:12px}
+.ev .pos{color:var(--agt);font-weight:600}.ev .neg{color:var(--hum);font-weight:600}
+.truth{font-size:10.5px;color:var(--mute);text-align:right}
+pre{margin:0;white-space:pre-wrap;max-height:170px;overflow:auto;background:#f3efe6;border-radius:8px;padding:8px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:700px){.split{grid-template-columns:1fr}}
+footer{padding:6px 28px 26px;color:var(--mute);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Handoff <span>Radar</span></h1>
+  <p>A toy that watches <em>how</em> a logged-in session is being driven, not who is logged in, and flags the moment a person hands the keyboard to an AI agent. The detector never sees who produced an event: it scores motion and timing only.</p>
+  <div class="steps">
+    <div><b>1</b>File an expense yourself in the app below.</div>
+    <div><b>2</b>Press <em>Hand off to agent</em> and keep your mouse outside the app.</div>
+    <div><b>3</b>Move your mouse back into the app to take control again.</div>
+  </div>
+</header>
+
+<main>
+  <div>
+    <section class="card" id="app" aria-label="Mock expense product">
+      <div class="appbar"><strong>Ledgerline · Expenses</strong><span class="who">Dana Okafor · d.okafor@acme.example</span></div>
+      <form class="appbody" id="form" autocomplete="off">
+        <label for="f-vendor">Vendor</label>
+        <input id="f-vendor" name="vendor" placeholder="Who did you pay?">
+        <div class="row2">
+          <div><label for="f-amount">Amount (USD)</label><input id="f-amount" name="amount" inputmode="decimal" placeholder="0.00"></div>
+          <div><label for="f-cat">Category</label>
+            <select id="f-cat" name="cat"><option value="">Choose…</option><option>Meals</option><option>Travel</option><option>Office</option><option>Software</option></select></div>
+        </div>
+        <label for="f-notes">Notes</label>
+        <input id="f-notes" name="notes" placeholder="What was it for?">
+        <button class="btn" id="submit" type="submit">Submit expense</button>
+        <table><thead><tr><th>Vendor</th><th>Amount</th><th>Category</th><th>Filed by (detector)</th></tr></thead><tbody id="rows"></tbody></table>
+      </form>
+      <div id="cursor"><svg width="20" height="22" viewBox="0 0 20 22"><path d="M2 1 L2 18 L6.5 13.5 L9.5 20.5 L12.5 19 L9.5 12.5 L16 12.5 Z" fill="#d1495b" stroke="#fff" stroke-width="1.5"/></svg><span>agent</span></div>
+      <div id="confirm"><div class="box"><strong>Confirm this expense?</strong><p style="font-size:13px;margin:6px 0 12px">The detector thinks an AI agent submitted <span id="cfText"></span> on Dana's account. Your rule says a person has to approve it.</p>
+        <div class="ctl" style="margin:0"><button class="btn" id="cfYes" type="button">Approve</button><button class="btn ghost" id="cfNo" type="button">Discard</button></div></div></div>
+      <div id="toast"></div>
+    </section>
+    <section class="card">
+      <h2>Response rule</h2>
+      <div class="ctl" style="margin-top:0">When the driver is an <strong>agent</strong> and it submits an expense:
+        <select id="policy">
+          <option value="allow">Allow</option>
+          <option value="bill" selected>Allow and bill as an agent seat</option>
+          <option value="confirm">Hold for a person to approve</option>
+          <option value="block">Block</option>
+        </select>
+      </div>
+      <p class="mono" id="seat" style="margin:10px 0 0">Agent seat usage: 0 billable actions · $0.00</p>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>Live verdict · session s_4c1e · identity Dana Okafor</h2>
+      <div class="verdict"><div class="pill" id="pill">Unknown</div>
+        <div class="vmeta"><div id="conf">No actions yet. Click or type in the app.</div><div class="mute" id="pattern"></div></div></div>
+      <div class="ctl">
+        <button class="btn" id="handoff" type="button">Hand off to agent</button>
+        <select id="mode" aria-label="Agent style">
+          <option value="loop">Agent style: screenshot-and-act loop</option>
+          <option value="human">Agent style: humanized pointer + jittered typing</option>
+        </select>
+        <button class="btn ghost" id="reset" type="button">Reset session</button>
+      </div>
+      <div id="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>Handoff detector · two-sided CUSUM over per-action evidence</h2>
+      <canvas id="tl"></canvas>
+      <div class="legend"><span><i style="background:var(--agt)"></i>evidence for agent</span><span><i style="background:var(--hum)"></i>evidence for human</span><span><i style="background:rgba(209,73,91,.25);height:10px"></i>agent actually driving (hidden from the model)</span><span>▲ estimated change point</span></div>
+      <div id="stats" class="mono">No handoff yet.</div>
+    </section>
+
+    <section class="card">
+      <h2>Signals from the last action</h2>
+      <div class="meters" id="meters"></div>
+    </section>
+
+    <div class="split">
+      <section class="card"><h2>Scored actions</h2><div id="log"></div></section>
+      <section class="card"><h2>Webhook payloads</h2><pre class="mono" id="hooks">Nothing sent yet.</pre></section>
+    </div>
+  </div>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Switchfrog. Not affiliated with Switchfrog. All names, numbers and accounts are synthetic, and nothing leaves this page.</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const app = $('#app'), T0 = performance.now();
+const now = () => (performance.now() - T0) / 1000;
+const TH = 3.0, DRIFT = 0.2, CAP = 10;
+const TASKS = [
+  {say: 'file my Harbor Coffee receipt', vendor: 'Harbor Coffee', amount: '42.50', cat: 'Meals', notes: 'team sync'},
+  {say: 'expense the train ticket from Tuesday', vendor: 'Northline Rail', amount: '318.00', cat: 'Travel', notes: 'client visit, Tuesday'},
+  {say: 'log the workshop printing', vendor: 'Pixel Print Shop', amount: '86.20', cat: 'Office', notes: 'workshop handouts'}
+];
+let S, run = null;
+function fresh() {
+  S = {moves: [], actions: [], keys: {}, cusA: 0, cusH: 0, startA: null, startH: null, driver: 'human',
+       truth: 'human', truthLog: [{t: 0, to: 'human'}], detections: [], lastEvt: 0, burstT: null, quiet: 0,
+       feat: {}, seat: S ? S.seat : 0, taskIx: S ? S.taskIx : 0, hooks: [], moveAcc: 0, lastReal: null};
+}
+fresh();
+
+/* ---------- small helpers ---------- */
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const cvOf = a => { const m = mean(a); return m ? Math.sqrt(mean(a.map(x => (x - m) ** 2))) / m : 0; };
+const rand = (a, b) => a + Math.random() * (b - a);
+const ms = s => Math.round(s * 1000) + 'ms';
+const clamp = v => Math.max(0, Math.min(1, v));
+const rel = el => { const r = el.getBoundingClientRect(), a = app.getBoundingClientRect();
+  return {x: r.left - a.left + r.width * rand(.3, .7), y: r.top - a.top + r.height / 2}; };
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('show'), 2600); }
+const status = m => $('#status').textContent = m;
+
+/* ---------- raw signal intake (same path for people and agents) ---------- */
+function touch(t) {
+  if (t - S.lastEvt > 0.8) { S.quiet = t - S.lastEvt; S.burstT = t; }
+  S.lastEvt = t;
+}
+function recordMove(x, y) {
+  const t = now(); touch(t);
+  S.moves.push({t, x, y});
+  while (S.moves.length && S.moves[0].t < t - 6) S.moves.shift();
+}
+function keyAt(name) { const t = now(); touch(t); (S.keys[name] = S.keys[name] || []).push(t); }
+
+/* ---------- scoring: each action becomes a log-likelihood ratio (agent vs human) ---------- */
+function cadence(t, parts) {
+  if (S.burstT == null) return;
+  const lat = t - S.burstT; S.feat.lat = lat;
+  if (S.quiet > 0.8 && lat < 0.45) parts.push([`acted ${ms(lat)} after a ${S.quiet.toFixed(1)}s dead-still pause`, 1.1, 'cad']);
+  else if (lat > 0.9) parts.push(['slow, wandering start after a pause', -0.4]);
+  S.burstT = null;
+}
+function scoreClick(x, y, target) {
+  commitPending(target);
+  const t = now(); touch(t);
+  const parts = [], win = S.moves.filter(m => m.t > t - 0.7), before = S.moves.filter(m => m.t <= t - 0.7).pop();
+  if (win.length < 3) {
+    const d = before ? Math.hypot(before.x - x, before.y - y) : 0;
+    if (d > 30) parts.push([`pointer jumped ${Math.round(d)}px straight onto the target`, 2.0, 'tele']);
+    else if (!before && win.length) parts.push(['pointer appeared on the target with no approach', 1.5, 'tele']);
+    else parts.push(['click from a resting pointer', 0]);
+  } else {
+    let L = 0; const sp = [];
+    for (let i = 1; i < win.length; i++) {
+      const dd = Math.hypot(win[i].x - win[i - 1].x, win[i].y - win[i - 1].y), dt = win[i].t - win[i - 1].t;
+      L += dd; if (dt > 0) sp.push(dd / dt);
+    }
+    const D = Math.hypot(win.at(-1).x - win[0].x, win.at(-1).y - win[0].y);
+    if (L < 20) parts.push(['short adjustment before the click', -0.2]);
+    else {
+      const s = D / L, cv = cvOf(sp); S.feat.straight = s; S.feat.speedcv = cv;
+      parts.push(s > 0.99 ? [`ruler-straight approach (${s.toFixed(3)})`, 1.3, 'kin'] :
+                 s > 0.96 ? [`fairly straight approach (${s.toFixed(3)})`, 0.3] : [`curved approach (${s.toFixed(3)})`, -0.9]);
+      parts.push(cv < 0.2 ? [`constant pointer speed (cv ${cv.toFixed(2)})`, 1.0, 'kin'] :
+                 cv < 0.5 ? [`smooth speed profile (cv ${cv.toFixed(2)})`, 0.3] : [`jerky, human speed profile (cv ${cv.toFixed(2)})`, -0.8]);
+    }
+  }
+  cadence(t, parts);
+  addAction('click', t, parts, target);
+}
+function commitField(name) {
+  const ks = S.keys[name]; delete S.keys[name];
+  if (!ks || ks.length < 4) return;
+  const iv = []; for (let i = 1; i < ks.length; i++) if (ks[i] - ks[i - 1] < 1) iv.push(ks[i] - ks[i - 1]);
+  if (iv.length < 3) return;
+  const m = mean(iv), cv = cvOf(iv), parts = []; S.feat.keycv = cv; S.feat.keyms = m * 1000;
+  if (m < 0.035) parts.push([`${ks.length} keys ${Math.round(m * 1000)}ms apart, faster than any typist`, 1.6, 'key']);
+  else if (cv < 0.12) parts.push([`metronome key rhythm (cv ${cv.toFixed(2)})`, 1.2, 'key']);
+  else if (cv < 0.25) parts.push([`suspiciously even key rhythm (cv ${cv.toFixed(2)})`, 0.4]);
+  else parts.push([`irregular, human key rhythm (cv ${cv.toFixed(2)})`, -0.9]);
+  addAction('type', ks.at(-1), parts, name);
+}
+function commitPending(except) { Object.keys(S.keys).forEach(k => k !== except && commitField(k)); }
+
+/* ---------- change-point detection ---------- */
+function addAction(kind, t, parts, target) {
+  const llr = parts.reduce((a, p) => a + p[1], 0);
+  const pa = S.cusA, ph = S.cusH;
+  S.cusA = Math.min(CAP, Math.max(0, S.cusA + llr - DRIFT));
+  S.cusH = Math.min(CAP, Math.max(0, S.cusH - llr - DRIFT));
+  if (S.cusA === 0) S.startA = null; else if (pa === 0) S.startA = t;
+  if (S.cusH === 0) S.startH = null; else if (ph === 0) S.startH = t;
+  S.actions.push({t, kind, llr, parts, target, truth: S.truth, cusA: S.cusA, cusH: S.cusH});
+  if (S.driver === 'human' && S.cusA > TH) { S.driver = 'agent'; detect('agent', t, S.startA); S.cusH = 0; S.startH = null; }
+  else if (S.driver === 'agent' && S.cusH > TH) { S.driver = 'human'; detect('human', t, S.startH); S.cusA = 0; S.startA = null; }
+  render();
+}
+function detect(to, t, est) {
+  const lastDet = S.detections.at(-1), real = [...S.truthLog].reverse().find(h => h.to === to);
+  const actual = real && (!lastDet || real.t > lastDet.t) ? real.t : null;
+  const n = actual == null ? 0 : S.actions.filter(a => a.t > actual && a.t <= t).length;
+  S.detections.push({to, t, est, actual, n});
+  hook({event: 'session.driver_changed', session: 's_4c1e', identity: 'Dana Okafor', driver: to,
+        confidence: +verdict().conf.toFixed(2), changepoint_t: +(est ?? t).toFixed(2), flagged_t: +t.toFixed(2)});
+}
+function verdict() {
+  const rec = S.actions.slice(-4);
+  if (!rec.length) return {label: 'Unknown', conf: 0.5};
+  const p = 1 / (1 + Math.exp(-rec.reduce((a, x) => a + x.llr, 0)));
+  if (S.driver === 'agent') return {label: p > 0.6 ? 'Agent' : 'Unknown', conf: p};
+  return {label: p < 0.4 ? 'Human' : 'Unknown', conf: 1 - p};
+}
+function hook(obj) {
+  S.hooks.unshift('POST /hooks/driver\n' + JSON.stringify(obj, null, 1));
+  S.hooks = S.hooks.slice(0, 4);
+}
+function setTruth(to) { if (S.truth !== to) { S.truth = to; S.truthLog.push({t: now(), to}); } }
+
+/* ---------- the product's own action, gated by the response rule ---------- */
+function submitExpense() {
+  commitPending();
+  const f = $('#form'), v = {vendor: f.vendor.value.trim(), amount: f.amount.value.trim(), cat: f.cat.value, notes: f.notes.value.trim()};
+  if (!v.vendor || !(+v.amount > 0) || !v.cat) { toast('Vendor, a positive amount and a category are required.'); return 'invalid'; }
+  const vd = verdict(), decision = S.driver === 'agent' ? $('#policy').value : 'allow';
+  hook({event: 'action.submit_expense', session: 's_4c1e', identity: 'Dana Okafor', driver: S.driver,
+        confidence: +vd.conf.toFixed(2), amount_usd: +v.amount, decision});
+  if (decision === 'block') { toast('Blocked: agents cannot submit expenses in this workspace.'); render(); return 'blocked'; }
+  if (decision === 'confirm') { pending = {...v, truth: S.truth}; $('#cfText').textContent = `${v.vendor} ($${(+v.amount).toFixed(2)})`; $('#confirm').style.display = 'grid'; render(); return 'held'; }
+  addRow(v, S.driver, decision === 'bill' ? 'billed' : '');
+  if (decision === 'bill') { S.seat++; toast(`Allowed and billed as an agent seat action ($0.25).`); }
+  else toast('Expense submitted.');
+  f.reset(); render(); return 'ok';
+}
+let pending = null;
+function addRow(v, by, note, truth = S.truth) {
+  const miss = by !== truth ? ' <span class="chip m">truth: ' + truth + '</span>' : '';
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td></td><td>$${(+v.amount).toFixed(2)}</td><td>${v.cat}</td><td><span class="chip ${by === 'agent' ? 'a' : 'h'}">${by}${note ? ' · ' + note : ''}</span>${miss}</td>`;
+  tr.firstChild.textContent = v.vendor;
+  $('#rows').prepend(tr);
+}
+$('#cfYes').onclick = () => { addRow(pending, 'agent', 'approved', pending.truth); $('#form').reset(); $('#confirm').style.display = 'none'; toast('Approved by a person.'); };
+$('#cfNo').onclick = () => { $('#confirm').style.display = 'none'; toast('Discarded.'); };
+
+/* ---------- real human input ---------- */
+function takeover(why) {
+  if (S.truth !== 'agent') return;
+  if (run) run.c = true;
+  setTruth('human'); $('#cursor').style.display = 'none';
+  status(`You took back control (${why}). Watch the blue line climb until the detector agrees.`);
+}
+app.addEventListener('pointermove', e => {
+  const a = app.getBoundingClientRect(), x = e.clientX - a.left, y = e.clientY - a.top;
+  if (S.lastReal) S.moveAcc += Math.hypot(x - S.lastReal.x, y - S.lastReal.y);
+  S.lastReal = {x, y};
+  if (S.truth === 'agent' && S.moveAcc > 80) takeover('mouse moved into the app');
+  if (S.truth === 'human') S.moveAcc = 0;
+  recordMove(x, y);
+});
+app.addEventListener('pointerleave', () => { S.lastReal = null; });
+app.addEventListener('pointerdown', e => {
+  takeover('clicked');
+  const a = app.getBoundingClientRect(), el = e.target.closest('input,select,button');
+  if (el && $('#form').contains(el)) scoreClick(e.clientX - a.left, e.clientY - a.top, el.name || el.id);
+});
+app.addEventListener('keydown', e => {
+  if (!e.isTrusted) return;
+  takeover('typed');
+  if (e.target.name && (e.key.length === 1 || e.key === 'Backspace')) keyAt(e.target.name);
+});
+app.addEventListener('focusout', e => e.target.name && commitField(e.target.name));
+$('#form').addEventListener('submit', e => { e.preventDefault(); submitExpense(); });
+
+/* ---------- the synthetic agent (drives the same DOM, through the same intake) ---------- */
+let curPos = {x: 120, y: 120};
+function showCursor(p, clicking) {
+  const c = $('#cursor'); c.style.display = 'block';
+  c.style.transform = `translate(${p.x - 2}px,${p.y - 1}px)`; c.classList.toggle('click', !!clicking);
+}
+async function moveTo(el, mode, w) {
+  const to = rel(el), from = {...curPos};
+  if (mode === 'loop') { await w(30); curPos = to; showCursor(to); recordMove(to.x, to.y); await w(40); return; }
+  const dur = rand(300, 420), n = Math.round(dur / 16);
+  const c = {x: (from.x + to.x) / 2 + rand(-40, 40), y: (from.y + to.y) / 2 + rand(-40, 40)};
+  for (let i = 1; i <= n; i++) {
+    const u = i / n, e = 0.5 * u + 0.5 * (1 - Math.cos(Math.PI * u)) / 2;
+    const p = {x: (1 - e) ** 2 * from.x + 2 * (1 - e) * e * c.x + e * e * to.x + rand(-1, 1),
+               y: (1 - e) ** 2 * from.y + 2 * (1 - e) * e * c.y + e * e * to.y + rand(-1, 1)};
+    curPos = p; showCursor(p); recordMove(p.x, p.y); await w(16);
+  }
+}
+async function agentClick(el, w) {
+  showCursor(curPos, true); scoreClick(curPos.x, curPos.y, el.name || el.id); el.focus();
+  await w(90); showCursor(curPos, false);
+}
+async function runAgent() {
+  if (run) return;
+  const tok = {c: false}; run = tok;
+  const mode = $('#mode').value, task = TASKS[S.taskIx++ % TASKS.length];
+  const w = async t => { await new Promise(r => setTimeout(r, t)); if (tok.c) throw 'stopped'; };
+  const think = () => w(mode === 'loop' ? rand(1000, 1700) : rand(800, 1400));
+  setTruth('agent'); S.moveAcc = 0; showCursor(curPos); updateButtons();
+  status(`Dana asked an agent: "${task.say}". It is driving her logged-in session now.`);
+  try {
+    for (const [sel, val] of [['#f-vendor', task.vendor], ['#f-amount', task.amount], ['#f-cat', task.cat], ['#f-notes', task.notes]]) {
+      await think(); const el = $(sel); await moveTo(el, mode, w); await agentClick(el, w);
+      if (el.tagName === 'SELECT') { await w(mode === 'loop' ? 60 : rand(250, 400)); el.value = val; continue; }
+      el.value = '';
+      for (const ch of val) { await w(mode === 'loop' ? 14 : rand(60, 110)); el.value += ch; keyAt(el.name); }
+    }
+    await think(); await moveTo($('#submit'), mode, w); await agentClick($('#submit'), w);
+    const r = submitExpense();
+    status({ok: 'Agent finished the task.', blocked: 'Agent was blocked and gave up.', held: 'Agent is waiting for a person to approve.',
+            invalid: 'Agent left an invalid form.'}[r] + ' Move your mouse into the app to take back control.');
+  } catch (e) { if (e !== 'stopped') throw e; }
+  finally { if (run === tok) run = null; updateButtons(); }
+}
+function updateButtons() { $('#handoff').disabled = !!run || S.truth === 'agent'; }
+$('#handoff').onclick = runAgent;
+$('#reset').onclick = () => {
+  if (run) run.c = true; run = null; fresh(); S.seat = 0; S.taskIx = 0; $('#rows').innerHTML = ''; $('#form').reset(); $('#cursor').style.display = 'none';
+  $('#confirm').style.display = 'none'; status('Session reset. Detector state cleared.'); render();
+};
+
+/* ---------- rendering ---------- */
+function render() {
+  const v = verdict(), pill = $('#pill');
+  pill.textContent = v.label; pill.className = 'pill ' + v.label;
+  $('#conf').innerHTML = !S.actions.length ? 'No actions yet. Click or type in the app.' :
+    v.label === 'Unknown' ? `Signal too weak to call (leaning ${S.driver}).` :
+    `Confidence <strong>${v.conf.toFixed(2)}</strong> over the last ${Math.min(4, S.actions.length)} actions.`;
+  const recent = S.actions.slice(-6).flatMap(a => a.parts.map(p => p[2]));
+  $('#pattern').textContent = S.driver !== 'agent' ? 'Driver: a person, judging by motion and rhythm.' :
+    recent.includes('tele') ? 'Pattern: screenshot-and-act loop. The pointer teleports onto targets.' :
+    recent.includes('kin') ? 'Pattern: scripted pointer with machine-straight paths.' :
+    'Pattern: humanized pointer, but the think-then-act cadence gives it away.';
+  const f = S.feat, M = [
+    ['Approach straightness', f.straight, clamp((f.straight - 0.85) / 0.15), x => x.toFixed(3)],
+    ['Pointer speed variation', f.speedcv, clamp(1 - f.speedcv / 0.8), x => 'cv ' + x.toFixed(2)],
+    ['Key rhythm variation', f.keycv, f.keyms < 35 ? 1 : clamp(1 - f.keycv / 0.5), x => 'cv ' + x.toFixed(2)],
+    ['Pause → action latency', f.lat, clamp(1 - (f.lat - 0.05) / 1.0), x => ms(x)]];
+  $('#meters').innerHTML = M.map(([n, raw, pos, fmt]) => `<div>${n}</div><div class="bar">${raw == null ? '' : `<i style="left:${pos * 100}%"></i>`}</div><div class="mono">${raw == null ? '-' : fmt(raw)}</div>`).join('') +
+    '<div></div><div class="scale"><span>human-like</span><span>agent-like</span></div><div></div>';
+  $('#log').innerHTML = S.actions.slice(-12).reverse().map(a => `<div class="ev"><span class="mono">${a.t.toFixed(1)}s</span><span>${a.kind} ${a.target || ''}</span>
+    <span class="mono ${a.llr > 0 ? 'pos' : 'neg'}">${a.llr > 0 ? '+' : ''}${a.llr.toFixed(1)}</span><span>${a.parts.map(p => p[0]).join('; ')}</span>
+    <span class="truth">truth: ${a.truth}</span></div>`).join('') || '<div class="truth" style="text-align:left">Nothing scored yet.</div>';
+  $('#hooks').textContent = S.hooks.join('\n\n') || 'Nothing sent yet.';
+  $('#seat').textContent = `Agent seat usage: ${S.seat} billable action${S.seat === 1 ? '' : 's'} · $${(S.seat * 0.25).toFixed(2)}`;
+  const d = S.detections.at(-1);
+  $('#stats').innerHTML = !d ? 'No handoff flagged yet.' : d.actual == null ?
+    `Flagged ${d.to} at t=${d.t.toFixed(1)}s with no real handoff behind it (false alarm).` :
+    `Real handoff to ${d.to} at t=${d.actual.toFixed(1)}s → flagged at t=${d.t.toFixed(1)}s (${(d.t - d.actual).toFixed(1)}s, ${d.n} action${d.n === 1 ? '' : 's'} later).<br>` +
+    `Estimated change point t=${(d.est ?? d.t).toFixed(1)}s, off by ${Math.abs((d.est ?? d.t) - d.actual).toFixed(1)}s.`;
+  updateButtons();
+}
+function draw() {
+  const c = $('#tl'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const tn = now(), span = 40, t0 = Math.max(0, tn - span), t1 = Math.max(span, tn);
+  const X = t => 30 + (t - t0) / (t1 - t0) * (W - 40), Y = v => H - 20 - v / CAP * (H - 34);
+  g.font = '10.5px ui-monospace,Menlo,monospace';
+  S.truthLog.forEach((s, i) => {
+    if (s.to !== 'agent') return;
+    const a = Math.max(s.t, t0), b = S.truthLog[i + 1] ? S.truthLog[i + 1].t : tn;
+    if (b > t0) { g.fillStyle = 'rgba(209,73,91,.11)'; g.fillRect(X(a), 8, X(b) - X(a), H - 28); }
+  });
+  g.strokeStyle = '#e6e0d3'; g.fillStyle = '#8a8f98'; g.lineWidth = 1;
+  for (let t = Math.ceil(t0 / 10) * 10; t <= t1; t += 10) { g.beginPath(); g.moveTo(X(t), 8); g.lineTo(X(t), H - 20); g.stroke(); g.fillText(t + 's', X(t) - 8, H - 6); }
+  g.setLineDash([4, 4]); g.strokeStyle = '#1d2433'; g.beginPath(); g.moveTo(30, Y(TH)); g.lineTo(W - 10, Y(TH)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#1d2433'; g.fillText('trip', 4, Y(TH) + 3);
+  for (const [k, col] of [['cusA', '#d1495b'], ['cusH', '#1f7a8c']]) {
+    let prev = 0; for (const a of S.actions) if (a.t < t0) prev = a[k];
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(X(t0), Y(prev));
+    for (const a of S.actions) { if (a.t < t0) continue; g.lineTo(X(a.t), Y(prev)); g.lineTo(X(a.t), Y(a[k])); prev = a[k]; }
+    g.lineTo(X(tn), Y(prev)); g.stroke();
+  }
+  for (const a of S.actions) if (a.t >= t0) { g.fillStyle = a.llr > 0 ? '#d1495b' : '#1f7a8c'; g.beginPath(); g.arc(X(a.t), H - 20, 2.5, 0, 7); g.fill(); }
+  for (const d of S.detections) {
+    if (d.t < t0) continue;
+    const col = d.to === 'agent' ? '#d1495b' : '#1f7a8c';
+    g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(d.t), 8); g.lineTo(X(d.t), H - 20); g.stroke();
+    g.fillStyle = col; g.fillText('flagged ' + d.to, Math.min(X(d.t) + 4, W - 90), 18);
+    if (d.est != null && d.est >= t0) { g.beginPath(); g.moveTo(X(d.est), H - 28); g.lineTo(X(d.est) - 5, H - 19); g.lineTo(X(d.est) + 5, H - 19); g.fill(); }
+  }
+  requestAnimationFrame(draw);
+}
+render(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>

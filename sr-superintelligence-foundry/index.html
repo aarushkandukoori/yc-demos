@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anchor Bench - a toy of learning without forgetting</title>
+<style>
+  :root{
+    --paper:#f6f3ec; --ink:#1d1f24; --muted:#6b6e76; --line:#d9d4c7; --card:#fffdf8;
+    --good:#2f7d5b; --bad:#c2452d; --dim:#e9e5da; --accent:#3b4cca; --warm:#b7791f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 18px}
+  header h1{font:600 26px/1.2 ui-serif,Georgia,serif;margin:0 0 6px;letter-spacing:-.01em}
+  header p{margin:0;color:var(--muted);max-width:820px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:18px 0 14px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+  button{font:inherit;padding:7px 13px;border-radius:7px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+  button.ghost{background:transparent;color:var(--ink)}
+  button:disabled{opacity:.4;cursor:default}
+  label{display:flex;align-items:center;gap:7px;color:var(--muted)}
+  input[type=range]{width:120px;accent-color:var(--accent)}
+  .val{color:var(--ink);min-width:44px;display:inline-block}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card h2{font:600 15px/1.3 ui-serif,Georgia,serif;margin:0 0 2px}
+  .card .sub{color:var(--muted);font-size:12.5px;margin-bottom:10px}
+  .stats{display:flex;gap:16px;margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+  .stats b{color:var(--ink);font-size:15px;display:block}
+  .table{display:grid;grid-template-columns:22px repeat(12,1fr);gap:2px;font-size:10.5px}
+  .table div{aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;border-radius:3px}
+  .table .hd{color:var(--muted);font-weight:600}
+  .cell{background:var(--dim);color:#a9a494;cursor:default;position:relative}
+  .cell.ok{color:#fff}
+  .cell.wrong{color:#fff}
+  .cell.fresh{outline:2px solid var(--accent);outline-offset:-2px}
+  .cell.inbuf::after{content:"";position:absolute;top:2px;right:2px;width:5px;height:5px;border-radius:50%;background:var(--warm)}
+  .row3{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:16px;margin-top:16px}
+  canvas{width:100%;height:210px;display:block}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
+  .sw{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px}
+  .list{max-height:228px;overflow:auto;font-size:12.5px}
+  .list .it{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--line)}
+  .tag{font-size:11px;padding:1px 6px;border-radius:9px;border:1px solid var(--line)}
+  .tag.stay{color:var(--warm);border-color:var(--warm)}
+  .tag.out{color:var(--good);border-color:var(--good)}
+  .log{font-size:12px;color:#3b3e45;max-height:228px;overflow:auto;white-space:pre-wrap}
+  .progress{height:4px;background:var(--dim);border-radius:2px;overflow:hidden;flex:1;min-width:120px}
+  .progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .08s}
+  .tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 8px;border-radius:6px;display:none;z-index:9;max-width:240px}
+  .how{margin-top:16px;font-size:13px;color:#3b3e45}
+  .how ol{margin:6px 0 0 18px;padding:0}
+  footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+  @media (max-width:900px){.grid2,.row3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Anchor Bench: teach a tiny network new facts without erasing old ones</h1>
+  <p>Two copies of the same small network first learn the multiplication table up to 6&times;6. Then each update teaches one new number (7, 8, ... 12) using <em>only</em> the new products. The left copy is plain fine-tuning. The right copy makes a frozen copy of itself before each update, regenerates <b>anchors</b> from it (global samples of what it knows, plus local samples next to the surprising new items, never the new items themselves), and adds a KL term that keeps its full output distribution on those anchors close to the frozen copy's. Everything trains live in your browser.</p>
+</header>
+
+<div class="controls">
+  <button id="step">Teach next number</button>
+  <button id="all" class="ghost">Teach all</button>
+  <button id="reset" class="ghost">Reset</button>
+  <label>anchor weight <input id="mult" type="range" min="0" max="4" step="1" value="2"><span class="val mono" id="multV">1&times;</span></label>
+  <label>steps / update <input id="steps" type="range" min="60" max="400" step="20" value="200"><span class="val mono" id="stepsV">200</span></label>
+  <label><input id="gl" type="checkbox" checked> global anchors</label>
+  <label><input id="lc" type="checkbox" checked> local anchors</label>
+  <div class="progress"><i id="bar"></i></div>
+  <span class="mono" id="status" style="color:var(--muted)">ready</span>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h2>Plain fine-tuning</h2>
+    <div class="sub">Trains only on the new products (plus anything still in its buffer).</div>
+    <div class="table" id="tPlain"></div>
+    <div class="stats" id="sPlain"></div>
+  </div>
+  <div class="card">
+    <h2>Anchored to a frozen copy</h2>
+    <div class="sub">Same data and steps, plus &lambda; &middot; KL(frozen &#8214; current) on regenerated anchors.</div>
+    <div class="table" id="tAnch"></div>
+    <div class="stats" id="sAnch"></div>
+  </div>
+</div>
+
+<div class="row3">
+  <div class="card">
+    <h2>Retention over updates</h2>
+    <div class="sub">Accuracy on the original 6&times;6 block, and on each update's new products.</div>
+    <canvas id="chart" width="560" height="210"></canvas>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--accent)"></i>anchored, original block</span>
+      <span><i class="sw" style="background:var(--bad)"></i>plain, original block</span>
+      <span><i class="sw" style="background:repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 7px)"></i>anchored, new</span>
+      <span><i class="sw" style="background:repeating-linear-gradient(90deg,var(--bad) 0 4px,transparent 4px 7px)"></i>plain, new</span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Surprise buffer (anchored)</h2>
+    <div class="sub">Items enter when the model is surprised (bits = &minus;log<sub>2</sub> p). They leave only after passing a recall check once training on them stops.</div>
+    <div class="list" id="buf"><span style="color:var(--muted)">empty - teach a number to fill it</span></div>
+  </div>
+  <div class="card">
+    <h2>Update log</h2>
+    <div class="sub">Frozen copy, anchors and weight &lambda; = known / new &times; dial.</div>
+    <div class="log mono" id="log"></div>
+  </div>
+</div>
+
+<div class="how card">
+  <b>Things to try.</b>
+  <ol>
+    <li>Press <b>Teach all</b> at the default settings. Watch the original block in each copy: plain fine-tuning has nothing holding it in place, the anchored copy does.</li>
+    <li>Reset, set anchor weight to <b>0&times;</b>: the two copies become identical, step for step. Push it to <b>4&times;</b> and watch the tradeoff move: old facts are held harder, so new ones have to fight for their share.</li>
+    <li>Turn off <b>local anchors</b> only. Local anchors share an operand with a surprising new item, so they protect exactly the cells that new gradient pushes on hardest.</li>
+    <li>Hover any cell to see the model's top guesses and confidence.</li>
+  </ol>
+</div>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Superintelligence Foundry. Not affiliated with Superintelligence Foundry. All data is synthetic and the network is a toy; nothing here is their code or their results.</footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+// ---------- core: a tiny MLP with manual backprop ----------
+const N = 12, BASE = 6, D = 24, H = 48;
+const PRODS = [...new Set(Array.from({length:N*N},(_,i)=>(Math.floor(i/N)+1)*(i%N+1)))].sort((x,y)=>x-y);
+const C = PRODS.length, CI = new Map(PRODS.map((p,i)=>[p,i]));
+const CELLS = []; for (let a=1;a<=N;a++) for (let b=a;b<=N;b++) CELLS.push({a,b,y:CI.get(a*b)});
+const cellOf = (a,b) => CELLS.find(c=>c.a===Math.min(a,b)&&c.b===Math.max(a,b));
+
+function rng(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+
+function makeModel(seed){
+  const r = rng(seed), u = (n,s)=>Float64Array.from({length:n},()=>(r()*2-1)*s);
+  return { E:u(13*D,0.6), W1:u(D*H,Math.sqrt(6/(D+H))), c1:new Float64Array(H), W2:u(H*C,Math.sqrt(6/(H+C))), c2:new Float64Array(C) };
+}
+const clone = P => Object.fromEntries(Object.entries(P).map(([k,v])=>[k,v.slice()]));
+
+function forward(P,a,b){
+  const h0 = new Float64Array(D), h1 = new Float64Array(H), z = new Float64Array(C);
+  for (let i=0;i<D;i++) h0[i] = Math.tanh(P.E[a*D+i]+P.E[b*D+i]);
+  for (let j=0;j<H;j++){ let s=P.c1[j]; for (let i=0;i<D;i++) s+=h0[i]*P.W1[i*H+j]; h1[j]=Math.tanh(s); }
+  let m=-Infinity;
+  for (let k=0;k<C;k++){ let s=P.c2[k]; for (let j=0;j<H;j++) s+=h1[j]*P.W2[j*C+k]; z[k]=s; if(s>m)m=s; }
+  let Z=0; for (let k=0;k<C;k++){ z[k]=Math.exp(z[k]-m); Z+=z[k]; }
+  for (let k=0;k<C;k++) z[k]/=Z;
+  return {h0,h1,p:z};
+}
+
+function backward(P,G,a,b,f,g){ // g = dLoss/dlogits
+  const dh1 = new Float64Array(H), dh0 = new Float64Array(D);
+  for (let j=0;j<H;j++){ let s=0; for (let k=0;k<C;k++){ G.W2[j*C+k]+=f.h1[j]*g[k]; s+=P.W2[j*C+k]*g[k]; } dh1[j]=s*(1-f.h1[j]*f.h1[j]); }
+  for (let k=0;k<C;k++) G.c2[k]+=g[k];
+  for (let i=0;i<D;i++){ let s=0; for (let j=0;j<H;j++){ G.W1[i*H+j]+=f.h0[i]*dh1[j]; s+=P.W1[i*H+j]*dh1[j]; } dh0[i]=s*(1-f.h0[i]*f.h0[i]); }
+  for (let j=0;j<H;j++) G.c1[j]+=dh1[j];
+  for (let i=0;i<D;i++){ G.E[a*D+i]+=dh0[i]; G.E[b*D+i]+=dh0[i]; }
+}
+
+// batch items: {a,b,w, y (hard label) | q (soft target from the frozen copy)}
+function makeTrainer(P,batch,lr){
+  const m = {}, v = {}; for (const k in P){ m[k]=new Float64Array(P[k].length); v[k]=new Float64Array(P[k].length); }
+  let t = 0;
+  return function step(){
+    const G = {}; for (const k in P) G[k]=new Float64Array(P[k].length);
+    for (const it of batch){
+      const f = forward(P,it.a,it.b), g = new Float64Array(C);
+      for (let k=0;k<C;k++) g[k] = it.w*(f.p[k] - (it.q ? it.q[k] : (k===it.y?1:0)));
+      backward(P,G,it.a,it.b,f,g);
+    }
+    t++; const b1=0.9,b2=0.999,c1=1-Math.pow(b1,t),c2=1-Math.pow(b2,t);
+    for (const k in P){ const p=P[k],g=G[k],mk=m[k],vk=v[k];
+      for (let i=0;i<p.length;i++){ mk[i]=b1*mk[i]+(1-b1)*g[i]; vk[i]=b2*vk[i]+(1-b2)*g[i]*g[i]; p[i]-=lr*(mk[i]/c1)/(Math.sqrt(vk[i]/c2)+1e-8); } }
+  };
+}
+
+const predict = (P,c) => forward(P,c.a,c.b).p;
+const correct = (P,c) => { const p=predict(P,c); let am=0; for(let k=1;k<C;k++) if(p[k]>p[am]) am=k; return am===c.y && p[c.y]>0.5; };
+const acc = (P,cs) => cs.length ? cs.filter(c=>correct(P,c)).length/cs.length : 0;
+const klFrozen = (P,F,cs) => cs.reduce((s,c)=>{ const q=predict(F,c),p=predict(P,c); let k=0; for(let i=0;i<C;i++) if(q[i]>1e-12) k+=q[i]*Math.log(q[i]/p[i]); return s+k; },0)/Math.max(1,cs.length);
+
+// ---------- the learner: buffer + frozen copy + anchors ----------
+const MULTS = [0,0.5,1,2,4];
+function makeLearner(P,anchored){ return {P, anchored, buffer:[], known:CELLS.filter(c=>c.b<=BASE), hist:[]}; }
+
+function* runUpdate(L, n, opts, seed){
+  const r = rng(seed);
+  const fresh = CELLS.filter(c=>c.b===n);
+  // 1. surprise: what does the model currently believe about the new items?
+  for (const c of fresh){
+    const p = predict(L.P,c)[c.y], bits = -Math.log2(Math.max(p,1e-12));
+    if (bits > 1 && !L.buffer.some(x=>x.c===c)) L.buffer.push({c, bits, n, status:'stay'});
+  }
+  const train = L.buffer.filter(x=>x.status==='stay').map(x=>x.c);
+  const batch = train.map(c=>({a:c.a,b:c.b,y:c.y,w:1/train.length}));
+  let info = {n, nTrain:train.length, g:0, l:0, lambda:0};
+  if (L.anchored && opts.mult>0 && (opts.global||opts.local)){
+    const F = clone(L.P);                       // 2. frozen copy, made fresh before every update
+    const isNew = new Set(train);
+    const known = L.known.filter(c=>!isNew.has(c));
+    const anchors = [];
+    if (opts.global) for (let i=0;i<24;i++) anchors.push(known[Math.floor(r()*known.length)]);
+    if (opts.local) for (const s of train){      // 3. local anchors: share an operand with a surprise, never the item itself
+      const near = known.filter(c=>c.a===s.a||c.b===s.a||c.a===s.b||c.b===s.b);
+      for (let i=0;i<3 && near.length;i++) anchors.push(near[Math.floor(r()*near.length)]);
+    }
+    const lambda = (known.length/Math.max(1,train.length))*opts.mult;   // known share vs new share
+    for (const c of anchors) batch.push({a:c.a,b:c.b,q:predict(F,c),w:lambda/anchors.length});
+    info = {...info, g:opts.global?24:0, l:anchors.length-(opts.global?24:0), lambda, F, anchors};
+  }
+  const step = makeTrainer(L.P,batch,0.01);
+  for (let s=1;s<=opts.steps;s++){ step(); if (s%20===0) yield s/opts.steps; }
+  // 4. exit check: an item leaves the buffer only if recalled with no further training on it
+  for (const x of L.buffer) if (x.status==='stay' && correct(L.P,x.c)) { x.status='out'; x.left=n; }
+  for (const x of L.buffer) if (x.status==='out' && !correct(L.P,x.c)) { x.status='stay'; x.bits=-Math.log2(Math.max(predict(L.P,x.c)[x.c.y],1e-12)); }
+  L.known = CELLS.filter(c=>c.b<=n);
+  info.kl = info.F ? klFrozen(L.P,info.F,info.anchors) : null;
+  L.hist.push({n, orig:acc(L.P,CELLS.filter(c=>c.b<=BASE)), fresh:acc(L.P,fresh), all:acc(L.P,L.known)});
+  L.last = info;
+}
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+let plain, anch, nextN, busy = false, seedBase = 7, runId = 0, allTimer = null;
+
+function pretrain(){
+  const P = makeModel(42), base = CELLS.filter(c=>c.b<=BASE);
+  const step = makeTrainer(P, base.map(c=>({a:c.a,b:c.b,y:c.y,w:1/base.length})), 0.02);
+  for (let i=0;i<500;i++) step();
+  return P;
+}
+function reset(){
+  const P = pretrain();
+  plain = makeLearner(clone(P),false); anch = makeLearner(clone(P),true);
+  for (const L of [plain,anch]) L.hist.push({n:BASE, orig:acc(L.P,CELLS.filter(c=>c.b<=BASE)), fresh:null, all:acc(L.P,L.known)});
+  nextN = BASE+1; $('log').textContent = `pretrained both copies on 1..${BASE} (21 facts) - identical weights\n`;
+  render(); $('bar').style.width='0'; $('status').textContent='ready';
+}
+
+function render(){
+  for (const [L,el,st] of [[plain,'tPlain','sPlain'],[anch,'tAnch','sAnch']]){
+    const t = $(el); t.innerHTML = '<div></div>';
+    for (let j=1;j<=N;j++) t.insertAdjacentHTML('beforeend',`<div class="hd">${j}</div>`);
+    const taughtMax = nextN-1, bufSet = new Set(L.buffer.filter(x=>x.status==='stay').map(x=>x.c));
+    for (let i=1;i<=N;i++){
+      t.insertAdjacentHTML('beforeend',`<div class="hd">${i}</div>`);
+      for (let j=1;j<=N;j++){
+        const c = cellOf(i,j), p = predict(L.P,c); let am=0; for(let k=1;k<C;k++) if(p[k]>p[am]) am=k;
+        const taught = c.b<=taughtMax, ok = am===c.y && p[c.y]>0.5;
+        const d = document.createElement('div'); d.className='cell';
+        if (taught){ d.classList.add(ok?'ok':'wrong'); const a=0.35+0.65*(ok?p[c.y]:1-p[c.y]); d.style.background = ok?`rgba(47,125,91,${a})`:`rgba(194,69,45,${a})`; d.textContent = PRODS[am]; }
+        if (c.b===taughtMax && taughtMax>BASE) d.classList.add('fresh');
+        if (bufSet.has(c)) d.classList.add('inbuf');
+        d.onmousemove = e => showTip(e,c,p); d.onmouseleave = () => $('tip').style.display='none';
+        t.appendChild(d);
+      }
+    }
+    const h = L.hist[L.hist.length-1];
+    $(st).innerHTML = `<span><b>${Math.round(h.orig*100)}%</b>original 6&times;6</span><span><b>${h.fresh==null?'-':Math.round(h.fresh*100)+'%'}</b>last new number</span><span><b>${Math.round(h.all*100)}%</b>all taught</span><span><b>${L.buffer.filter(x=>x.status==='stay').length}</b>in buffer</span>`;
+  }
+  renderBuffer(); drawChart();
+  $('step').disabled = $('all').disabled = busy || nextN>N;
+}
+
+function showTip(e,c,p){
+  const top = [...p].map((v,k)=>[v,k]).sort((x,y)=>y[0]-x[0]).slice(0,3);
+  const tip = $('tip'); tip.style.display='block'; tip.style.left=(e.clientX+12)+'px'; tip.style.top=(e.clientY+12)+'px';
+  tip.innerHTML = `<b>${c.a} &times; ${c.b} = ${c.a*c.b}</b><br>` + top.map(([v,k])=>`${PRODS[k]} <span style="opacity:.7">p=${v.toFixed(2)}</span>`).join('<br>');
+}
+
+function renderBuffer(){
+  const items = [...anch.buffer].sort((x,y)=>(x.status===y.status?y.bits-x.bits:(x.status==='stay'?-1:1)));
+  $('buf').innerHTML = items.length ? items.map(x=>`<div class="it"><span class="mono">${x.c.a}&times;${x.c.b}=${x.c.a*x.c.b}</span><span class="mono" style="color:var(--muted)">${x.bits.toFixed(1)} bits</span><span class="tag ${x.status}">${x.status==='stay'?'stays':'left @'+x.left}</span></div>`).join('')
+    : '<span style="color:var(--muted)">empty - teach a number to fill it</span>';
+}
+
+function drawChart(){
+  const cv = $('chart'), dpr = window.devicePixelRatio||1, W = cv.clientWidth, Hh = cv.clientHeight;
+  cv.width = W*dpr; cv.height = Hh*dpr; const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,Hh);
+  const L=34,R=10,T=10,B=24, x = n => L+(n-BASE)/(N-BASE)*(W-L-R), y = v => T+(1-v)*(Hh-T-B);
+  g.font='11px ui-monospace,Menlo,monospace'; g.fillStyle='#6b6e76'; g.strokeStyle='#e4dfd2'; g.lineWidth=1;
+  for (let v=0;v<=1;v+=0.25){ g.beginPath(); g.moveTo(L,y(v)); g.lineTo(W-R,y(v)); g.stroke(); g.fillText(Math.round(v*100)+'%',2,y(v)+4); }
+  for (let n=BASE;n<=N;n++) g.fillText(n===BASE?'base':'+'+n, x(n)-(n===BASE?12:9), Hh-6);
+  const line = (hist,key,color,dash) => { const pts = hist.filter(h=>h[key]!=null); if(!pts.length) return;
+    g.strokeStyle=color; g.fillStyle=color; g.lineWidth=2; g.setLineDash(dash?[5,4]:[]); g.beginPath();
+    pts.forEach((h,i)=> i?g.lineTo(x(h.n),y(h[key])):g.moveTo(x(h.n),y(h[key]))); g.stroke(); g.setLineDash([]);
+    for (const h of pts){ g.beginPath(); g.arc(x(h.n),y(h[key]),2.6,0,7); g.fill(); } };
+  line(plain.hist,'orig','#c2452d',false); line(anch.hist,'orig','#3b4cca',false);
+  line(plain.hist,'fresh','#c2452d',true); line(anch.hist,'fresh','#3b4cca',true);
+}
+
+function opts(){ return {mult:MULTS[+$('mult').value], steps:+$('steps').value, global:$('gl').checked, local:$('lc').checked}; }
+
+function teach(then){
+  if (busy || nextN>N) return; busy = true; render();
+  const my = runId, n = nextN, o = opts(), gp = runUpdate(plain,n,o,seedBase+n), ga = runUpdate(anch,n,o,seedBase+n);
+  $('status').textContent = `teaching ${n}...`;
+  (function tick(){
+    if (my !== runId) return;                   // a reset happened: drop this run
+    const a = gp.next(), b = ga.next();
+    if (!a.done) $('bar').style.width = (a.value*100)+'%';
+    if (a.done && b.done){
+      nextN++; busy = false; const i = anch.last, hp = plain.hist.at(-1), ha = anch.hist.at(-1);
+      $('log').textContent += `\n#${n-BASE} new number ${n}: ${i.nTrain} items from buffer\n` +
+        (i.lambda ? `  frozen copy made; anchors: ${i.g} global + ${i.l} local\n  λ = ${(i.lambda/o.mult).toFixed(1)} × ${o.mult} = ${i.lambda.toFixed(1)}; KL after = ${i.kl.toFixed(3)}\n` : `  anchors off (plain update)\n`) +
+        `  original block: plain ${Math.round(hp.orig*100)}%  anchored ${Math.round(ha.orig*100)}%\n`;
+      $('log').scrollTop = 1e9; $('status').textContent = nextN>N ? 'table complete' : 'ready';
+      render(); if (then) then(); return;
+    }
+    if (Math.random()<0.5) render();
+    setTimeout(tick,0);
+  })();
+}
+function teachAll(){ const my = runId; teach(()=>{ if (nextN<=N) allTimer = setTimeout(()=>{ if (my===runId) teachAll(); },120); }); }
+
+$('step').onclick = () => teach();
+$('all').onclick = teachAll;
+$('reset').onclick = () => { runId++; clearTimeout(allTimer); busy = false; reset(); };
+$('mult').oninput = () => $('multV').textContent = MULTS[+$('mult').value]+'×';
+$('steps').oninput = () => $('stepsV').textContent = $('steps').value;
+window.onresize = drawChart;
+reset();
+</script>
+</body>
+</html>

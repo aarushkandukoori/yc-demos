@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proofline - a toy label and claims reviewer</title>
+<style>
+:root{--paper:#f2efe7;--ink:#1c1f22;--mute:#6d6b63;--line:#d9d2c3;--card:#fffdf8;--acc:#23405a;
+  --critical:#b42318;--high:#c2410c;--medium:#9a6b00;--low:#52606d;--ok:#2f6b3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:16px 22px 10px}
+header h1{font:600 21px/1 Georgia,"Times New Roman",serif;margin:0}
+header p{margin:0;color:var(--mute);max-width:760px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+button{font:inherit;cursor:pointer;border:1px solid var(--ink);background:var(--card);color:var(--ink);border-radius:5px;padding:4px 10px}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button:hover{filter:brightness(.95)}
+#portfolio{display:flex;gap:10px;padding:4px 22px 14px;flex-wrap:wrap}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:220px;cursor:pointer;text-align:left;position:relative}
+.pcard.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.pcard b{display:block;font-size:14px}
+.pcard small{color:var(--mute)}
+.bar{height:5px;border-radius:3px;background:#e6e0d3;margin:7px 0 5px;overflow:hidden}
+.bar i{display:block;height:100%;transition:width .35s}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{font-size:11px;padding:1px 6px;border-radius:9px;color:#fff;font-weight:600}
+.delta{position:absolute;top:-8px;right:8px;background:var(--critical);color:#fff;font-size:11px;padding:1px 7px;border-radius:9px;animation:pop 2.4s forwards}
+@keyframes pop{0%{transform:scale(.6)}10%{transform:scale(1.1)}20%,80%{transform:scale(1);opacity:1}100%{opacity:0}}
+main{display:grid;grid-template-columns:minmax(290px,1fr) minmax(320px,1.05fr) minmax(320px,1fr);gap:14px;padding:0 22px 16px;align-items:start}
+@media(max-width:1150px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+.panel h2{font:600 12px/1 system-ui;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+label.f{display:block;font-size:12px;color:var(--mute);margin:9px 0 3px}
+input,textarea,select{width:100%;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:5px;padding:5px 7px;background:#fff;color:var(--ink)}
+textarea{resize:vertical;min-height:54px}
+table.ft{width:100%;border-collapse:collapse}
+table.ft td{padding:2px}
+table.ft input{padding:3px 5px}
+.x{border:none;background:none;color:var(--mute);padding:0 4px}
+.label{border:2px solid var(--ink);background:#fff;padding:16px;border-radius:3px}
+.lb-id{font:700 20px/1.2 Georgia,serif;margin-bottom:6px}
+.lb-claims{white-space:pre-line;font-weight:600;margin:6px 0 10px}
+.lb-net{font-size:12px;margin-bottom:10px}
+.facts{border:1.5px solid #000;padding:4px 6px;max-width:300px;font-size:12px;margin-bottom:10px}
+.facts .t{font:900 20px/1.1 "Helvetica Neue",Arial,sans-serif;border-bottom:6px solid #000;padding-bottom:3px}
+.facts .r{display:flex;justify-content:space-between;border-bottom:1px solid #000;padding:2px 3px}
+.facts .r:last-child{border-bottom:none}
+.facts .r.flag{outline:2px solid var(--c);outline-offset:-1px;background:color-mix(in srgb,var(--c) 10%,#fff)}
+.lb-small{font-size:12px;margin:5px 0}
+.lb-disc{font-size:11px;border:1px solid #000;padding:4px 6px;margin-top:8px}
+.social{margin-top:12px;border:1px dashed var(--line);border-radius:8px;padding:10px;background:#faf8f2}
+.social .h{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+mark{background:color-mix(in srgb,var(--c) 18%,transparent);border-bottom:2px solid var(--c);color:inherit;cursor:pointer;padding:0 1px}
+mark.flash,.finding.flash,.facts .r.flash{animation:flash 1.2s}
+@keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--c)}100%{box-shadow:0 0 0 0 transparent}}
+.score{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.score .n{font:700 30px/1 Georgia,serif}
+.finding{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#fff}
+.finding .top{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.finding .t{font-weight:600}
+.finding .cite{font-size:11.5px;color:var(--acc);margin:3px 0}
+.finding .d{color:#3b3d40;font-size:13px}
+.finding .acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.finding .acts button{font-size:12px;padding:2px 8px}
+.empty{padding:18px;text-align:center;color:var(--ok);border:1px dashed var(--ok);border-radius:6px}
+.rules label{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid #eee8db;font-size:13px;cursor:pointer}
+.rules input{width:auto;margin-top:3px}
+.rules .cite{font-size:11px;color:var(--mute)}
+.rules .hits{margin-left:auto;font-size:11px;color:var(--mute);white-space:nowrap}
+.tag{font-size:10px;background:#efe4c8;color:#6b4e00;padding:1px 5px;border-radius:4px;margin-left:4px}
+.log{font-size:12px;max-height:170px;overflow:auto;margin:0;padding-left:16px}
+.log li{margin-bottom:3px}
+.lower{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;padding:0 22px 16px}
+@media(max-width:900px){.lower{grid-template-columns:1fr}}
+footer{padding:14px 22px 26px;color:var(--mute);font-size:12.5px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Proofline</h1>
+  <p>A toy reviewer for food and supplement labels. Edit a product record on the left; every finding on the right cites the rule it comes from, and most can be fixed in one click. All products and companies below are fictional.</p>
+</header>
+<div id="portfolio"></div>
+<main>
+  <section class="panel" id="editor"></section>
+  <section class="panel"><h2>Label proof <span class="mono" style="text-transform:none;letter-spacing:0">click a highlight</span></h2><div id="proof"></div></section>
+  <section class="panel"><h2>Findings <span><button id="fixall" class="primary">Apply all safe fixes</button></span></h2><div id="findings"></div></section>
+</main>
+<div class="lower">
+  <section class="panel"><h2>Rule set <span style="text-transform:none;letter-spacing:0">toggle a rule, every product re-checks</span></h2><div class="rules" id="rules"></div></section>
+  <section class="panel"><h2>Audit trail</h2><ol class="log" id="log" reversed></ol></section>
+</div>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Truli. Not affiliated with Truli. Toy rule set for illustration only, not legal or regulatory advice. All products, brands and data are synthetic.</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SEV = {critical:{w:30,c:'var(--critical)'}, high:{w:15,c:'var(--high)'}, medium:{w:6,c:'var(--medium)'}, low:{w:2,c:'var(--low)'}};
+const ORDER = ['critical','high','medium','low'];
+const DISCLAIMER = n => `${n > 1 ? 'These statements have' : 'This statement has'} not been evaluated by the Food and Drug Administration. This product is not intended to diagnose, treat, cure, or prevent any disease.`;
+
+const SAMPLES = [
+  {name:'Stillwater Calm Gummies', type:'supplement', identity:'Calm Gummies', panel:'Nutrition Facts',
+   claims:'Supports a relaxed mood\nClinically proven to relieve anxiety\nExcellent source of Vitamin D\nSugar free',
+   facts:[{n:'Calories',amt:'47',unit:'',dv:''},{n:'Total Sugars',amt:'2',unit:'g',dv:''},{n:'Vitamin D',amt:'2',unit:'mcg',dv:'10'},{n:'Magnesium',amt:'40',unit:'mg',dv:'10'}],
+   ingredients:'Tapioca syrup, cane sugar, pectin, magnesium citrate, L-theanine, citric acid, natural cherry flavor, carnauba wax',
+   contains:'', netQty:'60 gummies', mfr:'Distributed by Stillwater Botanicals, Sampletown, ST 00000', disclaimer:'',
+   caption:'Stressed? These gummies treat anxiety in 20 minutes. Our FDA approved formula, now in sour cherry.'},
+  {name:'Ridgeline Protein Bar', type:'food', identity:'Chocolate Peanut Protein Bar', panel:'Nutrition Facts',
+   claims:'High in protein\nGood source of fiber\nAll natural\nLow sodium',
+   facts:[{n:'Calories',amt:'212',unit:'',dv:''},{n:'Sodium',amt:'180',unit:'mg',dv:'8'},{n:'Dietary Fiber',amt:'2',unit:'g',dv:'7'},{n:'Total Sugars',amt:'6',unit:'g',dv:''},{n:'Protein',amt:'20',unit:'g',dv:'40'}],
+   ingredients:'Peanuts, whey protein isolate, chicory root fiber, cocoa, sesame seeds, sucralose, sea salt, artificial vanilla flavor',
+   contains:'Contains: Peanuts', netQty:'Net Wt 2.1 oz (60 g)', mfr:'', disclaimer:'',
+   caption:'Doctor recommended fuel for long rides. Grab a box before the weekend.'},
+  {name:'Fieldnote Daily Greens', type:'supplement', identity:'Daily Greens Powder Dietary Supplement', panel:'Supplement Facts',
+   claims:'Supports healthy digestion\nGood source of Vitamin C',
+   facts:[{n:'Calories',amt:'15',unit:'',dv:''},{n:'Total Sugars',amt:'1',unit:'g',dv:''},{n:'Vitamin C',amt:'18',unit:'mg',dv:'20'}],
+   ingredients:'Organic spirulina, organic barley grass, apple pectin, inulin, natural flavor, monk fruit extract',
+   contains:'', netQty:'', mfr:'Manufactured for Fieldnote Nutrition, Sampletown, ST 00000', disclaimer:DISCLAIMER(1),
+   caption:'Supports healthy digestion. Clinically shown to beat bloating by day three.'}
+];
+
+const RULES = [
+  {id:'disease', name:'Disease claims', cite:'21 U.S.C. 343(r)(6); 21 CFR 101.93(g); 21 CFR 101.14', on:true},
+  {id:'fda', name:'"FDA approved" representations', cite:'21 U.S.C. 343(a)(1)', on:true},
+  {id:'sfdisc', name:'Structure/function disclaimer + symbol', cite:'21 CFR 101.93(c)-(d)', on:true},
+  {id:'identity', name:'Statement of identity', cite:'21 CFR 101.3', on:true},
+  {id:'panel', name:'Facts panel title matches product type', cite:'21 CFR 101.9(d); 21 CFR 101.36', on:true},
+  {id:'ncc', name:'Nutrient content claims vs. %DV', cite:'21 CFR 101.54(b)-(c)', on:true},
+  {id:'sugar', name:'"Sugar free" threshold', cite:'21 CFR 101.60(c)(1)', on:true},
+  {id:'sodium', name:'"Low sodium" threshold', cite:'21 CFR 101.61(b)(4)', on:true},
+  {id:'cal', name:'Calorie rounding', cite:'21 CFR 101.9(c)(1)', on:true},
+  {id:'allergen', name:'Major food allergens (incl. sesame)', cite:'21 U.S.C. 343(w); FASTER Act of 2021', on:true},
+  {id:'subst', name:'Claim substantiation (marketing)', cite:'FTC Act s.5, 15 U.S.C. 45', on:true},
+  {id:'netqty', name:'Net quantity of contents', cite:'21 CFR 101.105', on:true},
+  {id:'mfr', name:'Name and place of business', cite:'21 CFR 101.5', on:true},
+  {id:'natural', name:'"Natural" vs. synthetic ingredients', cite:'Hypothetical rule: FDA has never formally defined "natural"', on:false, hypo:true}
+];
+const on = id => RULES.find(r => r.id === id).on;
+
+const VERBS = 'cures?|cured|treats?|treating|prevents?|preventing|heals?|reverses?|relieves?|fights?|eliminates?';
+const DISEASES = [
+  {re:'anxiety|panic attacks?', sf:['Supports a sense of calm*','support a sense of calm']},
+  {re:'depression', sf:['Supports a positive mood*','support a positive mood']},
+  {re:'insomnia', sf:['Supports restful sleep*','support restful sleep']},
+  {re:'colds?|flu|infections?|covid(?:-19)?', sf:['Supports immune function*','support immune function']},
+  {re:'arthritis|joint pain', sf:['Supports joint comfort*','support joint comfort']},
+  {re:'high blood pressure|hypertension', sf:['Supports healthy circulation*','support healthy circulation']},
+  {re:'diabetes', sf:['Supports healthy glucose metabolism*','support healthy glucose metabolism']},
+  {re:"cancer|tumou?rs?|alzheimer'?s|heart disease", sf:null}
+].map(d => ({...d, rx:new RegExp(`\\b(?:${VERBS})\\b[^.\\n!?]{0,30}?\\b(?:${d.re})\\b`, 'gi')}));
+const SF_VERB = /\b(supports?|promotes?|maintains?|boosts?|helps?|enhances?|nourish(?:es)?)\b/i;
+const ALLERGENS = [
+  ['Milk', /\b(milk|whey|casein(ate)?|butter|cream|lactose)\b/i, ['milk']],
+  ['Eggs', /\beggs?\b/i, ['egg']],
+  ['Fish', /\b(fish|anchovy|cod|salmon|tuna)\b/i, ['fish','anchovy','cod','salmon','tuna']],
+  ['Crustacean shellfish', /\b(shrimp|crab|lobster)\b/i, ['shellfish','shrimp','crab','lobster']],
+  ['Tree nuts', /\b(almonds?|cashews?|walnuts?|pecans?|pistachios?|hazelnuts?)\b/i, ['tree nut','almond','cashew','walnut','pecan','pistachio','hazelnut']],
+  ['Peanuts', /\bpeanuts?\b/i, ['peanut']],
+  ['Wheat', /\bwheat\b/i, ['wheat']],
+  ['Soy', /\bsoy(beans?| lecithin)?\b/i, ['soy']],
+  ['Sesame', /\bsesame\b/i, ['sesame']]
+];
+const SUBST = /\b(clinically (?:proven|shown)|scientifically proven|doctor recommended|guaranteed results|#1 recommended)\b/gi;
+const SYNTHETIC = /\b(sucralose|aspartame|acesulfame(?: potassium)?|artificial [a-z]+ flavou?r|artificial flavou?rs?|red 40|yellow [56]|blue 1)\b/i;
+
+const lines = s => s.split('\n');
+const tidy = s => lines(s).map(l => l.replace(/\s{2,}/g, ' ').trim()).filter(Boolean).join('\n');
+const num = r => parseFloat(r && r.amt);
+const row = (p, rx) => p.facts.find(r => rx.test(r.n));
+function setLine(p, hit, repl){
+  const L = lines(p.claims), i = L.findIndex(l => l.includes(hit));
+  if (i < 0) return;
+  if (repl == null) L.splice(i, 1); else L[i] = repl;
+  p.claims = L.join('\n');
+}
+const dropSentence = (s, hit) => s.split(/(?<=[.!?])\s+/).filter(x => !x.includes(hit)).join(' ');
+
+function scan(p){
+  const out = []; let k = 0;
+  const add = f => out.push({id:`f${k++}`, ...f});
+  const texts = ['claims','caption'];
+
+  if (on('disease')) for (const f of texts) for (const d of DISEASES) {
+    for (const m of p[f].matchAll(d.rx)) {
+      const hit = m[0], supp = p.type === 'supplement';
+      add({rule:'disease', sev:'critical', field:f, match:hit, title: supp ? 'Disease claim on a dietary supplement' : 'Unauthorized health claim',
+        cite: supp ? '21 U.S.C. 343(r)(6); 21 CFR 101.93(g)' : '21 CFR 101.14',
+        detail:`"${hit}" says the product treats or prevents a disease. ${supp ? 'Supplements may only make structure/function claims.' : 'Foods need an authorized health claim for this.'}`,
+        fixLabel: d.sf ? `Rewrite as "${d.sf[0].replace('*','')}"` : 'Remove claim',
+        fix: f === 'claims' ? () => setLine(p, hit, d.sf ? d.sf[0] : null)
+                            : () => { p.caption = d.sf ? p.caption.replace(hit, d.sf[1]) : dropSentence(p.caption, hit); }});
+    }
+  }
+  if (on('fda')) for (const f of texts) for (const m of p[f].matchAll(/\bFDA[- ]approved\b/gi))
+    add({rule:'fda', sev:'critical', field:f, match:m[0], title:'Implies FDA approval', cite:'21 U.S.C. 343(a)(1)',
+      detail:'FDA does not approve dietary supplements or food labels before sale, so this is false or misleading.',
+      fixLabel:'Remove sentence', fix:() => { p[f] = f === 'claims' ? tidy(p.claims.replace(m[0], '')) : dropSentence(p.caption, m[0]); }});
+
+  const L = lines(p.claims).filter(l => l.trim());
+  if (on('sfdisc') && p.type === 'supplement') {
+    const sf = L.filter(l => SF_VERB.test(l));
+    const d = p.disclaimer.toLowerCase();
+    const ok = d.includes('not been evaluated by the food and drug administration') && d.includes('not intended to diagnose, treat, cure, or prevent any disease');
+    const link = () => { p.claims = lines(p.claims).map(l => SF_VERB.test(l) && !l.trim().endsWith('*') ? l.trim() + '*' : l).join('\n'); };
+    if (sf.length && !ok) add({rule:'sfdisc', sev:'high', field:'claims', match:sf[0], title:'Structure/function claim without the required disclaimer', cite:'21 CFR 101.93(c)',
+      detail:`${sf.length} structure/function claim(s) on the label, but the FDA disclaimer is missing or incomplete.`,
+      fixLabel:'Add disclaimer + link with *', fix:() => { link(); p.disclaimer = DISCLAIMER(lines(p.claims).filter(l => SF_VERB.test(l)).length); }});
+    else if (ok) for (const l of sf.filter(l => !l.trim().endsWith('*')))
+      add({rule:'sfdisc', sev:'low', field:'claims', match:l.trim(), title:'Claim not linked to the disclaimer by a symbol', cite:'21 CFR 101.93(d)',
+        detail:'Each structure/function statement needs a symbol (e.g. *) that points to the disclaimer.', fixLabel:'Add *', fix:link});
+  }
+  if (on('identity')) {
+    if (p.type === 'supplement' && !/supplement/i.test(p.identity))
+      add({rule:'identity', sev:'high', field:'identity', match:p.identity, title:'Identity does not say "dietary supplement"', cite:'21 CFR 101.3(g)',
+        detail:'A supplement\'s statement of identity must include the term "dietary supplement" (or replace "dietary" with an ingredient).',
+        fixLabel:'Append "Dietary Supplement"', fix:() => { p.identity = p.identity.trim() + ' Dietary Supplement'; }});
+    if (!p.identity.trim()) add({rule:'identity', sev:'high', field:'identity', match:'', title:'Missing statement of identity', cite:'21 CFR 101.3(a)', detail:'Every package needs a common or usual name on the principal display panel.'});
+  }
+  if (on('panel')) {
+    const want = p.type === 'supplement' ? 'Supplement Facts' : 'Nutrition Facts';
+    if (p.panel !== want) add({rule:'panel', sev:'high', field:'panel', match:p.panel, title:`Panel should be titled "${want}"`,
+      cite: p.type === 'supplement' ? '21 CFR 101.36' : '21 CFR 101.9(d)', detail:`This product is a ${p.type === 'supplement' ? 'dietary supplement' : 'conventional food'}, so it uses the ${want} format.`,
+      fixLabel:`Switch to ${want}`, fix:() => { p.panel = want; }});
+  }
+  if (on('ncc')) for (const l of L) {
+    const m = l.match(/\b(excellent source of|high in|rich in|good source of)\s+([a-z][a-z0-9 -]*[a-z0-9])/i);
+    if (!m) continue;
+    const nut = m[2].toLowerCase(), need = /good/i.test(m[1]) ? 10 : 20;
+    const r = p.facts.find(r => r.n.trim() && (r.n.toLowerCase().includes(nut) || nut.includes(r.n.toLowerCase())));
+    const base = {rule:'ncc', field:'claims', match:m[0], row:r && r.n, cite: need === 20 ? '21 CFR 101.54(b)' : '21 CFR 101.54(c)'};
+    if (!r) add({...base, sev:'high', title:`"${m[2]}" is not declared in the facts panel`, detail:'A nutrient content claim must match a nutrient declared on the panel.'});
+    else if (r.dv === '' || isNaN(+r.dv)) add({...base, sev:'high', title:`No %DV for ${r.n}`, detail:`"${m[1]}" claims are defined by %Daily Value, but ${r.n} has none declared.`});
+    else if (+r.dv < need) add({...base, sev:'high', title:`"${m[1]}" needs ${need}% DV or more`, detail:`Panel shows ${r.n} at ${r.dv}% DV. ${+r.dv >= 10 ? '"Good source" (10-19%) is the strongest claim allowed.' : 'Below 10% DV, no source claim is allowed.'}`,
+      fixLabel: +r.dv >= 10 ? 'Downgrade to "Good source of"' : 'Remove claim',
+      fix:() => setLine(p, m[0], +r.dv >= 10 ? l.replace(m[1], 'Good source of') : null)});
+  }
+  const sm = p.claims.match(/\b(sugar[- ]free|zero sugar|no sugar)\b/i), sg = row(p, /sugars/i);
+  if (on('sugar') && sm && !(sg && num(sg) < 0.5))
+    add({rule:'sugar', sev:'high', field:'claims', match:sm[0], row:sg && sg.n, title:`"${sm[0]}" requires under 0.5 g sugars`, cite:'21 CFR 101.60(c)(1)',
+      detail: sg ? `Panel declares ${sg.amt} ${sg.unit} Total Sugars per serving.` : 'No Total Sugars line on the panel to support it.', fixLabel:'Remove claim', fix:() => setLine(p, sm[0], null)});
+  const lm = p.claims.match(/\blow sodium\b/i), na = row(p, /sodium/i);
+  if (on('sodium') && lm && !(na && num(na) <= 140))
+    add({rule:'sodium', sev:'high', field:'claims', match:lm[0], row:na && na.n, title:'"Low sodium" requires 140 mg or less', cite:'21 CFR 101.61(b)(4)',
+      detail: na ? `Panel declares ${na.amt} ${na.unit} sodium per serving.` : 'No sodium line on the panel.', fixLabel:'Remove claim', fix:() => setLine(p, lm[0], null)});
+  const cr = row(p, /calor/i);
+  if (on('cal') && cr && !isNaN(num(cr))) {
+    const v = num(cr), want = v < 5 ? 0 : v <= 50 ? Math.round(v / 5) * 5 : Math.round(v / 10) * 10;
+    if (v !== want) add({rule:'cal', sev:'medium', field:'facts', match:'', row:cr.n, title:`Calories should read ${want}, not ${v}`, cite:'21 CFR 101.9(c)(1)',
+      detail:'Under 5 rounds to 0, up to 50 rounds to the nearest 5, above 50 to the nearest 10.', fixLabel:`Set to ${want}`, fix:() => { cr.amt = String(want); }});
+  }
+  if (on('allergen')) for (const [name, rx, keys] of ALLERGENS) {
+    const m = p.ingredients.match(rx);
+    if (m && !keys.some(k => p.contains.toLowerCase().includes(k)))
+      add({rule:'allergen', sev:'high', field:'ingredients', match:m[0], title:`${name} not declared in "Contains" statement`,
+        cite: name === 'Sesame' ? '21 U.S.C. 343(w); FASTER Act of 2021' : '21 U.S.C. 343(w) (FALCPA)',
+        detail:`"${m[0]}" is a ${name.toLowerCase()} ingredient. Major allergens must be declared by their common name.${name === 'Sesame' ? ' Sesame became the 9th major allergen on Jan 1, 2023.' : ''}`,
+        fixLabel:`Add ${name} to Contains`, fix:() => { p.contains = p.contains.trim() ? p.contains.trim().replace(/\.$/, '') + ', ' + name : 'Contains: ' + name; }});
+  }
+  if (on('subst')) for (const f of texts) for (const m of p[f].matchAll(SUBST)) {
+    if ((p.evidence || []).includes(m[0].toLowerCase())) continue;
+    add({rule:'subst', sev:'medium', field:f, match:m[0], title:`"${m[0]}" needs substantiation on file`, cite:'FTC Act s.5 (15 U.S.C. 45); FTC Health Products Compliance Guidance (2022)',
+      detail:'Health claims need competent and reliable scientific evidence, typically randomized controlled trials on the actual product or formula.',
+      fixLabel:'Link evidence file (simulated)', evidence:true, fix:() => { (p.evidence = p.evidence || []).push(m[0].toLowerCase()); }});
+  }
+  if (on('netqty') && !p.netQty.trim()) add({rule:'netqty', sev:'high', field:'netQty', match:'', title:'Net quantity of contents missing', cite:'21 CFR 101.105', detail:'Declare weight, measure or count on the principal display panel. Type one in the editor to clear this.'});
+  if (on('mfr') && !/\b(manufactured|distributed|packed)\s+(by|for)\b/i.test(p.mfr))
+    add({rule:'mfr', sev:'medium', field:'mfr', match:'', title:'Missing name and place of business', cite:'21 CFR 101.5', detail:'Add "Manufactured by / Distributed by" with the firm\'s name, city, state and ZIP.'});
+  if (on('natural')) { const nm = p.claims.match(/\b(all[- ]natural|100% natural|natural)\b/i), sy = p.ingredients.match(SYNTHETIC);
+    if (nm && sy) add({rule:'natural', sev:'medium', field:'claims', match:nm[0], title:`"${nm[0]}" alongside a synthetic ingredient`, cite:'Hypothetical rule (demo only)',
+      detail:`Ingredients list "${sy[0]}". FDA has no formal definition, but this pairing is a frequent class-action theory.`, fixLabel:'Remove claim', fix:() => setLine(p, nm[0], null)}); }
+  return out.sort((a, b) => ORDER.indexOf(a.sev) - ORDER.indexOf(b.sev));
+}
+const score = fs => Math.max(0, 100 - fs.reduce((s, f) => s + SEV[f.sev].w, 0));
+
+let products = structuredClone(SAMPLES), cur = 0, findings = [], deltas = {};
+const audit = [];
+const logIt = t => { audit.push(`${new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'})}  ${t}`); };
+
+function markup(text, field){
+  const segs = [];
+  for (const f of findings) if (f.field === field && f.match) {
+    const i = text.toLowerCase().indexOf(f.match.toLowerCase());
+    if (i >= 0) segs.push([i, i + f.match.length, f]);
+  }
+  segs.sort((a, b) => a[0] - b[0]);
+  let html = '', pos = 0;
+  for (const [s, e, f] of segs) { if (s < pos) continue;
+    html += esc(text.slice(pos, s)) + `<mark data-fid="${f.id}" style="--c:${SEV[f.sev].c}">${esc(text.slice(s, e))}</mark>`; pos = e; }
+  return html + esc(text.slice(pos));
+}
+const fieldFlag = field => { const f = findings.find(f => f.field === field); return f ? `<mark data-fid="${f.id}" style="--c:${SEV[f.sev].c}">` : null; };
+
+function renderProof(){
+  const p = products[cur];
+  const wrap = (field, html, empty) => { const m = fieldFlag(field); const body = html || `<i style="color:#999">${empty}</i>`; return m && !findings.find(f => f.field === field && f.match) ? m + body + '</mark>' : body; };
+  const facts = p.facts.filter(r => r.n.trim()).map(r => { const f = findings.find(f => f.row === r.n);
+    return `<div class="r${f ? ' flag' : ''}" ${f ? `data-fid="${f.id}" style="--c:${SEV[f.sev].c}"` : ''}><span><b>${esc(r.n)}</b> ${esc(r.amt)}${r.unit ? ' ' + esc(r.unit) : ''}</span><span>${r.dv !== '' ? esc(r.dv) + '%' : ''}</span></div>`; }).join('');
+  $('#proof').innerHTML = `<div class="label">
+    <div class="lb-id">${wrap('identity', markup(p.identity, 'identity'), '(no statement of identity)')}</div>
+    <div class="lb-claims">${markup(p.claims, 'claims')}</div>
+    <div class="lb-net">${wrap('netQty', esc(p.netQty), '(net quantity missing)')}</div>
+    <div class="facts"><div class="t">${markup(p.panel, 'panel')}</div>${facts}</div>
+    <div class="lb-small"><b>Ingredients:</b> ${markup(p.ingredients, 'ingredients')}</div>
+    <div class="lb-small"><b>${esc(p.contains)}</b></div>
+    ${p.disclaimer ? `<div class="lb-disc">* ${esc(p.disclaimer)}</div>` : ''}
+    <div class="lb-small" style="margin-top:8px">${wrap('mfr', esc(p.mfr), '(no manufacturer / distributor line)')}</div></div>
+    <div class="social"><div class="h">Social caption (synthetic post)</div>${markup(p.caption, 'caption')}</div>`;
+}
+
+function renderFindings(){
+  const s = score(findings), col = s >= 85 ? 'var(--ok)' : s >= 50 ? 'var(--medium)' : 'var(--critical)';
+  const auto = findings.filter(f => f.fix && !f.evidence).length;
+  $('#fixall').disabled = !auto; $('#fixall').textContent = `Apply all safe fixes (${auto})`;
+  $('#findings').innerHTML = `<div class="score"><span class="n" style="color:${col}">${s}</span><div style="flex:1"><div class="bar"><i style="width:${s}%;background:${col}"></i></div>
+    <small>${findings.length} finding${findings.length === 1 ? '' : 's'} across label + social</small></div></div>` +
+    (findings.length ? findings.map(f => `<div class="finding" id="${f.id}" style="--c:${SEV[f.sev].c}">
+      <div class="top"><span class="t">${esc(f.title)}</span><span class="chip" style="background:${SEV[f.sev].c}">${f.sev}</span></div>
+      <div class="cite mono">${esc(f.cite)}</div><div class="d">${esc(f.detail)}</div>
+      <div class="acts"><button data-loc="${f.id}">Locate</button>${f.fix ? `<button class="primary" data-fix="${f.id}">${esc(f.fixLabel)}</button>` : ''}</div></div>`).join('')
+    : '<div class="empty">No findings under the active rule set. Ready for review.</div>');
+}
+
+function renderPortfolio(){
+  $('#portfolio').innerHTML = products.map((p, i) => { const fs = i === cur ? findings : scan(p), s = score(fs);
+    const counts = ORDER.map(sv => [sv, fs.filter(f => f.sev === sv).length]).filter(x => x[1]);
+    return `<button class="pcard${i === cur ? ' sel' : ''}" data-p="${i}">${deltas[i] ? `<span class="delta">+${deltas[i]} new</span>` : ''}<b>${esc(p.name)}</b>
+      <small>${p.type === 'supplement' ? 'Dietary supplement' : 'Conventional food'} - score ${s}</small>
+      <div class="bar"><i style="width:${s}%;background:${s >= 85 ? 'var(--ok)' : s >= 50 ? 'var(--medium)' : 'var(--critical)'}"></i></div>
+      <div class="chips">${counts.length ? counts.map(([sv, n]) => `<span class="chip" style="background:${SEV[sv].c}">${n} ${sv}</span>`).join('') : '<span class="chip" style="background:var(--ok)">clear</span>'}</div></button>`; }).join('');
+  deltas = {};
+}
+
+function renderRules(){
+  const all = products.map(scan).flat();
+  $('#rules').innerHTML = RULES.map(r => { const n = all.filter(f => f.rule === r.id).length;
+    return `<label><input type="checkbox" data-rule="${r.id}" ${r.on ? 'checked' : ''}><span><b>${esc(r.name)}</b>${r.hypo ? '<span class="tag">hypothetical</span>' : ''}<br><span class="cite mono">${esc(r.cite)}</span></span><span class="hits">${r.on ? n + ' hit' + (n === 1 ? '' : 's') : 'off'}</span></label>`; }).join('');
+  $('#log').innerHTML = audit.slice(-14).reverse().map(t => `<li class="mono">${esc(t)}</li>`).join('') || '<li style="color:#999">Fixes and rule changes appear here.</li>';
+}
+
+function renderEditor(){
+  const p = products[cur];
+  const inp = (k, lbl) => `<label class="f">${lbl}</label><input data-k="${k}" value="${esc(p[k])}">`;
+  const ta = (k, lbl, rows = 3) => `<label class="f">${lbl}</label><textarea data-k="${k}" rows="${rows}">${esc(p[k])}</textarea>`;
+  $('#editor').innerHTML = `<h2>Product record <button id="reset">Reset sample</button></h2>
+    <label class="f">Product type</label><select data-k="type"><option value="supplement" ${p.type === 'supplement' ? 'selected' : ''}>Dietary supplement</option><option value="food" ${p.type === 'food' ? 'selected' : ''}>Conventional food</option></select>
+    ${inp('identity', 'Statement of identity')}${ta('claims', 'Front-of-pack claims (one per line)', 4)}
+    <label class="f">Facts panel</label><select data-k="panel"><option ${p.panel === 'Supplement Facts' ? 'selected' : ''}>Supplement Facts</option><option ${p.panel === 'Nutrition Facts' ? 'selected' : ''}>Nutrition Facts</option></select>
+    <table class="ft"><tr style="font-size:11px;color:var(--mute)"><td>Nutrient</td><td>Amount</td><td>Unit</td><td>%DV</td><td></td></tr>
+    ${p.facts.map((r, i) => `<tr><td><input data-r="${i}" data-c="n" value="${esc(r.n)}"></td><td><input data-r="${i}" data-c="amt" value="${esc(r.amt)}" style="width:60px"></td><td><input data-r="${i}" data-c="unit" value="${esc(r.unit)}" style="width:48px"></td><td><input data-r="${i}" data-c="dv" value="${esc(r.dv)}" style="width:48px"></td><td><button class="x" data-del="${i}" title="Remove row">x</button></td></tr>`).join('')}
+    </table><button id="addrow" style="margin-top:4px;font-size:12px">+ nutrient</button>
+    ${ta('ingredients', 'Ingredients', 3)}${inp('contains', 'Allergen "Contains" statement')}${inp('netQty', 'Net quantity')}${inp('mfr', 'Manufacturer / distributor')}
+    ${ta('disclaimer', 'Disclaimer', 2)}${ta('caption', 'Social caption', 2)}`;
+}
+
+function rescan(){ findings = scan(products[cur]); renderProof(); renderFindings(); renderPortfolio(); renderRules(); }
+function full(){ renderEditor(); rescan(); }
+let t; const soon = () => { clearTimeout(t); t = setTimeout(rescan, 120); };
+
+function applyFix(f){
+  const p = products[cur]; f.fix();
+  logIt(`${p.name}: ${f.evidence ? 'linked evidence for' : 'fixed'} "${f.title}" [${f.cite.split(';')[0]}]`);
+}
+
+document.addEventListener('input', e => {
+  const el = e.target, p = products[cur];
+  if (el.dataset.k) { p[el.dataset.k] = el.value; soon(); }
+  else if (el.dataset.c) { p.facts[+el.dataset.r][el.dataset.c] = el.value; soon(); }
+});
+document.addEventListener('change', e => {
+  const r = e.target.dataset.rule; if (!r) return;
+  const before = products.map(p => scan(p).length);
+  const rule = RULES.find(x => x.id === r); rule.on = e.target.checked;
+  const after = products.map(p => scan(p).length);
+  after.forEach((n, i) => { if (n > before[i]) deltas[i] = n - before[i]; });
+  const hit = after.filter((n, i) => n !== before[i]).length;
+  logIt(`Rule ${rule.on ? 'enabled' : 'disabled'}: ${rule.name} -> ${hit} product${hit === 1 ? '' : 's'} re-scored`);
+  rescan();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fix],[data-loc],[data-p],[data-del],#addrow,#reset,#fixall,mark,.facts .r[data-fid]');
+  if (!b) return;
+  if (b.dataset.fix) { applyFix(findings.find(f => f.id === b.dataset.fix)); full(); }
+  else if (b.dataset.loc) { const el = document.querySelector(`#proof [data-fid="${b.dataset.loc}"]`) || document.querySelector('#proof .label');
+    el.scrollIntoView({block:'center', behavior:'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  else if (b.dataset.fid) { const el = document.getElementById(b.dataset.fid);
+    if (el) { el.scrollIntoView({block:'center', behavior:'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
+  else if (b.dataset.p) { cur = +b.dataset.p; full(); }
+  else if (b.dataset.del) { products[cur].facts.splice(+b.dataset.del, 1); full(); }
+  else if (b.id === 'addrow') { products[cur].facts.push({n:'', amt:'', unit:'', dv:''}); full(); }
+  else if (b.id === 'reset') { products[cur] = structuredClone(SAMPLES[cur]); logIt(`${products[cur].name}: reset to sample`); full(); }
+  else if (b.id === 'fixall') {
+    let n = 0;
+    for (let i = 0; i < 40; i++) { const f = scan(products[cur]).find(f => f.fix && !f.evidence); if (!f) break; applyFix(f); n++; }
+    logIt(`${products[cur].name}: applied ${n} fixes in one pass (evidence items left for a human)`); full();
+  }
+});
+full();
+</script>
+</body>
+</html>
