@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proofline - a toy BOM-to-bid eligibility engine</title>
+<style>
+:root{--paper:#f3efe6;--card:#fbf9f4;--ink:#1d1c19;--mute:#6f6a5f;--line:#d8d1c1;--pass:#2f6b3a;--fail:#b23a1e;--gap:#a2760f;--info:#5c6470;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1320px;margin:0 auto;padding:22px 22px 10px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+h1 small{font-weight:400;color:var(--mute);font-size:14px;margin-left:8px}
+.lede{color:var(--mute);max-width:720px;margin:4px 0 0}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--mute);margin:0 0 10px;font-weight:600}
+.btn{font:inherit;font-size:13px;border:1px solid var(--ink);background:var(--card);color:var(--ink);padding:5px 11px;border-radius:3px;cursor:pointer}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn.solid{background:var(--ink);color:var(--paper)}
+.btn.solid:hover{opacity:.85}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.sm{font-size:12px;padding:2px 8px}
+.row{display:grid;gap:14px}
+.opps{grid-template-columns:repeat(3,1fr) 1.1fr;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:12px 14px}
+.opp{cursor:pointer;position:relative}
+.opp.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.opp .t{font-weight:600}
+.opp .s{color:var(--mute);font-size:12px;margin-bottom:8px}
+.opp .why{font-size:12px;color:var(--mute);margin-top:6px;min-height:34px}
+.pill{display:inline-block;font:600 11px var(--mono);padding:2px 7px;border-radius:2px;letter-spacing:.03em;text-transform:uppercase}
+.pill.pass{background:var(--pass);color:#fff}.pill.fail{background:var(--fail);color:#fff}.pill.gap{background:var(--gap);color:#fff}
+.year input{width:100%;accent-color:var(--ink)}
+.year .y{font:700 26px var(--mono)}
+.year .note{font-size:12px;color:var(--mute)}
+.main{grid-template-columns:1.6fr 1fr;align-items:start}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--ink)}
+td{padding:7px 8px;border-bottom:1px dashed var(--line);vertical-align:middle}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#efe9dc}
+tbody tr.on{background:#e7dfcd}
+td.num{font-family:var(--mono);text-align:right}
+.spec{color:var(--mute);font-size:12px}
+.cell{display:inline-flex;align-items:center;justify-content:center;width:26px;height:22px;font:700 13px var(--mono);border-radius:2px}
+.cell.pass{color:var(--pass);border:1px solid var(--pass)}
+.cell.fail{color:#fff;background:var(--fail)}
+.cell.gap{color:var(--gap);border:1px dashed var(--gap)}
+.cell.info{color:var(--info);border:1px solid var(--line)}
+.cell.na{color:var(--line)}
+.cell.dm{border-style:double;border-width:3px}
+tfoot td{font:12px var(--mono);color:var(--mute);border-bottom:none;border-top:1px solid var(--ink);vertical-align:top}
+tfoot td b{color:var(--ink)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:10px;flex-wrap:wrap}
+.legend span{display:inline-flex;gap:5px;align-items:center}
+.legend .cell{width:20px;height:18px;font-size:11px}
+.alts label{display:grid;grid-template-columns:18px 1fr auto;gap:6px;align-items:center;padding:7px 8px;border:1px solid var(--line);border-radius:3px;margin-bottom:6px;cursor:pointer;background:#fff}
+.alts label.on{border-color:var(--ink)}
+.alts .m{font:12px var(--mono);color:var(--mute)}
+.dots{display:flex;gap:3px;justify-content:flex-end}
+.dots .cell{width:18px;height:16px;font-size:10px}
+.chain{display:flex;gap:0;margin:8px 0 4px;overflow-x:auto}
+.stage{flex:1;min-width:94px;border:1px solid var(--line);background:#fff;padding:8px;position:relative}
+.stage+.stage{border-left:none}
+.stage .k{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute)}
+.stage .c{font:700 20px var(--mono);margin:2px 0}
+.stage .n{font-size:11px;color:var(--mute);min-height:15px}
+.stage .src{display:inline-block;margin-top:6px;font:10px var(--mono);padding:1px 5px;border-radius:2px}
+.src.doc{background:#e3eadf;color:var(--pass)}.src.claim{background:#f4ead0;color:var(--gap)}.src.none{background:#eee;color:var(--mute)}
+.stage .btn{margin-top:6px;display:block;width:100%}
+.stage.pending{background:repeating-linear-gradient(45deg,#fff,#fff 6px,#f4efe2 6px,#f4efe2 12px)}
+.reasons{list-style:none;padding:0;margin:8px 0 0;font-size:12.5px}
+.reasons li{padding:5px 0;border-top:1px dashed var(--line);display:grid;grid-template-columns:30px 1fr;gap:6px}
+.bottom{grid-template-columns:1.2fr 1fr;margin-top:14px;align-items:start}
+.step{border-left:3px solid var(--ink);padding:6px 10px;margin-bottom:8px;background:#fff;font-size:13px}
+.step .d{font:12px var(--mono);color:var(--mute)}
+.proof{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-top:1px dashed var(--line);font-size:13px}
+.log{font:12px/1.55 var(--mono);max-height:230px;overflow:auto;margin:0;padding:0;list-style:none}
+.log li{padding:2px 0;border-bottom:1px dotted var(--line)}
+.log .ts{color:var(--mute);margin-right:6px}
+.log .bad{color:var(--fail)}.log .ok{color:var(--pass)}
+.empty{color:var(--mute);font-size:13px;font-style:italic}
+footer{max-width:1320px;margin:18px auto 0;padding:14px 22px 26px;border-top:1px solid var(--line);color:var(--mute);font-size:12.5px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+@media (max-width:980px){.opps,.main,.bottom{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Proofline <small>BOM in, bid decision out</small></h1>
+    <p class="lede">One synthetic product (an electromechanical fin actuator pack), ten BOM lines, three markets.
+      Every origin fact is either <b>documented</b>, <b>claimed</b> by a supplier, or <b>unknown</b>. The engine scores
+      each market's rules against the whole BOM, plans the cheapest supplier swaps, and lets you chase the missing proof.</p>
+  </div>
+  <button class="btn" id="reset">Reset scenario</button>
+</header>
+
+<section class="row opps"><div id="opps" style="display:contents"></div>
+  <div class="card year"><h2>Contract award year</h2><div class="y" id="yv">2026</div>
+    <input type="range" min="2026" max="2030" value="2026" id="yr" aria-label="Award year">
+    <div class="note">2027+: magnet rule reaches mining &amp; refining. 2029+: domestic-content bar rises 65% → 75%.</div></div></section>
+
+<section class="row main">
+  <div class="card">
+    <h2 id="matrixTitle">Compliance matrix</h2>
+    <table id="matrix"></table>
+    <div class="legend">
+      <span><i class="cell pass">✓</i> proven compliant</span>
+      <span><i class="cell gap">?</i> unproven (claim or unknown)</span>
+      <span><i class="cell fail">✕</i> non-compliant</span>
+      <span><i class="cell pass dm">✓</i> passes via 2% exception</span>
+      <span><i class="cell info">·</i> foreign content (counts against %)</span>
+    </div>
+  </div>
+  <div class="card" id="detail"></div>
+</section>
+
+<section class="row bottom">
+  <div class="card">
+    <h2>Path to bid · <span id="planFor"></span></h2>
+    <div id="plan"></div>
+  </div>
+  <div class="card">
+    <h2>Agent log</h2>
+    <ul class="log" id="log"></ul>
+  </div>
+</section>
+</div>
+<footer>
+  <span>Independent demo built by Aarush Kandukoori, inspired by Valent. Not affiliated with Valent.</span>
+  <span>All suppliers, parts, documents and prices are synthetic. Rules are simplified toys, not legal or compliance advice.</span>
+</footer>
+
+<script>
+// ---------- reference data (toy) ----------
+const COUNTRY={US:'United States',CA:'Canada',DE:'Germany',JP:'Japan',GB:'United Kingdom',AT:'Austria',EE:'Estonia',
+  AU:'Australia',IN:'India',MX:'Mexico',CN:'China',VN:'Vietnam',KR:'South Korea',AR:'Argentina'};
+const COVERED=['CN','RU','KP','IR'];                       // covered nations (toy)
+const QUALIFYING=['US','CA','DE','JP','GB','AT','EE','AU','FR','IT','NL','NO','SE']; // toy subset
+const STAGES=[['mine','Mine'],['refine','Refine / separate'],['melt','Melt / produce'],['fab','Fabricate'],['own','Ownership']];
+const DOCKIND={mine:'COO',refine:'COO',melt:'MTR',fab:'CoC',own:'OWN'};
+const CLAUSES={
+  SM:{code:'7009',name:'DFARS 252.225-7009',desc:'Specialty metals melted in US or a qualifying country'},
+  MTT:{code:'7052',name:'DFARS 252.225-7052',desc:'Magnets, tungsten, tantalum not from covered nations'},
+  BAA:{code:'BAA',name:'Buy American',desc:'Domestic component cost above threshold'},
+  FEOC:{code:'FEOC',name:'FEOC screen',desc:'No covered-nation stage or FEOC-linked owner'}
+};
+const OPPS=[
+  {id:'dod',name:'DoD prime subcontract',sub:'Actuator pack for a missile prime, DFARS flowdown',clauses:['SM','MTT','BAA']},
+  {id:'civ',name:'Federal civilian buy',sub:'Same pack on a civilian schedule',clauses:['BAA']},
+  {id:'cred',name:'Clean-tech credit claim',sub:'Pack sold into a 45X-style incentive',clauses:['FEOC']}
+];
+
+// S(value, source, hiddenTruth): source = doc | claim | none
+const S=(c,src,t)=>({c:src==='none'?null:c,src,t:t||c,doc:null,pending:false});
+const PARTS=[
+  {id:'P1',name:'Actuator housing',spec:'6061-T6 aluminum',tags:[],wt:0,alts:[
+    {sup:'Harlow Machining',cost:142,lead:21,st:{melt:S('US','doc'),fab:S('US','doc')}}]},
+  {id:'P2',name:'Output shaft',spec:'17-4PH stainless',tags:['sm'],wt:.42,alts:[
+    {sup:'Ridgeline Bar & Shaft',cost:38,lead:14,st:{melt:S('US','claim','IN'),fab:S('US','doc')}},
+    {sup:'Brandt Präzision',cost:51,lead:35,st:{melt:S('DE','doc'),fab:S('DE','doc')}},
+    {sup:'Tamarack Steel',cost:63,lead:28,st:{melt:S('US','doc'),fab:S('US','doc')}}]},
+  {id:'P3',name:'Gear set',spec:'4340 alloy steel',tags:['sm'],wt:.31,alts:[
+    {sup:'Tamsin Gear Co.',cost:64,lead:24,st:{melt:S('US','doc'),fab:S('US','doc')}}]},
+  {id:'P4',name:'Ball bearings (x2)',spec:'52100 bearing steel',tags:['sm'],wt:.06,alts:[
+    {sup:'Lotus Bearing',cost:9,lead:12,st:{melt:S('CN','doc'),fab:S('CN','doc')}},
+    {sup:'Ashby Bearing',cost:16,lead:20,st:{melt:S('JP','doc'),fab:S('US','doc')}}]},
+  {id:'P5',name:'Fastener kit',spec:'A286 superalloy',tags:['sm'],wt:.012,alts:[
+    {sup:'Bin stock (distributor)',cost:6,lead:2,st:{melt:S(null,'none','MX'),fab:S('US','claim')}}]},
+  {id:'P6',name:'Rotor magnets',spec:'NdFeB, N42SH',tags:['mag'],wt:0,alts:[
+    {sup:'Corran Magnet Works',cost:48,lead:30,st:{mine:S('CN','doc'),refine:S('CN','doc'),melt:S('VN','doc'),fab:S('VN','doc'),own:S('clean','claim')}},
+    {sup:'Bluestem Magnetics',cost:74,lead:45,st:{mine:S('AU','doc'),refine:S('EE','claim'),melt:S('US','doc'),fab:S('US','doc'),own:S('clean','doc')}}]},
+  {id:'P7',name:'Counterweight',spec:'Tungsten heavy alloy',tags:['w'],wt:0,alts:[
+    {sup:'Graywell Alloy',cost:22,lead:10,st:{melt:S(null,'none','CN'),fab:S('US','doc')}},
+    {sup:'Ostberg Metall',cost:31,lead:25,st:{melt:S('AT','doc'),fab:S('US','doc')}}]},
+  {id:'P8',name:'Controller PCB',spec:'with tantalum capacitors',tags:['ta'],wt:0,alts:[
+    {sup:'Vireo Electronics',cost:85,lead:18,st:{melt:S('JP','claim'),fab:S('US','doc')}}]},
+  {id:'P9',name:'Battery pack',spec:'6S Li-ion, graphite anode',tags:['bat'],wt:0,alts:[
+    {sup:'Sunmere Cells',cost:120,lead:18,st:{mine:S('AR','doc'),refine:S('CN','doc'),fab:S('KR','doc'),own:S('clean','claim','FEOC')}},
+    {sup:'Prairie Cell',cost:150,lead:40,st:{mine:S('AU','doc'),refine:S('CA','claim'),fab:S('US','doc'),own:S('clean','doc')}}]},
+  {id:'P10',name:'Wiring harness',spec:'Cu, PTFE jacket',tags:[],wt:0,alts:[
+    {sup:'Cascabel Harness',cost:18,lead:9,st:{fab:S('MX','doc')}},
+    {sup:'Lindell Wire',cost:24,lead:15,st:{fab:S('US','doc')}}]}
+];
+let docN=4100;
+PARTS.forEach(p=>p.alts.forEach(a=>Object.entries(a.st).forEach(([k,s])=>{if(s.src==='doc')s.doc=DOCKIND[k]+'-'+(docN++)})));
+const INIT=JSON.stringify({parts:PARTS,docN});
+
+let parts, state, gen=0; // gen invalidates in-flight proof requests on reset
+function reset(){
+  const d=JSON.parse(INIT); parts=d.parts; docN=d.docN; gen++;
+  state={opp:'dod',year:2026,cur:'P2',sel:Object.fromEntries(parts.map(p=>[p.id,0])),log:state?state.log:[]};
+}
+
+// ---------- rule engine ----------
+const alt=(p,sel)=>p.alts[sel[p.id]];
+const nameOf=(k,v)=>k==='own'?(v==='FEOC'?'FEOC-linked parent':'no FEOC owner'):(COUNTRY[v]||v);
+const RANK={pass:0,info:0,na:0,gap:1,fail:2};
+// three-valued judgment of one origin fact
+function judge(k,st,isBad){
+  const lbl=STAGES.find(s=>s[0]===k)[1];
+  if(st.src==='none') return {s:'gap',why:`${lbl}: origin unknown`,need:[k]};
+  const n=nameOf(k,st.c);
+  if(isBad(st.c)) return {s:'fail',why:`${lbl}: ${n} (${st.src==='doc'?st.doc:'by supplier\'s own claim'})`,need:[]};
+  if(st.src==='claim') return {s:'gap',why:`${lbl}: supplier claims ${n}, no document on file`,need:[k]};
+  return {s:'pass',why:`${lbl}: ${n} per ${st.doc}`,need:[]};
+}
+function combine(rs){
+  if(!rs.length) return {s:'na',why:'',need:[]};
+  const worst=rs.reduce((a,r)=>RANK[r.s]>RANK[a]?r.s:a,'pass');
+  const shown=worst==='pass'?rs:rs.filter(r=>r.s!=='pass');
+  return {s:worst,why:shown.map(r=>r.why).join('; '),need:rs.flatMap(r=>r.need)};
+}
+const worstOf=lines=>Object.values(lines).reduce((a,l)=>RANK[l.s]>RANK[a]?l.s:a,'pass');
+
+const RULES={
+  SM(sel){ // specialty metals + 2% minimum-content exception (whole-BOM, so lines are coupled)
+    const lines={};let tot=0,nc=0;
+    parts.filter(p=>p.tags.includes('sm')).forEach(p=>{
+      const r=combine([judge('melt',alt(p,sel).st.melt,c=>!QUALIFYING.includes(c))]);
+      lines[p.id]=r;tot+=p.wt;if(r.s!=='pass')nc+=p.wt;});
+    const pct=tot?nc/tot*100:0;
+    if(nc>0&&pct<=2) for(const id in lines) if(lines[id].s!=='pass')
+      lines[id]={s:'pass',dm:true,need:[],why:lines[id].why+` - covered: only ${pct.toFixed(1)}% of specialty-metal weight is non-compliant or unproven (limit 2%)`};
+    return {lines,col:{s:worstOf(lines),txt:`<b>${pct.toFixed(1)}%</b> of ${tot.toFixed(3)} kg not proven compliant (exception at 2%)`}};
+  },
+  MTT(sel,year){ // from 2027 the magnet restriction also reaches mining and refining
+    const lines={};
+    parts.filter(p=>['mag','w','ta'].some(t=>p.tags.includes(t))).forEach(p=>{
+      const st=alt(p,sel).st,keys=['melt'].concat(p.tags.includes('mag')&&year>=2027?['mine','refine']:[]);
+      lines[p.id]=combine(keys.map(k=>judge(k,st[k],c=>COVERED.includes(c))));});
+    return {lines,col:{s:worstOf(lines),txt:year>=2027?'magnets: melt <b>+ mine + refine</b>':'magnets: melt/produce only'}};
+  },
+  BAA(sel,year){
+    const lines={},thr=year>=2029?75:65;let dom=0,tot=0;
+    parts.forEach(p=>{const a=alt(p,sel),f=a.st.fab;tot+=a.cost;
+      const d=f.src!=='none'&&f.c==='US';if(d)dom+=a.cost;
+      lines[p.id]={s:d?(f.src==='claim'?'gap':'pass'):'info',need:f.src==='claim'?['fab']:[],why:d?`Domestic: fabricated in US${f.src==='claim'?' (claimed)':''}, $${a.cost}`:`Foreign content: fabricated in ${f.src==='none'?'unknown':COUNTRY[f.c]}, $${a.cost}`};});
+    const pct=dom/tot*100;
+    return {lines,col:{s:pct>=thr?'pass':'fail',pct,thr,txt:`<b>${pct.toFixed(1)}%</b> domestic vs ${thr}% threshold`}};
+  },
+  FEOC(sel){
+    const lines={};
+    parts.filter(p=>p.tags.includes('bat')||p.tags.includes('mag')).forEach(p=>{
+      const st=alt(p,sel).st;
+      lines[p.id]=combine(STAGES.map(s=>s[0]).filter(k=>st[k]).map(k=>judge(k,st[k],k==='own'?v=>v==='FEOC':c=>COVERED.includes(c))));});
+    return {lines,col:{s:worstOf(lines),txt:'every stage + parent entity'}};
+  }
+};
+function evaluate(oppId,sel,year){
+  const opp=OPPS.find(o=>o.id===oppId),res={};let fails=0,gaps=0;const blockers=[];
+  opp.clauses.forEach(c=>{const r=RULES[c](sel,year);res[c]=r;
+    Object.entries(r.lines).forEach(([id,l])=>{if(l.s==='fail'){fails++;blockers.push(`${CLAUSES[c].code}: ${parts.find(p=>p.id===id).name}`)}if(l.s==='gap')gaps++;});
+    if(c==='BAA'&&r.col.s==='fail'){fails++;blockers.unshift(`BAA: ${r.col.pct.toFixed(1)}% < ${r.col.thr}%`)}});
+  const cost=parts.reduce((s,p)=>s+alt(p,sel).cost,0);
+  return {opp,res,fails,gaps,cost,blockers,verdict:fails?'fail':gaps?'gap':'pass'};
+}
+
+// ---------- planner: greedy supplier swaps that strictly reduce blockers ----------
+function plan(oppId,year){
+  let sel={...state.sel};const steps=[];
+  for(let i=0;i<8;i++){
+    const base=evaluate(oppId,sel,year);if(!base.fails)break;let best=null;
+    parts.forEach(p=>p.alts.forEach((a,j)=>{if(j===sel[p.id])return;
+      const e=evaluate(oppId,{...sel,[p.id]:j},year);if(e.fails>=base.fails)return;
+      const key=[e.fails,e.gaps,e.cost];
+      if(!best||key[0]<best.key[0]||(key[0]===best.key[0]&&(key[1]<best.key[1]||(key[1]===best.key[1]&&key[2]<best.key[2]))))best={p,j,e,key};}));
+    if(!best)break;
+    steps.push({p:best.p,from:sel[best.p.id],to:best.j,before:base,after:best.e});sel[best.p.id]=best.j;
+  }
+  return {steps,final:evaluate(oppId,sel,year)};
+}
+
+// ---------- actions ----------
+const $=id=>document.getElementById(id);
+function log(msg,cls=''){const t=new Date().toTimeString().slice(0,8);state.log.unshift({t,msg,cls});state.log=state.log.slice(0,60);}
+function choose(pid,j,quiet){const p=parts.find(x=>x.id===pid);if(state.sel[pid]===j)return;
+  if(!quiet)log(`${p.name}: switched ${alt(p,state.sel).sup} → ${p.alts[j].sup} (${p.alts[j].cost-alt(p,state.sel).cost>=0?'+':''}$${p.alts[j].cost-alt(p,state.sel).cost}/unit)`);
+  state.sel[pid]=j;}
+function requestProof(pid,k){
+  return new Promise(done=>{
+    const p=parts.find(x=>x.id===pid),a=alt(p,state.sel),st=a.st[k];
+    if(st.src==='doc'||st.pending)return done();
+    st.pending=true;log(`→ asked ${a.sup} for ${DOCKIND[k]} on ${p.name} (${k})`);render();
+    const g=gen;
+    setTimeout(()=>{
+      if(g!==gen)return done();
+      const claimed=st.c;st.pending=false;st.src='doc';st.c=st.t;st.doc=DOCKIND[k]+'-'+(docN++);
+      if(claimed&&claimed!==st.t)log(`✕ ${st.doc} from ${a.sup} contradicts claim: ${nameOf(k,claimed)} → actually ${nameOf(k,st.t)}`,'bad');
+      else log(`✓ ${st.doc} received: ${p.name} ${k} = ${nameOf(k,st.t)}`,'ok');
+      render();done();
+    },650+Math.random()*700);
+  });
+}
+async function requestAll(list){const g=gen;for(const [pid,k] of list){if(g!==gen)return;await requestProof(pid,k);}}
+
+// ---------- rendering ----------
+const SYM={pass:'✓',fail:'✕',gap:'?',info:'·',na:''};
+const cell=(r)=>r?`<span class="cell ${r.s}${r.dm?' dm':''}" title="${(r.why||'').replace(/"/g,'&quot;')}">${SYM[r.s]}</span>`:'<span class="cell na">-</span>';
+const VLABEL={pass:'Bid-eligible',gap:'Eligible pending proof',fail:'Blocked'};
+
+function render(){
+  const ev=evaluate(state.opp,state.sel,state.year);
+  // opportunity cards + year
+  $('opps').innerHTML=OPPS.map(o=>{const e=evaluate(o.id,state.sel,state.year);
+    const why=e.fails?e.blockers.slice(0,2).join(' · ')+(e.blockers.length>2?` · +${e.blockers.length-2} more`:''):e.gaps?`${e.gaps} line${e.gaps>1?'s':''} rest on supplier claims or unknowns`:'Every applicable fact is documented';
+    return `<div class="card opp ${o.id===state.opp?'on':''}" data-opp="${o.id}"><div class="t">${o.name}</div><div class="s">${o.sub}</div>
+      <span class="pill ${e.verdict}">${VLABEL[e.verdict]}</span><div class="why">${why}</div></div>`}).join('');
+  $('yv').textContent=state.year;$('yr').value=state.year;
+  // matrix
+  const cl=ev.opp.clauses;
+  $('matrixTitle').textContent=`Compliance matrix · ${ev.opp.name}`;
+  $('matrix').innerHTML=`<thead><tr><th>BOM line</th><th>Supplier</th><th style="text-align:right">$/unit</th>${cl.map(c=>`<th title="${CLAUSES[c].desc}">${CLAUSES[c].code}</th>`).join('')}</tr></thead><tbody>`+
+    parts.map(p=>{const a=alt(p,state.sel);return `<tr data-p="${p.id}" class="${p.id===state.cur?'on':''}"><td>${p.name}<div class="spec">${p.spec}</div></td><td>${a.sup}${p.alts.length>1?` <span class="spec">(${p.alts.length} options)</span>`:''}</td><td class="num">${a.cost}</td>${cl.map(c=>`<td>${cell(ev.res[c].lines[p.id])}</td>`).join('')}</tr>`}).join('')+
+    `</tbody><tfoot><tr><td colspan="2">Unit BOM cost</td><td class="num"><b>${ev.cost}</b></td>${cl.map(c=>`<td>${ev.res[c].col.txt}</td>`).join('')}</tr></tfoot>`;
+  renderDetail(ev);renderPlan(ev);
+  $('log').innerHTML=state.log.map(l=>`<li class="${l.cls}"><span class="ts">${l.t}</span>${l.msg}</li>`).join('')||'<li class="empty">No actions yet.</li>';
+}
+function renderDetail(ev){
+  const p=parts.find(x=>x.id===state.cur),a=alt(p,state.sel),cl=ev.opp.clauses;
+  const alts=p.alts.map((x,j)=>{const e=evaluate(state.opp,{...state.sel,[p.id]:j},state.year);
+    return `<label class="${j===state.sel[p.id]?'on':''}"><input type="radio" name="alt" data-j="${j}" ${j===state.sel[p.id]?'checked':''}>
+      <span>${x.sup}<div class="m">fab ${x.st.fab.c||'?'} · $${x.cost} · ${x.lead}d lead</div></span>
+      <span class="dots" title="this line under ${ev.opp.name}, plus overall verdict">${cl.map(c=>cell(e.res[c].lines[p.id])).join('')}<span class="pill ${e.verdict}" style="margin-left:4px">${e.fails?e.fails+' blk':e.gaps?e.gaps+' gap':'ok'}</span></span></label>`}).join('');
+  const chain=STAGES.filter(([k])=>a.st[k]).map(([k,lbl])=>{const s=a.st[k];
+    return `<div class="stage ${s.pending?'pending':''}"><div class="k">${lbl}</div><div class="c">${s.src==='none'?'??':k==='own'?(s.c==='FEOC'?'FEOC':'OK'):s.c}</div>
+      <div class="n">${s.src==='none'?'not disclosed':nameOf(k,s.c)}</div>
+      <span class="src ${s.src}">${s.src==='doc'?s.doc:s.src==='claim'?'CLAIM':'UNKNOWN'}</span>
+      ${s.src!=='doc'?`<button class="btn sm" data-req="${k}" ${s.pending?'disabled':''}>${s.pending?'requesting…':'Request '+DOCKIND[k]}</button>`:''}</div>`}).join('');
+  const reasons=cl.map(c=>{const r=ev.res[c].lines[p.id];
+    return `<li>${cell(r)}<span><b>${CLAUSES[c].name}</b><br>${r?r.why:'Not in scope for this line'}</span></li>`}).join('');
+  $('detail').innerHTML=`<h2>Line detail</h2><div style="font-weight:600;font-size:16px">${p.name}</div><div class="spec">${p.spec}${p.wt?` · ${p.wt} kg specialty metal`:''}</div>
+    <h2 style="margin-top:14px">Supplier options <span style="text-transform:none;letter-spacing:0">(what-if under this market)</span></h2><div class="alts">${alts}</div>
+    <h2 style="margin-top:14px">Provenance chain · ${a.sup}</h2><div class="chain">${chain}</div>
+    <ul class="reasons">${reasons}</ul>`;
+}
+function renderPlan(ev){
+  $('planFor').textContent=ev.opp.name;
+  const pl=plan(state.opp,state.year);
+  const proofs=[];const seen=new Set();
+  ev.opp.clauses.forEach(c=>Object.entries(ev.res[c].lines).forEach(([id,l])=>(l.need||[]).forEach(k=>{
+    const key=id+k,s=alt(parts.find(p=>p.id===id),state.sel).st[k];if(!seen.has(key)&&s&&s.src!=='doc'){seen.add(key);proofs.push([id,k])}})));
+  let h='';
+  if(!ev.fails&&!ev.gaps)h+=`<p><span class="pill pass">Ready</span> Every rule for this market is satisfied by documented evidence. Unit cost $${ev.cost}.</p>`;
+  if(pl.steps.length){
+    h+=`<p style="margin-top:0">Cheapest swap sequence found (greedy, re-scoring the whole BOM after each move):</p>`+pl.steps.map((s,i)=>
+      `<div class="step"><b>${i+1}. ${s.p.name}:</b> ${s.p.alts[s.from].sup} → ${s.p.alts[s.to].sup}
+       <div class="d">blockers ${s.before.fails} → ${s.after.fails} · unit cost ${s.after.cost-s.before.cost>=0?'+':''}$${s.after.cost-s.before.cost}</div></div>`).join('')+
+      `<p><button class="btn solid" id="applyPlan">Apply ${pl.steps.length} swap${pl.steps.length>1?'s':''}</button>
+       <span class="spec"> → ${VLABEL[pl.final.verdict]} at $${pl.final.cost}/unit${pl.final.fails?`, ${pl.final.fails} blocker(s) no swap can clear`:''}</span></p>`;
+  }else if(ev.fails)h+=`<p class="empty">No available supplier swap reduces the ${ev.fails} blocker(s). Requalify a new source or request proof that may change the picture.</p>`;
+  if(proofs.length){
+    h+=`<h2 style="margin-top:14px">Proof to collect (${proofs.length}) - outcome unknown until the document arrives</h2>`+proofs.map(([id,k])=>{
+      const p=parts.find(x=>x.id===id),a=alt(p,state.sel),s=a.st[k];
+      return `<div class="proof"><span>${p.name} · ${STAGES.find(x=>x[0]===k)[1]} · ${s.src==='claim'?'claims '+nameOf(k,s.c):'undisclosed'}</span>
+        <button class="btn sm" data-preq="${id}|${k}" ${s.pending?'disabled':''}>${s.pending?'requesting…':'Request '+DOCKIND[k]+' from '+a.sup}</button></div>`}).join('')+
+      `<p><button class="btn" id="reqAll">Request all ${proofs.length}</button></p>`;
+  }
+  $('plan').innerHTML=h;
+  const ap=$('applyPlan');if(ap)ap.onclick=()=>{pl.steps.forEach(s=>choose(s.p.id,s.to));log(`Applied plan for ${ev.opp.name}: ${VLABEL[evaluate(state.opp,state.sel,state.year).verdict]}`,'ok');render();};
+  const ra=$('reqAll');if(ra)ra.onclick=()=>requestAll(proofs);
+}
+
+// ---------- events ----------
+document.addEventListener('click',e=>{
+  const o=e.target.closest('[data-opp]');if(o){state.opp=o.dataset.opp;render();return;}
+  const r=e.target.closest('[data-req]');if(r){requestProof(state.cur,r.dataset.req);return;}
+  const pr=e.target.closest('[data-preq]');if(pr){const [id,k]=pr.dataset.preq.split('|');requestProof(id,k);return;}
+  const tr=e.target.closest('tr[data-p]');if(tr){state.cur=tr.dataset.p;render();}
+});
+document.addEventListener('change',e=>{if(e.target.name==='alt'){choose(state.cur,+e.target.dataset.j);render();}});
+document.addEventListener('input',e=>{if(e.target.id==='yr'){state.year=+e.target.value;render();}});
+$('reset').onclick=()=>{reset();state.log=[];log('Scenario reset');render();};
+
+reset();
+log('Loaded synthetic BOM: 10 lines, 16 supplier options, 3 target markets');
+log('Tip: request the MTR for the output shaft, then watch the plan change','');
+render();
+</script>
+</body>
+</html>
