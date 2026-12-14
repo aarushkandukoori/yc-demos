@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holdfast - a toy stablecoin FX rate-lock desk</title>
+<style>
+  :root{
+    --paper:#f4f1ea; --card:#fffdf8; --ink:#1d2a26; --muted:#6b7570; --line:#ddd6c8;
+    --moss:#2f6b4f; --moss-soft:#e3efe7; --rust:#b4532a; --rust-soft:#f6e4da; --gold:#c08a1e;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{padding:22px 28px 6px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px;letter-spacing:-.01em}
+  header h1 span{color:var(--moss)}
+  header p{margin:0;color:var(--muted)}
+  .tag{font:11px var(--mono);border:1px solid var(--line);padding:2px 7px;border-radius:99px;color:var(--muted)}
+  main{display:grid;grid-template-columns:380px 1fr;gap:18px;padding:14px 28px 28px}
+  @media (max-width:960px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  .col{display:flex;flex-direction:column;gap:18px}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  select,input[type=number]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font:15px var(--mono);color:var(--ink)}
+  input[type=range]{width:100%;accent-color:var(--moss)}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:14px}
+  .row b,.num{font-family:var(--mono);font-weight:600}
+  .row.sub{color:var(--muted);font-size:13px}
+  .row.total{border-top:1px dashed var(--line);margin-top:6px;padding-top:8px;font-size:15px}
+  .spot{display:flex;align-items:baseline;justify-content:space-between}
+  .spot .big{font:600 30px var(--mono)}
+  .up{color:var(--moss)} .down{color:var(--rust)}
+  .timer{font:600 13px var(--mono);padding:3px 8px;border-radius:6px;background:var(--moss-soft);color:var(--moss)}
+  .timer.dead{background:var(--rust-soft);color:var(--rust)}
+  button{font:600 14px system-ui;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;background:var(--ink);color:#fff}
+  button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  button.green{background:var(--moss)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .note{font-size:12px;color:var(--muted);margin-top:8px}
+  svg{width:100%;display:block}
+  .axis{font:10px var(--mono);fill:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-weight:500;color:var(--muted);border-bottom:1px solid var(--line);padding:6px 4px}
+  td{padding:7px 4px;border-bottom:1px solid #eee8dc;font-family:var(--mono)}
+  tr.sel td{background:var(--moss-soft)}
+  tbody tr{cursor:pointer}
+  .pill{font:11px var(--mono);padding:2px 6px;border-radius:5px;background:#eee8dc}
+  .pill.live{background:var(--moss-soft);color:var(--moss)}
+  .pill.done{background:#e8e4f3;color:#4b3f8a}
+  .verdict{margin-top:10px;padding:10px 12px;border-radius:8px;font-size:14px;display:none}
+  .verdict.show{display:block}
+  .verdict.good{background:var(--moss-soft)} .verdict.bad{background:var(--rust-soft)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
+  .stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .stat small{display:block;color:var(--muted);font-size:11px}
+  .stat b{font:600 15px var(--mono)}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
+  .legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px}
+  footer{padding:14px 28px 26px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+  .empty{color:var(--muted);font-size:13px;padding:24px 0;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>Hold<span>fast</span></h1>
+  <p>Turn a 10-minute onchain FX quote into a rate you can hold for up to 180 days.</p>
+  <span class="tag">toy model - synthetic market data</span>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>1 - Live spot (expires)</h2>
+      <label for="pair">Corridor (you hold USD, you owe local currency)</label>
+      <select id="pair"></select>
+      <div class="spot" style="margin-top:12px">
+        <div><div class="big" id="spot">-</div><div class="note" id="spotNote">local per 1 USDC</div></div>
+        <div style="text-align:right"><div class="timer" id="timer">10:00</div><div class="note">demo clock x10</div></div>
+      </div>
+      <div class="note" id="expiryNote">An onchain quote is only good for 10 minutes. A supplier invoice due in 3 months is not.</div>
+      <div class="btns"><button class="ghost" id="requote">Refresh quote</button></div>
+    </section>
+
+    <section class="card">
+      <h2>2 - Price a lock</h2>
+      <label for="amt">Invoice amount, in local currency</label>
+      <input type="number" id="amt" value="2500000" min="1000" step="1000">
+      <label for="days">Lock tenor: <b id="daysLbl" class="num">90</b> days</label>
+      <input type="range" id="days" min="7" max="180" value="90">
+      <div id="quote" style="margin-top:10px"></div>
+      <div class="btns">
+        <button class="green" id="lockBtn">Lock this rate</button>
+      </div>
+      <div class="note">Forward = spot x (1 + r<sub>local</sub>T) / (1 + r<sub>usd</sub>T), then shaded by a volatility buffer and a flat fee. The quote is frozen the moment you lock.</div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>3 - Lock book</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Corridor</th><th>Invoice</th><th>Tenor</th><th>Locked</th><th>USD funded</th><th>Status</th></tr></thead>
+        <tbody id="book"></tbody>
+      </table>
+      <div class="empty" id="bookEmpty">No locks yet. Price one on the left and press "Lock this rate".</div>
+    </section>
+
+    <section class="card">
+      <h2>4 - Run the lock to maturity</h2>
+      <svg id="path" viewBox="0 0 720 240" preserveAspectRatio="none" aria-label="Spot path versus locked rate"></svg>
+      <div class="legend">
+        <span><i style="background:var(--ink)"></i>simulated spot</span>
+        <span><i style="background:var(--moss)"></i>your locked rate</span>
+        <span><i style="background:var(--gold)"></i>fair forward at lock</span>
+      </div>
+      <div class="btns">
+        <button id="runBtn" disabled>Fast-forward to settlement</button>
+        <button class="ghost" id="mcBtn" disabled>Run 2,000 futures</button>
+      </div>
+      <div class="verdict" id="verdict"></div>
+    </section>
+
+    <section class="card">
+      <h2>5 - What certainty is worth</h2>
+      <svg id="hist" viewBox="0 0 720 200" preserveAspectRatio="none" aria-label="Distribution of unhedged USD cost"></svg>
+      <div class="stats" id="mcStats"></div>
+      <div class="note" id="mcNote">Pick a lock, then "Run 2,000 futures" to see the spread of USD costs you would face without it.</div>
+    </section>
+  </div>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Crebit. Not affiliated with Crebit. All rates, volatilities and invoices are made up for illustration; nothing here is a quote or financial advice.</footer>
+
+<script>
+// ---------- synthetic market (NOT real data) ----------
+const USD_R = 0.040;
+const PAIRS = {
+  BRL:{name:"USDC -> BRL (Brazil)",   spot:5.42,   r:0.145, vol:0.15, dp:4},
+  MXN:{name:"USDC -> MXN (Mexico)",   spot:18.60,  r:0.095, vol:0.12, dp:4},
+  NGN:{name:"USDC -> NGN (Nigeria)",  spot:1550,   r:0.260, vol:0.22, dp:2},
+  PHP:{name:"USDC -> PHP (Philippines)", spot:57.40, r:0.0575, vol:0.06, dp:3},
+  EUR:{name:"USDC -> EUR (Eurozone)", spot:0.9210, r:0.0225, vol:0.07, dp:5},
+};
+const FEE_BPS = 20;          // flat desk fee
+const BUFFER_K = 0.08;       // fraction of 1-sigma move kept as risk buffer
+const QUOTE_TTL = 600;       // seconds an onchain quote lives
+const CLOCK = 10;            // demo clock speed-up
+
+const $ = id => document.getElementById(id);
+const fmt = (x,dp=2) => x.toLocaleString("en-US",{minimumFractionDigits:dp,maximumFractionDigits:dp});
+const usd = x => "$" + fmt(x,2);
+
+// seeded RNG so a lock's simulated future is reproducible
+function rng(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed);
+  t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function gauss(rand){ let u=0,v=0; while(!u) u=rand(); while(!v) v=rand(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+
+// ---------- state ----------
+let code = "BRL", live = {}, quoteBorn = Date.now(), quoteSpot = null;
+Object.keys(PAIRS).forEach(k => live[k] = PAIRS[k].spot);
+const book = []; let selected = null; let nextId = 1;
+const tickRand = rng(42);
+
+// ---------- pricing: the core mechanic ----------
+function priceLock(c, spot, amountLocal, days){
+  const p = PAIRS[c], T = days/365;
+  const fwd = spot * (1 + p.r*T) / (1 + USD_R*T);         // covered interest parity
+  const carryPts = fwd - spot;
+  const bufferBps = BUFFER_K * p.vol * Math.sqrt(T) * 1e4; // grows with sqrt(time)
+  const shade = (bufferBps + FEE_BPS) / 1e4;
+  const locked = fwd * (1 - shade);                       // fewer local units per USD = desk's margin
+  const usdFunded = amountLocal / locked;
+  const var95 = usdFunded * 1.645 * p.vol * Math.sqrt(T); // desk's 95% worst move over the tenor
+  return {spot, fwd, carryPts, bufferBps, locked, usdFunded, var95, T};
+}
+
+// ---------- UI: corridor + live spot ----------
+const sel = $("pair");
+for (const k in PAIRS){ const o=document.createElement("option"); o.value=k; o.textContent=PAIRS[k].name; sel.appendChild(o); }
+sel.value = code;
+sel.onchange = () => { code = sel.value; requote(); };
+
+function requote(){ quoteBorn = Date.now(); quoteSpot = live[code]; render(); }
+$("requote").onclick = requote;
+
+function tickMarket(){
+  for (const k in PAIRS){ // tiny intraday random walk
+    const p = PAIRS[k]; live[k] *= Math.exp(p.vol * Math.sqrt(1/(365*24*60)) * gauss(tickRand) * 3);
+  }
+  renderSpot();
+}
+let lastShown = null;
+function renderSpot(){
+  const p = PAIRS[code], s = live[code];
+  const el = $("spot"); el.textContent = fmt(s,p.dp);
+  if (lastShown!==null) el.className = "big " + (s>=lastShown ? "up":"down");
+  lastShown = s;
+  const left = Math.max(0, QUOTE_TTL - (Date.now()-quoteBorn)/1000*CLOCK);
+  const t = $("timer");
+  if (left<=0){
+    t.textContent = "EXPIRED"; t.className = "timer dead";
+    $("expiryNote").textContent = "Quote expired. Spot has moved " + fmt(Math.abs(s/quoteSpot-1)*1e4,1) + " bps since it was issued. Refresh to get a new one, or lock to stop worrying.";
+    $("lockBtn").disabled = true;
+  } else {
+    const m = Math.floor(left/60), sec = Math.floor(left%60);
+    t.textContent = m + ":" + String(sec).padStart(2,"0"); t.className = "timer";
+    $("expiryNote").textContent = "Pricing below uses the quoted spot " + fmt(quoteSpot,p.dp) + ". It is only good until the timer runs out.";
+    $("lockBtn").disabled = false;
+  }
+}
+
+// ---------- UI: quote breakdown ----------
+function readInputs(){ return {amt: Math.max(1000, +$("amt").value || 0), days: +$("days").value}; }
+function renderQuote(){
+  const {amt, days} = readInputs(); $("daysLbl").textContent = days;
+  const p = PAIRS[code], q = priceLock(code, quoteSpot, amt, days);
+  const atSpotUsd = amt / q.spot;
+  $("quote").innerHTML = `
+    <div class="row"><span>Quoted spot</span><b>${fmt(q.spot,p.dp)}</b></div>
+    <div class="row sub"><span>+ carry (${(p.r*100).toFixed(2)}% local vs ${(USD_R*100).toFixed(1)}% USD, ${days}d)</span><b>${q.carryPts>=0?"+":""}${fmt(q.carryPts,p.dp)}</b></div>
+    <div class="row"><span>Fair forward</span><b>${fmt(q.fwd,p.dp)}</b></div>
+    <div class="row sub"><span>- volatility buffer (${(p.vol*100).toFixed(0)}% vol)</span><b>${fmt(q.bufferBps,1)} bps</b></div>
+    <div class="row sub"><span>- desk fee</span><b>${FEE_BPS.toFixed(1)} bps</b></div>
+    <div class="row total"><span>Locked rate, ${days} days</span><b>${fmt(q.locked,p.dp)}</b></div>
+    <div class="row"><span>You fund today</span><b>${usd(q.usdFunded)}</b></div>
+    <div class="row sub"><span>vs paying at spot right now</span><b>${usd(atSpotUsd)}</b></div>
+    <div class="row sub"><span>Desk's 95% worst-case exposure</span><b>${usd(q.var95)}</b></div>`;
+}
+$("amt").oninput = renderQuote; $("days").oninput = renderQuote;
+
+// ---------- locking ----------
+$("lockBtn").onclick = () => {
+  const {amt, days} = readInputs();
+  const q = priceLock(code, quoteSpot, amt, days);
+  const lock = {id: "LK-" + String(nextId++).padStart(3,"0"), code, amt, days, ...q, seed: Math.floor(Math.random()*1e9), status:"Active"};
+  book.unshift(lock); select(lock); requote();
+};
+
+function renderBook(){
+  $("bookEmpty").style.display = book.length ? "none" : "block";
+  $("book").innerHTML = book.map(l => `
+    <tr class="${selected===l?"sel":""}" data-id="${l.id}">
+      <td>${l.id}</td><td>${l.code}</td><td>${fmt(l.amt,0)}</td><td>${l.days}d</td>
+      <td>${fmt(l.locked,PAIRS[l.code].dp)}</td><td>${usd(l.usdFunded)}</td>
+      <td><span class="pill ${l.status==="Active"?"live":"done"}">${l.status}</span></td></tr>`).join("");
+  [...$("book").querySelectorAll("tr")].forEach(tr => tr.onclick = () => select(book.find(l=>l.id===tr.dataset.id)));
+}
+
+function select(l){
+  selected = l; $("runBtn").disabled = l.status!=="Active" || !!l.path; $("mcBtn").disabled = false;
+  renderBook(); drawPath(l, l.path ? l.path.length-1 : 0); showVerdict(l);
+  clearHist();
+}
+
+// ---------- simulate one future for a lock ----------
+function simulatePath(l){
+  const p = PAIRS[l.code], rand = rng(l.seed), dt = 1/365, out = [l.spot];
+  const mu = p.r - USD_R;               // risk-neutral drift: local depreciates by the rate gap
+  for (let d=1; d<=l.days; d++){
+    const s = out[d-1] * Math.exp((mu - p.vol*p.vol/2)*dt + p.vol*Math.sqrt(dt)*gauss(rand));
+    out.push(s);
+  }
+  return out;
+}
+
+function drawPath(l, upto){
+  const svg = $("path"), W=720, H=240, pad=40;
+  if (!l){ svg.innerHTML=""; return; }
+  const path = l.path || [l.spot];
+  const vals = path.concat([l.locked, l.fwd, l.spot]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const m=(hi-lo)*0.15||l.spot*0.01; lo-=m; hi+=m;
+  const x = d => pad + (W-pad-10) * d / l.days;
+  const y = v => 10 + (H-40) * (1 - (v-lo)/(hi-lo));
+  const pts = path.slice(0, upto+1).map((v,d)=>`${x(d).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const dp = PAIRS[l.code].dp;
+  let g = "";
+  for (let i=0;i<=4;i++){ const v = lo + (hi-lo)*i/4;
+    g += `<line x1="${pad}" x2="${W-10}" y1="${y(v)}" y2="${y(v)}" stroke="#eee8dc"/><text class="axis" x="2" y="${y(v)+3}">${fmt(v,Math.min(dp,3))}</text>`; }
+  for (let i=0;i<=4;i++){ const d = Math.round(l.days*i/4);
+    g += `<text class="axis" x="${x(d)-8}" y="${H-8}">d${d}</text>`; }
+  g += `<line x1="${pad}" x2="${W-10}" y1="${y(l.fwd)}" y2="${y(l.fwd)}" stroke="var(--gold)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  g += `<line x1="${pad}" x2="${W-10}" y1="${y(l.locked)}" y2="${y(l.locked)}" stroke="var(--moss)" stroke-width="2.5"/>`;
+  g += `<polyline points="${pts}" fill="none" stroke="var(--ink)" stroke-width="1.8"/>`;
+  const last = path[Math.min(upto, path.length-1)];
+  g += `<circle cx="${x(Math.min(upto,path.length-1))}" cy="${y(last)}" r="4" fill="var(--ink)"/>`;
+  svg.innerHTML = g;
+}
+
+$("runBtn").onclick = () => {
+  const l = selected; if (!l || l.status!=="Active" || l.path) return;
+  l.path = simulatePath(l); $("runBtn").disabled = true;
+  let d = 0; const step = Math.max(1, Math.round(l.days/90));
+  const anim = () => {
+    d = Math.min(l.days, d+step); if (selected === l) drawPath(l, d);
+    if (d < l.days) requestAnimationFrame(anim);
+    else { settle(l); }
+  };
+  requestAnimationFrame(anim);
+};
+
+// ---------- settlement: USD -> USDC -> local at the locked rate ----------
+function settle(l){
+  const sT = l.path[l.path.length-1];
+  l.spotT = sT; l.unhedgedUsd = l.amt / sT; l.status = "Settled";
+  l.deskPnl = l.usdFunded - l.unhedgedUsd; // desk receives usdFunded, buys local at sT
+  renderBook(); if (selected === l) showVerdict(l);
+}
+function showVerdict(l){
+  const v = $("verdict");
+  if (l.status !== "Settled"){ v.className = "verdict"; return; }
+  const dp = PAIRS[l.code].dp, diff = l.unhedgedUsd - l.usdFunded;
+  const good = diff > 0;
+  v.className = "verdict show " + (good ? "good" : "bad");
+  v.innerHTML = `<b>${l.id} settled on day ${l.days}.</b> Spot ended at <span class="num">${fmt(l.spotT,dp)}</span>; the payee still received exactly
+    <span class="num">${fmt(l.amt,0)} ${l.code}</span> at <span class="num">${fmt(l.locked,dp)}</span>.<br>
+    Unhedged you would have paid <span class="num">${usd(l.unhedgedUsd)}</span> vs <span class="num">${usd(l.usdFunded)}</span> locked:
+    ${good ? `the lock <b>saved ${usd(diff)}</b>.` : `the lock <b>cost ${usd(-diff)}</b> versus waiting. That is the price of knowing the number on day 0.`}
+    <br><span class="note">Desk side: ${l.deskPnl>=0?"made":"lost"} ${usd(Math.abs(l.deskPnl))} on this lock before any hedge or netting.</span>`;
+}
+
+// ---------- Monte Carlo: distribution of unhedged USD cost ----------
+function clearHist(){ $("hist").innerHTML = ""; $("mcStats").innerHTML = ""; }
+$("mcBtn").onclick = () => {
+  const l = selected; if (!l) return;
+  const p = PAIRS[l.code], rand = rng(l.seed ^ 0x9e3779b9), N = 2000, costs = [];
+  const mu = p.r - USD_R;
+  for (let i=0;i<N;i++){
+    const sT = l.spot * Math.exp((mu - p.vol*p.vol/2)*l.T + p.vol*Math.sqrt(l.T)*gauss(rand));
+    costs.push(l.amt / sT);
+  }
+  costs.sort((a,b)=>a-b);
+  const q = f => costs[Math.floor(f*(N-1))];
+  const beat = costs.filter(c => c > l.usdFunded).length / N;
+  drawHist(costs, l.usdFunded);
+  $("mcStats").innerHTML = [
+    ["Locked cost", usd(l.usdFunded)], ["Median unhedged", usd(q(.5))],
+    ["Unhedged, bad 5%", usd(q(.95))], ["Lock wins in", (beat*100).toFixed(1)+"%"]
+  ].map(([k,v])=>`<div class="stat"><small>${k}</small><b>${v}</b></div>`).join("");
+  $("mcNote").textContent = `${N} simulated ${l.days}-day futures for ${l.code} at ${(p.vol*100).toFixed(0)}% vol. The green line is the one number the lock guarantees; the bars are everything you might have paid instead.`;
+};
+function drawHist(costs, lockedCost){
+  const svg = $("hist"), W=720, H=200, pad=10, bins=40;
+  const lo = Math.min(costs[0], lockedCost), hi = Math.max(costs[costs.length-1], lockedCost);
+  const counts = new Array(bins).fill(0);
+  costs.forEach(c => counts[Math.min(bins-1, Math.floor((c-lo)/(hi-lo)*bins))]++);
+  const max = Math.max(...counts), bw = (W-2*pad)/bins;
+  const x = v => pad + (W-2*pad)*(v-lo)/(hi-lo);
+  let g = "";
+  counts.forEach((n,i) => {
+    const h = (H-34)*n/max, mid = lo + (i+.5)*(hi-lo)/bins;
+    g += `<rect x="${pad+i*bw+1}" y="${H-24-h}" width="${bw-2}" height="${h}" fill="${mid>lockedCost?"var(--rust)":"#9fb3a8"}" opacity=".85"/>`;
+  });
+  g += `<line x1="${x(lockedCost)}" x2="${x(lockedCost)}" y1="4" y2="${H-24}" stroke="var(--moss)" stroke-width="3"/>`;
+  g += `<text class="axis" x="${pad}" y="${H-8}">${usd(lo)}</text><text class="axis" x="${W-90}" y="${H-8}">${usd(hi)}</text>`;
+  g += `<text class="axis" x="${Math.min(W-150,x(lockedCost)+6)}" y="14">locked ${usd(lockedCost)}</text>`;
+  svg.innerHTML = g;
+}
+
+// ---------- boot ----------
+function render(){ renderSpot(); renderQuote(); }
+quoteSpot = live[code]; render(); renderBook();
+setInterval(tickMarket, 1000);
+</script>
+</body>
+</html>
