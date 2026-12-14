@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How many backtests did you try? An overfitting lab</title>
+<style>
+  :root { --ink:#1f2937; --mute:#4b5563; --line:#e5e7eb; --bg:#f8fafc; --card:#ffffff;
+          --blue:#1d4ed8; --amber:#b45309; --red:#b91c1c; --green:#047857; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); line-height:1.55;
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: clamp(1.5rem, 4vw, 2.1rem); line-height:1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.2rem; margin: 0 0 8px; }
+  h3 { font-size: 1rem; margin: 18px 0 4px; }
+  p { margin: 0 0 10px; }
+  .lede { color: var(--mute); max-width: 760px; }
+  .toy { display:inline-block; background:#fef3c7; color:#78350f; border:1px solid #fcd34d;
+         border-radius: 8px; padding: 6px 12px; font-weight: 600; margin: 4px 0 14px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 12px; padding: 16px; margin: 14px 0; }
+  .controls { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 18px; align-items:end; }
+  label { display:block; font-weight:600; font-size:.9rem; margin-bottom:4px; }
+  .val { font-weight:400; color:var(--mute); }
+  input[type=range] { width:100%; }
+  input[type=number] { width:100%; min-height:40px; padding:6px 8px; border:1px solid #9ca3af; border-radius:8px; font-size:1rem; }
+  button { min-height:44px; padding:8px 16px; border-radius:8px; border:1px solid var(--blue); background:var(--blue);
+           color:#fff; font-size:1rem; font-weight:600; cursor:pointer; }
+  button.alt { background:#fff; color:var(--blue); }
+  button:focus-visible, input:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+  .btnrow { display:flex; gap:8px; flex-wrap:wrap; }
+  .hint { font-size:.8rem; color:var(--mute); margin-top:2px; }
+  .stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .stat .n { font-size:1.5rem; font-weight:700; }
+  .stat .l { font-size:.8rem; color:var(--mute); }
+  .verdict { border-left:4px solid var(--blue); background:#eff6ff; padding:10px 14px; border-radius:6px; margin:0 0 14px; }
+  .charts2 { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .charts2 { grid-template-columns: 1fr; } }
+  .chartbox { min-width:0; }
+  canvas { display:block; width:100%; }
+  .legend { font-size:.82rem; color:var(--mute); margin-top:6px; display:flex; flex-wrap:wrap; gap:4px 14px; }
+  .sw { display:inline-block; width:18px; height:0; border-top:3px solid; vertical-align:middle; margin-right:5px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align:middle; margin-right:5px; }
+  ul, ol { margin: 0 0 10px; padding-left: 22px; }
+  li { margin-bottom: 5px; }
+  code { background:#f1f5f9; padding:1px 5px; border-radius:4px; font-size:.92em; }
+  .formula { background:#f1f5f9; border-radius:8px; padding:8px 12px; margin:6px 0 10px; overflow-x:auto; }
+  footer { color:var(--mute); font-size:.85rem; text-align:center; margin-top:28px; }
+  #status { font-size:.85rem; color:var(--mute); }
+</style>
+</head>
+<body>
+<main>
+  <h1>How many backtests did you try? An overfitting lab</h1>
+  <div class="toy">Toy simulation on synthetic data, for learning.</div>
+  <p class="lede">Try enough random strategies and one of them will look great, even when every strategy is pure noise.
+  This lab makes fake daily returns, tries N random strategies, picks the best one on the first part of the data,
+  then checks it on the rest. You choose how much real signal hides in the data, including none.</p>
+
+  <section class="card" aria-label="Controls">
+    <div class="controls">
+      <div>
+        <label for="trials">Number of trials (strategies tried)</label>
+        <input id="trials" type="number" min="2" max="3000" step="1" value="300">
+        <div class="hint">2 to 3000</div>
+      </div>
+      <div>
+        <label for="signal">True signal strength: <span class="val" id="signalV"></span></label>
+        <input id="signal" type="range" min="0" max="1" step="0.05" value="0">
+        <div class="hint">0 = nothing real to find</div>
+      </div>
+      <div>
+        <label for="len">Sample length: <span class="val" id="lenV"></span></label>
+        <input id="len" type="range" min="250" max="2500" step="250" value="1000">
+        <div class="hint">trading days, about 252 per year</div>
+      </div>
+      <div>
+        <label for="split">Train share: <span class="val" id="splitV"></span></label>
+        <input id="split" type="range" min="30" max="90" step="5" value="70">
+        <div class="hint">used to pick the winner; the rest is held out</div>
+      </div>
+      <div>
+        <label for="seed">Seed</label>
+        <input id="seed" type="number" min="0" max="999999" step="1" value="7">
+        <div class="hint">same seed, same results</div>
+      </div>
+      <div class="btnrow">
+        <button id="run" type="button">Run</button>
+        <button id="rand" type="button" class="alt">New seed</button>
+      </div>
+    </div>
+    <p id="status" role="status" style="margin:10px 0 0"></p>
+  </section>
+
+  <p class="verdict" id="verdict" role="status"></p>
+
+  <section class="stats" aria-label="Results">
+    <div class="stat"><div class="n" id="sIS">-</div><div class="l">Winner Sharpe, in sample</div></div>
+    <div class="stat"><div class="n" id="sOOS">-</div><div class="l">Winner Sharpe, out of sample</div></div>
+    <div class="stat"><div class="n" id="sExp">-</div><div class="l">Best Sharpe expected by luck alone</div></div>
+    <div class="stat"><div class="n" id="sDSR">-</div><div class="l">Deflated Sharpe Ratio (chance the edge is real)</div></div>
+    <div class="stat"><div class="n" id="sPBO">-</div><div class="l">Probability of backtest overfitting (CSCV)</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Top 5 strategies: picked in sample, tested out of sample</h2>
+    <div class="chartbox"><canvas id="cEq" role="img" aria-label="Equity curves"></canvas></div>
+    <div class="legend">
+      <span><span class="sw" style="border-color:#1d4ed8"></span>winner (best in sample)</span>
+      <span><span class="sw" style="border-color:#94a3b8"></span>next four</span>
+      <span><span class="dot" style="background:#fde68a"></span>shaded = out of sample, not used to pick</span>
+    </div>
+  </section>
+
+  <div class="charts2">
+    <section class="card">
+      <h2>In-sample vs out-of-sample Sharpe</h2>
+      <div class="chartbox"><canvas id="cSc" role="img" aria-label="Scatter plot"></canvas></div>
+      <div class="legend">
+        <span><span class="dot" style="background:#60a5fa"></span>each trial</span>
+        <span><span class="dot" style="background:#b45309"></span>winner</span>
+        <span>dashed line: same Sharpe in both</span>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Best Sharpe so far vs number of trials</h2>
+      <div class="chartbox"><canvas id="cTr" role="img" aria-label="Line chart"></canvas></div>
+      <div class="legend">
+        <span><span class="sw" style="border-color:#1d4ed8"></span>best in-sample so far</span>
+        <span><span class="sw" style="border-color:#b45309"></span>that same strategy, out of sample</span>
+        <span><span class="sw" style="border-color:#374151;border-top-style:dashed"></span>expected best by luck (zero signal)</span>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>What to try</h2>
+    <ul>
+      <li>Set signal to 0 and trials to 1000. The winner looks good in sample and falls to about 0 out of sample.</li>
+      <li>Keep signal at 0 and slide trials from 2 up to 3000. The in-sample winner keeps improving. Nothing real is being found.</li>
+      <li>Raise signal to 0.6 (with 100 trials). Now the winner keeps much of its Sharpe out of sample, and the overfitting probability drops.</li>
+      <li>Shorten the sample to 250 days. Luck gets bigger, so the gap between in and out of sample widens.</li>
+    </ul>
+    <div class="btnrow">
+      <button type="button" class="alt" data-preset="0,1000,1000,70">Signal 0, 1000 trials</button>
+      <button type="button" class="alt" data-preset="0,10,1000,70">Signal 0, 10 trials</button>
+      <button type="button" class="alt" data-preset="0.6,100,1000,70">Signal 0.6, 100 trials</button>
+      <button type="button" class="alt" data-preset="0,300,250,70">Signal 0, short sample</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <h3>The fake market</h3>
+    <p>There are 50 assets. Each day, each asset gets a random return with about 1% daily volatility. With signal 0, every asset has a true average return of exactly zero.
+    With signal above 0, each asset gets a small hidden average return (some positive, some negative) that stays the same in the train and test periods.</p>
+    <h3>The candidate strategies</h3>
+    <p>Each strategy picks 5 random assets, goes long or short each one at random, and holds them with equal weight every day.
+    A trial is one such random strategy. Nothing is tuned, so any skill a strategy shows with zero signal is luck.</p>
+    <h3>Sharpe ratio</h3>
+    <div class="formula">Sharpe = (average daily return / standard deviation of daily returns) x square root of 252</div>
+    <p>It is return per unit of risk, scaled to a yearly number.</p>
+    <h3>Pick the winner, then test it</h3>
+    <p>The first part of the data (the train share) is "in sample". The strategy with the highest in-sample Sharpe wins.
+    Its Sharpe on the remaining days is the honest "out of sample" number.</p>
+    <h3>Expected best Sharpe from luck alone</h3>
+    <p>With no real edge, one strategy's measured Sharpe over n days wobbles around 0 with a spread of about the square root of (252 / n).
+    The best of N such draws is expected to be about:</p>
+    <div class="formula">spread x [ (1 - g) x z(1 - 1/N) + g x z(1 - 1/(N x e)) ]</div>
+    <p>Here z is the inverse of the standard normal curve, g is Euler's constant (about 0.577) and e is 2.718.
+    This is the Bailey and Lopez de Prado approximation of the expected maximum. It grows slowly with N, roughly like the square root of the log of N.
+    It assumes the trials are independent. Real strategies often overlap, so the true number of independent trials is smaller than N.
+    Here strategies share assets, so the dashed line is a slightly generous benchmark at large N.</p>
+    <h3>Deflated Sharpe Ratio (DSR)</h3>
+    <p>Take the winner's in-sample Sharpe and ask: how likely is it that the true Sharpe is above the "best by luck" level, given how many trials were run?
+    The paper builds the benchmark from the spread of Sharpe values across your trials; this toy uses the zero-edge spread above instead, which keeps it easy to read. The comparison is scaled by the sample size and by how skewed and fat-tailed the winner's returns are,
+    then turned into a probability with the normal curve. Near 100% means the edge is unlikely to be luck. Near 0% means luck explains it. This follows Bailey and Lopez de Prado.</p>
+    <h3>Probability of backtest overfitting (CSCV)</h3>
+    <p>CSCV stands for combinatorially symmetric cross-validation. Here is a simple version, using all days (the train share slider does not change it):</p>
+    <ol>
+      <li>Cut the whole history into 8 equal blocks.</li>
+      <li>For each of the 70 ways to choose 4 blocks as "train", use the other 4 as "test".</li>
+      <li>On the train blocks, find the best strategy. See where it ranks among all strategies on the test blocks.</li>
+      <li>The probability of overfitting is the share of the 70 splits where that winner ends up at or below the median test rank.</li>
+    </ol>
+    <p>With pure noise it lands near 50%, because the winner is no better than a coin flip out of sample. With a real edge it falls well below 50%.</p>
+    <h3>Limits</h3>
+    <p>This is a toy: returns are independent and bell-shaped, there are no costs, and the strategies are simple random mixes. The ideas carry over, but the numbers are only for learning.</p>
+  </section>
+
+  <footer>Built by Aarush Kandukoori · toy simulation on synthetic data · not affiliated with any firm</footer>
+</main>
+
+<script>
+"use strict";
+// ================= CORE MATH (no page code in here) =================
+const ANN = 252;        // trading days per year
+const K = 50;           // number of assets
+const PICK = 5;         // assets per strategy
+const NB = 8;           // blocks for CSCV
+const VOL = 0.01;       // daily volatility of each asset
+const ASSET_SR = 1.0;   // yearly Sharpe of an asset at signal 1 and a typical random draw
+const EULER = 0.5772156649;
+
+// Seeded random numbers (mulberry32): same seed gives the same stream.
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Standard normal draws from uniform ones (Box-Muller).
+function makeNormal(rand) {
+  let spare = null;
+  return function () {
+    if (spare !== null) { const v = spare; spare = null; return v; }
+    let u = 0; while (u === 0) u = rand();
+    const r = Math.sqrt(-2 * Math.log(u)), a = 2 * Math.PI * rand();
+    spare = r * Math.sin(a);
+    return r * Math.cos(a);
+  };
+}
+// Normal CDF via the Abramowitz-Stegun erf approximation.
+function normCdf(x) {
+  const z = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * z);
+  const poly = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  const erf = 1 - poly * Math.exp(-z * z);
+  return 0.5 * (1 + (x >= 0 ? erf : -erf));
+}
+// Inverse normal CDF (Acklam's rational approximation).
+function normInv(p) {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const lo = 0.02425;
+  let q, r;
+  if (p < lo) { q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  if (p > 1 - lo) { q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  q = p - 0.5; r = q * q;
+  return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5]) * q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+}
+
+// Yearly Sharpe from a count, a sum and a sum of squares of daily returns.
+function sharpeFromSums(n, sum, sumSq) {
+  const mean = sum / n;
+  const variance = (sumSq - sum * sum / n) / (n - 1);
+  return variance > 1e-18 ? mean / Math.sqrt(variance) * Math.sqrt(ANN) : 0;
+}
+// Yearly Sharpe of a list of daily returns between positions a and b (b not included).
+function sharpe(x, a, b) {
+  let s = 0, q = 0;
+  for (let t = a; t < b; t++) { s += x[t]; q += x[t] * x[t]; }
+  return sharpeFromSums(b - a, s, q);
+}
+// Expected best yearly Sharpe among N zero-skill strategies, each measured on n days
+// (Bailey and Lopez de Prado approximation).
+function expectedMaxSharpe(N, n) {
+  if (N < 2) return 0;
+  const spread = Math.sqrt(ANN / n);
+  return spread * ((1 - EULER) * normInv(1 - 1 / N) + EULER * normInv(1 - 1 / (N * Math.E)));
+}
+
+function simulate(p) {
+  const N = p.N, T = p.T, nIS = Math.round(T * p.trainFrac), nOOS = T - nIS;
+  const rand = mulberry32(p.seed), randn = makeNormal(rand);
+
+  // 1. Fake returns, stored asset by asset: R[k*T + t]
+  const R = new Float32Array(K * T);
+  for (let k = 0; k < K; k++) {
+    const drift = p.signal * randn() * ASSET_SR * VOL / Math.sqrt(ANN); // hidden average daily return
+    for (let t = 0; t < T; t++) R[k * T + t] = drift + VOL * randn();
+  }
+
+  // 2. N random strategies: PICK assets, random long/short, equal weight
+  const rand2 = mulberry32(p.seed + 1000003);
+  const idx = new Uint8Array(N * PICK), sgn = new Int8Array(N * PICK);
+  const pool = new Uint8Array(K);
+  function dailyReturns(n, out) { // the strategy's return on each day
+    out.fill(0);
+    for (let j = 0; j < PICK; j++) {
+      const base = idx[n * PICK + j] * T, w = sgn[n * PICK + j] / PICK;
+      for (let t = 0; t < T; t++) out[t] += w * R[base + t];
+    }
+    return out;
+  }
+  const B = Math.floor(T / NB);                      // block length for CSCV
+  const blockSum = new Float64Array(N * NB), blockSq = new Float64Array(N * NB);
+  const isSR = new Float64Array(N), oosSR = new Float64Array(N);
+  const series = new Float64Array(T);
+  for (let n = 0; n < N; n++) {
+    for (let k = 0; k < K; k++) pool[k] = k;
+    for (let j = 0; j < PICK; j++) {                 // pick PICK distinct assets
+      const r = j + Math.floor(rand2() * (K - j));
+      const tmp = pool[j]; pool[j] = pool[r]; pool[r] = tmp;
+      idx[n * PICK + j] = pool[j];
+      sgn[n * PICK + j] = rand2() < 0.5 ? -1 : 1;
+    }
+    dailyReturns(n, series);
+    let s1 = 0, q1 = 0, s2 = 0, q2 = 0;
+    for (let t = 0; t < T; t++) {
+      const x = series[t];
+      if (t < nIS) { s1 += x; q1 += x * x; } else { s2 += x; q2 += x * x; }
+      if (t < NB * B) { const b = Math.floor(t / B); blockSum[n * NB + b] += x; blockSq[n * NB + b] += x * x; }
+    }
+    isSR[n] = sharpeFromSums(nIS, s1, q1);
+    oosSR[n] = sharpeFromSums(nOOS, s2, q2);
+  }
+
+  // 3. Winner, and the running "best so far" as trials increase
+  let win = 0;
+  const runBest = new Float64Array(N), runOOS = new Float64Array(N);
+  for (let n = 0; n < N; n++) {
+    if (isSR[n] > isSR[win]) win = n;
+    const best = isSR[win]; // win is the best among trials 0..n
+    runBest[n] = best; runOOS[n] = oosSR[win];
+  }
+  // true overall winner (same as the last running best)
+  win = 0; for (let n = 1; n < N; n++) if (isSR[n] > isSR[win]) win = n;
+
+  // 4. Top 5 equity curves (cumulative return in percent)
+  const order = Array.from({ length: N }, (_, i) => i).sort((a, b) => isSR[b] - isSR[a]);
+  const top = order.slice(0, Math.min(5, N)).map(n => {
+    dailyReturns(n, series);
+    const cum = new Float64Array(T + 1);
+    for (let t = 0; t < T; t++) cum[t + 1] = cum[t] + series[t] * 100;
+    return { n, cum };
+  });
+
+  // 5. Deflated Sharpe Ratio of the winner (daily units, as in the paper)
+  dailyReturns(win, series);
+  let m = 0; for (let t = 0; t < nIS; t++) m += series[t]; m /= nIS;
+  let m2 = 0, m3 = 0, m4 = 0;
+  for (let t = 0; t < nIS; t++) { const d = series[t] - m; m2 += d * d; m3 += d * d * d; m4 += d * d * d * d; }
+  m2 /= nIS; m3 /= nIS; m4 /= nIS;
+  const skew = m3 / Math.pow(m2, 1.5), kurt = m4 / (m2 * m2); // kurt = 3 for a normal curve
+  // Luck benchmark: the expected best Sharpe if no strategy had any edge, for N trials on nIS days
+  const sr0Annual = expectedMaxSharpe(N, nIS);
+  const srHat = isSR[win] / Math.sqrt(ANN), sr0 = sr0Annual / Math.sqrt(ANN);
+  const denom = Math.sqrt(Math.max(1e-9, 1 - skew * srHat + (kurt - 1) / 4 * srHat * srHat));
+  const dsr = normCdf((srHat - sr0) * Math.sqrt(nIS - 1) / denom);
+
+  // 6. CSCV: every way to pick 4 of the 8 blocks as train, the other 4 as test
+  let below = 0, splits = 0;
+  const trainSR = new Float64Array(N), testSR = new Float64Array(N);
+  for (let mask = 0; mask < (1 << NB); mask++) {
+    let bits = 0; for (let b = 0; b < NB; b++) bits += (mask >> b) & 1;
+    if (bits !== NB / 2) continue;
+    for (let n = 0; n < N; n++) {
+      let s1 = 0, q1 = 0, s2 = 0, q2 = 0;
+      for (let b = 0; b < NB; b++) {
+        if ((mask >> b) & 1) { s1 += blockSum[n * NB + b]; q1 += blockSq[n * NB + b]; }
+        else { s2 += blockSum[n * NB + b]; q2 += blockSq[n * NB + b]; }
+      }
+      trainSR[n] = sharpeFromSums(B * NB / 2, s1, q1);
+      testSR[n] = sharpeFromSums(B * NB / 2, s2, q2);
+    }
+    let best = 0; for (let n = 1; n < N; n++) if (trainSR[n] > trainSR[best]) best = n;
+    let atOrBelow = 0; for (let n = 0; n < N; n++) if (testSR[n] <= testSR[best]) atOrBelow++;
+    const omega = atOrBelow / (N + 1);                // relative rank of the winner out of sample
+    if (Math.log(omega / (1 - omega)) <= 0) below++;  // at or below the median
+    splits++;
+  }
+  const pbo = below / splits;
+
+  return { N, T, nIS, nOOS, isSR, oosSR, win, runBest, runOOS, top, dsr, pbo,
+           expMax: expectedMaxSharpe(N, nIS), sr0Annual, skew, kurt };
+}
+// ================= END CORE =================
+
+// ---- UI ----
+if (typeof document !== "undefined") (function () {
+  const $ = id => document.getElementById(id);
+  let last = null;
+
+  function readParams() {
+    const clamp = (x, lo, hi, d) => Math.min(hi, Math.max(lo, isFinite(x) ? Math.round(x) : d));
+    const N = clamp(parseFloat($("trials").value), 2, 3000, 300);
+    $("trials").value = N;
+    const seed = clamp(parseFloat($("seed").value), 0, 999999, 7);
+    $("seed").value = seed;
+    return { N, seed, signal: parseFloat($("signal").value), T: parseInt($("len").value, 10),
+             trainFrac: parseInt($("split").value, 10) / 100 };
+  }
+  function labels() {
+    $("signalV").textContent = parseFloat($("signal").value).toFixed(2);
+    $("lenV").textContent = $("len").value + " days";
+    $("splitV").textContent = $("split").value + "% train / " + (100 - $("split").value) + "% test";
+  }
+  const f2 = x => (x < 0 ? "-" : "") + Math.abs(x).toFixed(2);
+
+  function run() {
+    labels();
+    const p = readParams();
+    const t0 = performance.now();
+    last = simulate(p);
+    const ms = Math.round(performance.now() - t0);
+    $("status").textContent = "Ran " + p.N + " strategies on " + p.T + " days in " + ms + " ms.";
+    showNumbers(p);
+    draw();
+  }
+
+  function showNumbers(p) {
+    const r = last, isW = r.isSR[r.win], oosW = r.oosSR[r.win];
+    $("sIS").textContent = f2(isW);
+    $("sOOS").textContent = f2(oosW);
+    $("sExp").textContent = f2(r.expMax);
+    $("sDSR").textContent = Math.round(r.dsr * 100) + "%";
+    $("sPBO").textContent = Math.round(r.pbo * 100) + "%";
+    let msg;
+    if (r.dsr >= 0.95 && r.pbo < 0.3) {
+      msg = "This winner looks like it has a real edge: its Sharpe is well above what luck would give after " + r.N + " trials, and it holds up out of sample.";
+    } else if (r.dsr < 0.5 || r.pbo >= 0.5) {
+      msg = "This winner looks overfit. After " + r.N + " trials, a Sharpe of " + f2(isW) + " is close to what luck alone would produce (about " + f2(r.expMax) +
+            "), and out of sample it scores " + f2(oosW) + ".";
+    } else {
+      msg = "Mixed picture: some evidence of a real edge, but not enough to rule out luck after " + r.N + " trials.";
+    }
+    if (p.signal === 0) msg += " Remember the true signal here is zero, so any edge is an illusion.";
+    $("verdict").textContent = msg;
+    $("cEq").setAttribute("aria-label", "Equity curves of the five best in-sample strategies. The winner scored " + f2(isW) + " in sample and " + f2(oosW) + " out of sample.");
+    $("cSc").setAttribute("aria-label", "Scatter of in-sample against out-of-sample Sharpe for " + r.N + " trials. The winner is at " + f2(isW) + " in sample and " + f2(oosW) + " out of sample.");
+    $("cTr").setAttribute("aria-label", "Best in-sample Sharpe so far against number of trials, with the expected best under zero signal. It ends at " + f2(isW) + " versus " + f2(r.expMax) + " expected by luck.");
+  }
+
+  // ---- drawing helpers ----
+  const INK = "#1f2937", GRID = "#e5e7eb", BLUE = "#1d4ed8", AMBER = "#b45309";
+  function prep(cv, h) {
+    const dpr = window.devicePixelRatio || 1, w = cv.parentElement.clientWidth;
+    cv.style.height = h + "px";
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const c = cv.getContext("2d");
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    return { c, w, h };
+  }
+  function niceTicks(lo, hi, count) {
+    const raw = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+    for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(Math.abs(v) < 1e-9 ? 0 : v);
+    return out;
+  }
+  const tickText = v => String(parseFloat(v.toPrecision(6)));
+  // Draws grid, tick labels and axis titles; returns functions mapping data to pixels.
+  function axes(c, w, h, x0, x1, y0, y1, o) {
+    const L = 50, Rt = 12, Tp = 10, Bt = 40;
+    const lx0 = Math.log10(x0), lx1 = Math.log10(x1);
+    const fx = o.xlog ? (v => L + (Math.log10(v) - lx0) / (lx1 - lx0) * (w - L - Rt)) : (v => L + (v - x0) / (x1 - x0) * (w - L - Rt));
+    const fy = v => h - Bt - (v - y0) / (y1 - y0) * (h - Bt - Tp);
+    c.font = "12px system-ui, sans-serif"; c.lineWidth = 1;
+    let xt;
+    if (o.xlog) { xt = []; for (let e = 0; Math.pow(10, e) <= x1; e++) xt.push(Math.pow(10, e)); if (xt[xt.length - 1] < x1 / 1.5) xt.push(x1); }
+    else xt = niceTicks(x0, x1, Math.max(3, Math.floor((w - L) / 90)));
+    c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "top";
+    xt.forEach(v => { c.strokeStyle = GRID; c.beginPath(); c.moveTo(fx(v), Tp); c.lineTo(fx(v), h - Bt); c.stroke(); c.fillText(tickText(v), fx(v), h - Bt + 5); });
+    c.textAlign = "right"; c.textBaseline = "middle";
+    niceTicks(y0, y1, 5).forEach(v => { c.strokeStyle = GRID; c.beginPath(); c.moveTo(L, fy(v)); c.lineTo(w - Rt, fy(v)); c.stroke(); c.fillText(tickText(v), L - 6, fy(v)); });
+    c.strokeStyle = "#9ca3af"; c.strokeRect(L, Tp, w - L - Rt, h - Bt - Tp);
+    c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillText(o.xlabel, (L + w - Rt) / 2, h - 6);
+    c.save(); c.translate(12, (Tp + h - Bt) / 2); c.rotate(-Math.PI / 2); c.fillText(o.ylabel, 0, 0); c.restore();
+    return { fx, fy, L, Rt, Tp, Bt };
+  }
+  function line(c, fx, fy, xs, ys, color, width, dash) {
+    c.strokeStyle = color; c.lineWidth = width; c.setLineDash(dash || []); c.beginPath();
+    for (let i = 0; i < xs.length; i++) { if (i === 0) c.moveTo(fx(xs[i]), fy(ys[i])); else c.lineTo(fx(xs[i]), fy(ys[i])); }
+    c.stroke(); c.setLineDash([]);
+  }
+  function range(lo, hi) { const pad = (hi - lo) * 0.06 || 1; return [lo - pad, hi + pad]; }
+
+  function draw() {
+    if (!last) return;
+    const r = last, small = window.innerWidth < 600, H = small ? 250 : 300;
+    drawEquity(r, small ? 280 : 320); drawScatter(r, H); drawTrials(r, H);
+  }
+
+  function drawEquity(r, H) {
+    const { c, w, h } = prep($("cEq"), H);
+    let lo = 0, hi = 0;
+    r.top.forEach(s => { for (let t = 0; t <= r.T; t++) { if (s.cum[t] < lo) lo = s.cum[t]; if (s.cum[t] > hi) hi = s.cum[t]; } });
+    const [y0, y1] = range(lo, hi);
+    const a = axes(c, w, h, 0, r.T, y0, y1, { xlabel: "trading day", ylabel: "cumulative return (%)" });
+    c.fillStyle = "rgba(251, 191, 36, 0.16)"; // out-of-sample shading
+    c.fillRect(a.fx(r.nIS), a.Tp, a.fx(r.T) - a.fx(r.nIS), h - a.Bt - a.Tp);
+    c.strokeStyle = "#374151"; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(a.fx(r.nIS), a.Tp); c.lineTo(a.fx(r.nIS), h - a.Bt); c.stroke(); c.setLineDash([]);
+    c.fillStyle = INK; c.font = "12px system-ui, sans-serif"; c.textBaseline = "top";
+    c.textAlign = "right"; c.fillText("in sample (used to pick)", a.fx(r.nIS) - 6, a.Tp + 4);
+    c.textAlign = "left"; c.fillText("out of sample", a.fx(r.nIS) + 6, a.Tp + 4);
+    const days = Array.from({ length: r.T + 1 }, (_, i) => i);
+    for (let i = r.top.length - 1; i >= 0; i--) { // draw the winner last so it is on top
+      line(c, a.fx, a.fy, days, r.top[i].cum, i === 0 ? BLUE : "#94a3b8", i === 0 ? 2.5 : 1.3);
+    }
+  }
+
+  function drawScatter(r, H) {
+    const { c, w, h } = prep($("cSc"), H);
+    let lo = Infinity, hi = -Infinity;
+    for (let n = 0; n < r.N; n++) { lo = Math.min(lo, r.isSR[n], r.oosSR[n]); hi = Math.max(hi, r.isSR[n], r.oosSR[n]); }
+    const [y0, y1] = range(lo, hi);
+    const a = axes(c, w, h, y0, y1, y0, y1, { xlabel: "in-sample Sharpe", ylabel: "out-of-sample Sharpe" });
+    c.strokeStyle = "#6b7280"; c.setLineDash([4, 4]); // y = x
+    c.beginPath(); c.moveTo(a.fx(y0), a.fy(y0)); c.lineTo(a.fx(y1), a.fy(y1)); c.stroke(); c.setLineDash([]);
+    c.strokeStyle = "#9ca3af"; // zero lines
+    c.beginPath(); c.moveTo(a.fx(0), a.Tp); c.lineTo(a.fx(0), h - a.Bt); c.moveTo(a.L, a.fy(0)); c.lineTo(w - a.Rt, a.fy(0)); c.stroke();
+    c.fillStyle = "rgba(37, 99, 235, 0.35)";
+    for (let n = 0; n < r.N; n++) { c.beginPath(); c.arc(a.fx(r.isSR[n]), a.fy(r.oosSR[n]), 2.4, 0, 6.2832); c.fill(); }
+    c.fillStyle = AMBER; c.strokeStyle = "#fff"; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(a.fx(r.isSR[r.win]), a.fy(r.oosSR[r.win]), 6, 0, 6.2832); c.fill(); c.stroke();
+  }
+
+  function drawTrials(r, H) {
+    const { c, w, h } = prep($("cTr"), H);
+    const xs = Array.from({ length: r.N }, (_, i) => i + 1);
+    const theory = xs.map(n => expectedMaxSharpe(n, r.nIS));
+    let lo = 0, hi = 0;
+    for (let i = 0; i < r.N; i++) { lo = Math.min(lo, r.runOOS[i]); hi = Math.max(hi, r.runBest[i], theory[i]); }
+    const [y0, y1] = range(lo, hi);
+    const a = axes(c, w, h, 1, r.N, y0, y1, { xlog: true, xlabel: "number of trials (log scale)", ylabel: "Sharpe ratio" });
+    c.strokeStyle = "#9ca3af"; c.beginPath(); c.moveTo(a.L, a.fy(0)); c.lineTo(w - a.Rt, a.fy(0)); c.stroke();
+    line(c, a.fx, a.fy, xs, theory, "#374151", 2, [6, 4]);
+    line(c, a.fx, a.fy, xs, r.runOOS, AMBER, 1.6);
+    line(c, a.fx, a.fy, xs, r.runBest, BLUE, 2);
+  }
+
+  // ---- wiring ----
+  ["signal", "len", "split"].forEach(id => $(id).addEventListener("input", labels));
+  ["trials", "signal", "len", "split", "seed"].forEach(id => $(id).addEventListener("change", run));
+  $("run").addEventListener("click", run);
+  $("rand").addEventListener("click", () => { $("seed").value = Math.floor(Math.random() * 1000000); run(); });
+  document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
+    const [s, n, t, sp] = b.dataset.preset.split(",");
+    $("signal").value = s; $("trials").value = n; $("len").value = t; $("split").value = sp;
+    run();
+  }));
+  let resizeTimer = null;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 120); });
+  run();
+})();
+</script>
+</body>
+</html>

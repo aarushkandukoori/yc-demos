@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When does VaR lie? A portfolio risk lab</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#111827;--muted:#4b5563;--line:#d6dbe3;--blue:#1d4ed8;--orange:#c2410c;--purple:#7e22ce;--good:#166534;--bad:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(1.6rem,4vw,2.2rem);margin:8px 0 6px;line-height:1.2}
+h2{font-size:1.2rem;margin:0 0 10px}
+h3{font-size:1rem;margin:14px 0 4px}
+p{margin:0 0 10px}
+.lead{color:var(--muted);max-width:70ch}
+.toy{display:inline-block;background:#fff7e6;border:1px solid #e0b252;color:#5c3d00;border-radius:8px;padding:6px 12px;font-weight:600;margin:6px 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.try{border-left:4px solid var(--blue)}
+.try ul{list-style:none;margin:0;padding:0}
+.try li{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+.try li:first-child{border-top:0}
+.try li span{flex:1}
+button{font:inherit;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:6px 14px;cursor:pointer;min-height:36px}
+button.ghost{background:#fff;color:var(--blue);border:1px solid var(--blue)}
+button:hover{filter:brightness(1.1)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.assets{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.ctl{display:block}
+.ctl .row{display:flex;justify-content:space-between;gap:8px;font-size:.92rem}
+.ctl output{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
+input[type=range]{width:100%;accent-color:var(--blue);margin:4px 0}
+input[type=number]{width:100px;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px}
+.asset{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fafbfc}
+.asset b{display:block;margin-bottom:4px}
+.hint{color:var(--muted);font-size:.88rem}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.9rem;margin:6px 0 8px}
+.legend span{white-space:nowrap}
+.sw{display:inline-block;width:26px;border-top:3px solid;vertical-align:middle;margin-right:5px}
+canvas{width:100%;height:340px;display:block;border:1px solid var(--line);border-radius:8px;background:#fff}
+.two{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+.pass{color:var(--good);font-weight:700}.fail{color:var(--bad);font-weight:700}
+.reading li{margin-bottom:4px}
+code{background:#eef1f5;padding:1px 5px;border-radius:4px;font-size:.92em}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font-weight:600}
+footer{margin-top:28px;color:var(--muted);font-size:.9rem;text-align:center}
+@media (max-width:600px){canvas{height:260px}.two{grid-template-columns:1fr}.try li{flex-direction:column;gap:6px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>When does VaR lie? A portfolio risk lab</h1>
+<p class="toy">Toy simulation on synthetic data, for learning.</p>
+<p class="lead">Simulate a small 5-asset portfolio, estimate 99% one-day Value at Risk (VaR) and Expected Shortfall (ES) three ways, then backtest each method and see where it breaks. Every number here is made up by a seeded random generator, so a run is reproducible.</p>
+
+<section class="card try" aria-labelledby="try-h">
+  <h2 id="try-h">What to try</h2>
+  <ul>
+    <li><span><b>Fat tails break normal VaR.</b> Tails set to 3 degrees of freedom, crisis off. The normal VaR gets breached far more than the 1% it promises and the Kupiec test rejects it.</span><button data-preset="fat3">Try it</button></li>
+    <li><span><b>The control experiment.</b> Tails set to Normal, crisis off. Now the textbook assumptions hold and all three methods should look roughly fine.</span><button data-preset="gauss">Try it</button></li>
+    <li><span><b>Crisis: correlations jump.</b> Normal tails, but for 60 days volatility triples and correlations go to 0.9. Historical VaR is slow to notice, then slow to calm down afterwards.</span><button data-preset="crisis">Try it</button></li>
+    <li><span><b>Memory trade-off.</b> Same crisis, but a 60-day window and EWMA lambda 0.85. Faster reaction, noisier estimates. Then try a 500-day window and lambda 0.99 instead.</span><button data-preset="memory">Try it</button></li>
+    <li><span><b>Weight is not risk.</b> Put 70% in the most volatile asset (Commodity) and watch its share of risk in the bars at the bottom.</span><button data-preset="concentrate">Try it</button></li>
+  </ul>
+</section>
+
+<section class="card" aria-labelledby="ctl-h">
+  <h2 id="ctl-h">Controls</h2>
+  <div class="grid assets" id="assets"></div>
+  <p class="hint" id="wnote">Weights are rescaled to add up to 100%.</p>
+  <div class="grid" id="controls">
+    <label class="ctl"><span class="row"><span>Tail fatness (Student-t degrees of freedom)</span><output id="o_nu"></output></span>
+      <input type="range" id="nu" min="3" max="31" step="1" value="5"></label>
+    <label class="ctl"><span class="row"><span>Calm correlation (all pairs)</span><output id="o_rhoCalm"></output></span>
+      <input type="range" id="rhoCalm" min="0" max="0.95" step="0.05" value="0.3"></label>
+    <label class="ctl"><span class="row"><span>Crisis mode</span><output id="o_crisisOn"></output></span>
+      <input type="checkbox" id="crisisOn" checked> <span class="hint">on = a crisis window is injected</span></label>
+    <label class="ctl"><span class="row"><span>Crisis correlation</span><output id="o_rhoCrisis"></output></span>
+      <input type="range" id="rhoCrisis" min="0" max="0.99" step="0.01" value="0.85"></label>
+    <label class="ctl"><span class="row"><span>Crisis volatility multiplier</span><output id="o_volMult"></output></span>
+      <input type="range" id="volMult" min="1" max="5" step="0.1" value="2.5"></label>
+    <label class="ctl"><span class="row"><span>Crisis length</span><output id="o_crisisLen"></output></span>
+      <input type="range" id="crisisLen" min="20" max="120" step="5" value="60"></label>
+    <label class="ctl"><span class="row"><span>Rolling window (normal and historical)</span><output id="o_win"></output></span>
+      <input type="range" id="win" min="60" max="500" step="10" value="250"></label>
+    <label class="ctl"><span class="row"><span>EWMA lambda</span><output id="o_lam"></output></span>
+      <input type="range" id="lam" min="0.80" max="0.99" step="0.01" value="0.94"></label>
+    <div class="ctl"><span class="row"><span>Random seed</span></span>
+      <input type="number" id="seed" value="42" min="1" max="999999" step="1" aria-label="Random seed">
+      <button class="ghost" id="newSeed" type="button">New seed</button>
+      <button class="ghost" id="reset" type="button">Reset all</button></div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="pnl-h">
+  <h2 id="pnl-h">Portfolio P&amp;L and the three VaR lines</h2>
+  <div class="legend">
+    <span><i class="sw" style="border-color:var(--orange)"></i>Normal VaR</span>
+    <span><i class="sw" style="border-color:var(--blue);border-top-style:dashed"></i>Historical VaR</span>
+    <span><i class="sw" style="border-color:var(--purple);border-top-style:dotted"></i>EWMA VaR</span>
+    <span>Breach markers: <b style="color:var(--orange)">&#9675;</b> normal, <b style="color:var(--blue)">&#9633;</b> historical, <b style="color:var(--purple)">&#9670;</b> EWMA</span>
+    <span><i class="sw" style="border-color:#94a3b8"></i>daily P&amp;L, shaded band = crisis</span>
+  </div>
+  <canvas id="cPnl" role="img" aria-label="Daily portfolio P and L with three VaR lines"></canvas>
+  <p class="hint">A breach (exception) is a day when the loss is bigger than that day's VaR. A good 99% VaR is breached on about 1% of days.</p>
+  <div class="scroll"><table id="tbl"></table></div>
+  <h3>Reading this run</h3>
+  <ul class="reading" id="reading"></ul>
+</section>
+
+<div class="two">
+  <section class="card" aria-labelledby="h-h">
+    <h2 id="h-h">Return histogram vs the normal fit</h2>
+    <canvas id="cHist" role="img" aria-label="Histogram of daily portfolio returns with normal curve"></canvas>
+    <p class="hint" id="histNote"></p>
+  </section>
+  <section class="card" aria-labelledby="rc-h">
+    <h2 id="rc-h">Risk contributions (normal VaR)</h2>
+    <p class="hint">
+      <label><input type="radio" name="cmode" value="latest" checked> Latest window</label>
+      &nbsp;<label><input type="radio" name="cmode" value="crisis"> Crisis period</label>
+    </p>
+    <canvas id="cRisk" role="img" aria-label="Bars comparing weight share and risk share per asset"></canvas>
+    <div class="scroll"><table id="rtbl"></table></div>
+    <p class="hint" id="rcNote"></p>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="how-h">
+  <h2 id="how-h">How it works</h2>
+  <details open><summary>1. Making the fake market</summary>
+    <p>Each asset has an annual volatility, turned into a daily one by dividing by the square root of 252 trading days. Correlated shocks come from a Cholesky factor: if <code>C</code> is the correlation matrix, we find a lower-triangular <code>L</code> with <code>L x L-transpose = C</code>, then multiply independent standard normal draws <code>z</code> by <code>L</code>. The result has exactly correlation <code>C</code>.</p>
+    <p>Fat tails: divide those shocks by <code>sqrt(W / (v - 2))</code>, where <code>W</code> is a chi-square draw with <code>v</code> degrees of freedom (a sum of <code>v</code> squared normals) shared by all assets that day. This is a multivariate Student-t rescaled to variance 1, so the volatility you set is still the volatility you get, only the tails change. A bad day is bad for everything at once. Small <code>v</code> means fatter tails.</p>
+    <p>Crisis mode: for the chosen number of days, volatilities are multiplied and the correlation matrix is swapped for the crisis one. Diversification disappears right when you need it.</p>
+  </details>
+  <details><summary>2. Three ways to forecast VaR</summary>
+    <p>Every method forecasts tomorrow's loss limit using only past days, and we compare it with what really happened. 99% one-day VaR means: a loss bigger than this should happen on about 1 day in 100.</p>
+    <p><b>Parametric normal (variance-covariance).</b> Measure the portfolio's standard deviation <code>s</code> over the last window days (mean assumed zero). VaR = 2.326 x <code>s</code>, since 2.326 is the 99th percentile of a standard normal. It assumes bell-curve returns.</p>
+    <p><b>Historical simulation.</b> Take the last window days of portfolio losses, sort them, and read off the loss that only 1% of days beat. With 250 days that is the 3rd-worst loss. No shape assumed, but it reacts only as fast as the window rolls.</p>
+    <p><b>EWMA (RiskMetrics).</b> Variance today = <code>lambda</code> x yesterday's variance + (1 - <code>lambda</code>) x yesterday's squared return, with lambda = 0.94. Recent days count most, so it adapts quickly. VaR = 2.326 x the square root of that variance. It still assumes a normal shape.</p>
+  </details>
+  <details><summary>3. Expected Shortfall</summary>
+    <p>ES answers "if we do breach VaR, how bad is the average loss?" For historical it is the average of the worst 1% of window losses. For the normal and EWMA methods it is <code>s</code> x (density of the normal at 2.326) / 0.01, about 2.665 x <code>s</code>. ES sees the size of the tail, VaR only its start.</p>
+  </details>
+  <details><summary>4. Backtest and the Kupiec test</summary>
+    <p>Count the exceptions <code>x</code> over <code>n</code> days. If VaR is right, each day breaches with probability <code>p</code> = 1%, so we expect <code>n x p</code>. The Kupiec proportion-of-failures test compares how likely the data are under <code>p</code> versus under the observed rate <code>x/n</code>:</p>
+    <p><code>LR = -2 ln[ (1-p)^(n-x) x p^x ] + 2 ln[ (1-x/n)^(n-x) x (x/n)^x ]</code></p>
+    <p>If the model is right, LR behaves like a chi-square with 1 degree of freedom, and the p-value is the chance of a gap this big by luck. Below 0.05 we reject the model: it breaches too often (too bold) or too rarely (too cautious). It tests the count only, not whether breaches cluster together.</p>
+  </details>
+  <details><summary>5. Marginal and component VaR</summary>
+    <p>With covariance matrix <code>S</code> and weights <code>w</code>, portfolio volatility is <code>s = sqrt(w' S w)</code>. Marginal VaR of asset <code>i</code> = 2.326 x (S w)<sub>i</sub> / s: how much VaR rises per extra unit of weight. Component VaR = weight x marginal VaR. The components add up exactly to the total normal VaR, so they split the risk into shares that sum to 100%.</p>
+  </details>
+  <details><summary>6. What this toy leaves out</summary>
+    <p>Prices are not modelled, only returns. Volatility only changes in the single crisis window (no GARCH clustering otherwise). No costs, no non-linear products, no liquidity. Real risk models are far more careful, so treat this as a way to see ideas, not as a risk tool.</p>
+  </details>
+</section>
+
+<footer>Built by Aarush Kandukoori · toy simulation on synthetic data · not affiliated with any firm</footer>
+</div>
+
+<script>
+"use strict";
+
+// ---------- Settings ----------
+const T = 1500;            // days simulated
+const START = 500;         // first forecast day (so up to 500 days of history exist)
+const CRISIS_START = 1100; // crisis window starts on this day
+const P = 0.01;            // 99% VaR means a 1% tail
+const Z99 = 2.3263478740408408; // 99th percentile of a standard normal
+const N = 5;
+const NAMES = ["Equity A", "Equity B", "Credit", "Rates", "Commodity"];
+const DEFAULTS = {
+  w0: 30, w1: 25, w2: 20, w3: 15, w4: 10,
+  v0: 18, v1: 24, v2: 9, v3: 6, v4: 32,   // annual vol, %
+  nu: 5, rhoCalm: 0.3, crisisOn: true, rhoCrisis: 0.85, volMult: 2.5, crisisLen: 60,
+  win: 250, lam: 0.94, seed: 42
+};
+
+// ---------- Random numbers ----------
+// mulberry32: tiny seeded generator, same seed gives same numbers.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Box-Muller: turns two uniform numbers into two standard normal numbers.
+function normalGen(rng) {
+  let spare = null;
+  return function () {
+    if (spare !== null) { const s = spare; spare = null; return s; }
+    let u = 0;
+    while (u === 0) u = rng();
+    const v = rng();
+    const r = Math.sqrt(-2 * Math.log(u));
+    spare = r * Math.sin(2 * Math.PI * v);
+    return r * Math.cos(2 * Math.PI * v);
+  };
+}
+
+// ---------- Matrix helpers ----------
+function equicorr(n, rho) {
+  return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : rho)));
+}
+// Cholesky: lower-triangular L with L * L-transpose = A.
+function cholesky(A) {
+  const n = A.length;
+  const L = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= i; j++) {
+      let s = A[i][j];
+      for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+      if (i === j) {
+        if (s <= 0) throw new Error("matrix is not positive definite");
+        L[i][i] = Math.sqrt(s);
+      } else {
+        L[i][j] = s / L[j][j];
+      }
+    }
+  }
+  return L;
+}
+function matVec(L, z) { return L.map(row => row.reduce((s, v, k) => s + v * z[k], 0)); }
+
+// ---------- Simulation ----------
+// Raw random draws only depend on the seed, so moving a slider does not reshuffle the world.
+const rawCache = {};
+function drawRaw(seed) {
+  if (rawCache[seed]) return rawCache[seed];
+  const nz = normalGen(mulberry32(seed));
+  const nc = normalGen(mulberry32(seed + 1000003));
+  const z = [], c = [];
+  for (let t = 0; t < T; t++) {
+    z.push(Array.from({ length: N }, nz));    // one normal per asset
+    c.push(Array.from({ length: 30 }, nc));   // 30 normals, we use the first nu for chi-square
+  }
+  rawCache[seed] = { z, c };
+  return rawCache[seed];
+}
+
+// p: {nu, rhoCalm, crisisOn, rhoCrisis, volMult, crisisLen, vol[] (annual, decimal)}
+function simulate(p, raw) {
+  const Lcalm = cholesky(equicorr(N, p.rhoCalm));
+  const Lcrisis = cholesky(equicorr(N, p.rhoCrisis));
+  const dailyVol = p.vol.map(v => v / Math.sqrt(252));
+  const ret = [], crisis = [];
+  for (let t = 0; t < T; t++) {
+    const inCrisis = p.crisisOn && t >= CRISIS_START && t < CRISIS_START + p.crisisLen;
+    const L = inCrisis ? Lcrisis : Lcalm;
+    const m = inCrisis ? p.volMult : 1;
+    let scale = 1;                              // nu >= 31 means plain normal
+    if (p.nu < 31) {
+      let W = 0;
+      for (let k = 0; k < p.nu; k++) W += raw.c[t][k] * raw.c[t][k];   // chi-square(nu)
+      scale = Math.sqrt((p.nu - 2) / W);        // makes the variance exactly 1
+    }
+    const shocks = matVec(L, raw.z[t]);
+    ret.push(shocks.map((s, i) => dailyVol[i] * m * scale * s));
+    crisis.push(inCrisis);
+  }
+  return { ret, crisis };
+}
+function normalizeWeights(w) {
+  const s = w.reduce((a, b) => a + b, 0);
+  return s > 0 ? w.map(x => x / s) : w.map(() => 1 / w.length);
+}
+function portfolioReturns(ret, w) { return ret.map(r => r.reduce((s, x, i) => s + x * w[i], 0)); }
+
+// ---------- VaR forecasts (day t uses only days before t) ----------
+const ES_FACTOR = Math.exp(-0.5 * Z99 * Z99) / Math.sqrt(2 * Math.PI) / P; // about 2.665
+
+function forecasts(port, W, lambda) {
+  const out = { normal: { v: [], es: [] }, hist: { v: [], es: [] }, ewma: { v: [], es: [] } };
+  // EWMA variance, start from the first 20 days
+  let s2 = 0;
+  for (let t = 0; t < 20; t++) s2 += port[t] * port[t];
+  s2 /= 20;
+  const ewmaVar = [];
+  for (let t = 0; t < T; t++) {
+    ewmaVar.push(s2);
+    s2 = lambda * s2 + (1 - lambda) * port[t] * port[t];
+  }
+  const k = Math.ceil(P * W - 1e-9);            // how many worst days form the 1% tail
+  for (let t = START; t < T; t++) {
+    const win = port.slice(t - W, t);
+    // normal: standard deviation of the window, mean taken as zero
+    const sd = Math.sqrt(win.reduce((s, x) => s + x * x, 0) / W);
+    out.normal.v[t] = Z99 * sd;
+    out.normal.es[t] = ES_FACTOR * sd;
+    // historical: k-th worst loss, ES = average of the k worst
+    const losses = win.map(x => -x).sort((a, b) => b - a);
+    out.hist.v[t] = losses[k - 1];
+    out.hist.es[t] = losses.slice(0, k).reduce((s, x) => s + x, 0) / k;
+    // EWMA
+    const sdE = Math.sqrt(ewmaVar[t]);
+    out.ewma.v[t] = Z99 * sdE;
+    out.ewma.es[t] = ES_FACTOR * sdE;
+  }
+  return out;
+}
+
+// ---------- Kupiec test ----------
+// erfc approximation (Numerical Recipes), relative error about 1e-7.
+function erfc(x) {
+  const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+  const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 +
+    t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0 ? r : 2 - r;
+}
+function logLik(x, n, q) {   // log-probability of x breaches in n days if each has probability q
+  let s = 0;
+  if (x > 0) s += x * Math.log(q);
+  if (n - x > 0) s += (n - x) * Math.log(1 - q);
+  return s;
+}
+function kupiec(x, n, p) {
+  let lr = -2 * (logLik(x, n, p) - logLik(x, n, x / n));
+  if (lr < 0) lr = 0;
+  return { lr, pValue: erfc(Math.sqrt(lr / 2)) };   // chi-square(1) tail = erfc(sqrt(lr/2))
+}
+
+// ---------- Backtest summary ----------
+function backtest(port, fc, crisis) {
+  const n = T - START;
+  let x = 0, inC = 0, breachLoss = 0, breachES = 0, sumV = 0, sumES = 0;
+  const hits = [];
+  for (let t = START; t < T; t++) {
+    sumV += fc.v[t]; sumES += fc.es[t];
+    if (-port[t] > fc.v[t]) {
+      x++; hits.push(t);
+      if (crisis[t]) inC++;
+      breachLoss += -port[t]; breachES += fc.es[t];
+    }
+  }
+  const k = kupiec(x, n, P);
+  return { x, n, inC, outC: x - inC, hits, expected: n * P, lr: k.lr, pValue: k.pValue,
+    avgVar: sumV / n, avgES: sumES / n,
+    avgBreach: x ? breachLoss / x : NaN, avgBreachES: x ? breachES / x : NaN };
+}
+
+// ---------- Risk contributions ----------
+function covMatrix(ret, a, b) {   // zero-mean covariance over days a..b-1
+  const S = Array.from({ length: N }, () => new Array(N).fill(0));
+  for (let t = a; t < b; t++)
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) S[i][j] += ret[t][i] * ret[t][j];
+  return S.map(row => row.map(v => v / (b - a)));
+}
+function components(w, S) {
+  const Sw = S.map(row => row.reduce((s, v, j) => s + v * w[j], 0));
+  const sd = Math.sqrt(w.reduce((s, x, i) => s + x * Sw[i], 0));
+  const marginal = Sw.map(v => Z99 * v / sd);
+  const comp = marginal.map((m, i) => m * w[i]);
+  return { sd, total: Z99 * sd, marginal, comp };
+}
+
+// ---------- Small stats helpers ----------
+function meanOf(a) { return a.reduce((s, x) => s + x, 0) / a.length; }
+function sdOf(a) { const m = meanOf(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) * (x - m), 0) / a.length); }
+function excessKurtosis(a) {
+  const m = meanOf(a); let m2 = 0, m4 = 0;
+  for (const x of a) { const d = x - m; m2 += d * d; m4 += d * d * d * d; }
+  m2 /= a.length; m4 /= a.length;
+  return m4 / (m2 * m2) - 3;
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { T, START, Z99, ES_FACTOR, mulberry32, normalGen, equicorr, cholesky, drawRaw, simulate,
+    normalizeWeights, portfolioReturns, forecasts, erfc, kupiec, backtest, covMatrix, components, excessKurtosis, DEFAULTS, N };
+}
+
+// ======================= Page code (browser only) =======================
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const COLORS = { normal: "#c2410c", hist: "#1d4ed8", ewma: "#7e22ce" };
+  const LABELS = { normal: "Normal", hist: "Historical", ewma: "EWMA" };
+  const pct = (x, d = 2) => (x * 100).toFixed(d) + "%";
+  const fmtP = p => (p < 0.0001 ? "<0.0001" : p.toFixed(4));
+
+  // Build the asset cards
+  $("assets").innerHTML = NAMES.map((n, i) => `
+    <div class="asset"><b>${n}</b>
+      <label class="ctl"><span class="row"><span>Weight</span><output id="o_w${i}"></output></span>
+        <input type="range" id="w${i}" min="0" max="100" step="1" value="${DEFAULTS["w" + i]}"></label>
+      <label class="ctl"><span class="row"><span>Volatility (per year)</span><output id="o_v${i}"></output></span>
+        <input type="range" id="v${i}" min="2" max="60" step="1" value="${DEFAULTS["v" + i]}"></label>
+    </div>`).join("");
+
+  function readParams() {
+    const g = id => Number($(id).value);
+    return {
+      rawW: [0, 1, 2, 3, 4].map(i => g("w" + i)),
+      vol: [0, 1, 2, 3, 4].map(i => g("v" + i) / 100),
+      nu: g("nu"), rhoCalm: g("rhoCalm"), crisisOn: $("crisisOn").checked, rhoCrisis: g("rhoCrisis"),
+      volMult: g("volMult"), crisisLen: g("crisisLen"), win: g("win"), lam: g("lam"),
+      seed: Math.max(1, Math.floor(g("seed")) || 1),
+      cmode: document.querySelector('input[name="cmode"]:checked').value
+    };
+  }
+  function setControls(obj) {
+    for (const id in obj) {
+      const el = $(id);
+      if (el.type === "checkbox") el.checked = obj[id]; else el.value = obj[id];
+    }
+    update();
+  }
+  function showLabels(p, w) {
+    for (let i = 0; i < N; i++) {
+      $("o_w" + i).textContent = pct(w[i], 0);
+      $("o_v" + i).textContent = (p.vol[i] * 100).toFixed(0) + "%";
+    }
+    $("o_nu").textContent = p.nu >= 31 ? "Normal (no fat tails)" : p.nu + " (lower = fatter)";
+    $("o_rhoCalm").textContent = p.rhoCalm.toFixed(2);
+    $("o_crisisOn").textContent = p.crisisOn ? "on" : "off";
+    $("o_rhoCrisis").textContent = p.rhoCrisis.toFixed(2);
+    $("o_volMult").textContent = p.volMult.toFixed(1) + "x";
+    $("o_crisisLen").textContent = p.crisisLen + " days";
+    $("o_win").textContent = p.win + " days";
+    $("o_lam").textContent = p.lam.toFixed(2);
+    $("wnote").textContent = p.rawW.reduce((a, b) => a + b, 0) > 0
+      ? "Weights are rescaled to add up to 100%." : "All weights are zero, so equal weights are used.";
+  }
+
+  // ----- canvas helpers -----
+  function prep(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = "12px system-ui, sans-serif";
+    return { ctx, w, h };
+  }
+  function niceStep(raw) {
+    const e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
+  }
+  function line(ctx, pts, color, width, dash) {
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  // Draw y gridlines with labels; returns nothing
+  function yGrid(ctx, ml, w, mr, yOf, lo, hi, suffix) {
+    const step = niceStep((hi - lo) / 5);
+    ctx.fillStyle = "#4b5563"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+      const y = yOf(v);
+      line(ctx, [[ml, y], [w - mr, y]], Math.abs(v) < 1e-9 ? "#6b7280" : "#e5e7eb", 1);
+      ctx.fillText(v.toFixed(step < 1 ? 1 : 0) + suffix, ml - 6, y);
+    }
+  }
+
+  function drawPnL(canvas, port, fc, crisis, res) {
+    const { ctx, w, h } = prep(canvas);
+    const ml = 46, mr = 10, mt = 10, mb = 26, pw = w - ml - mr, ph = h - mt - mb;
+    let lo = 0, hi = 0;
+    for (let t = START; t < T; t++) {
+      lo = Math.min(lo, port[t], -fc.normal.v[t], -fc.hist.v[t], -fc.ewma.v[t]);
+      hi = Math.max(hi, port[t]);
+    }
+    lo *= 105; hi *= 105;   // to percent, with a little room
+    const xOf = t => ml + (t - START) / (T - 1 - START) * pw;
+    const yOf = v => mt + (hi - v) / (hi - lo) * ph;
+    yGrid(ctx, ml, w, mr, yOf, lo, hi, "%");
+    // crisis band
+    const cr = []; for (let t = START; t < T; t++) if (crisis[t]) cr.push(t);
+    if (cr.length) {
+      ctx.fillStyle = "rgba(100,116,139,0.16)";
+      ctx.fillRect(xOf(cr[0]), mt, xOf(cr[cr.length - 1]) - xOf(cr[0]) + 1, ph);
+      ctx.fillStyle = "#374151"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("crisis", xOf(cr[0]) + 3, mt + 2);
+    }
+    // daily P&L as thin bars
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1; ctx.beginPath();
+    for (let t = START; t < T; t++) { ctx.moveTo(xOf(t), yOf(0)); ctx.lineTo(xOf(t), yOf(port[t] * 100)); }
+    ctx.stroke();
+    // VaR lines (drawn as negative numbers: the loss limit)
+    const dash = { normal: [], hist: [7, 4], ewma: [2, 3] };
+    for (const m of ["normal", "hist", "ewma"]) {
+      const pts = []; for (let t = START; t < T; t++) pts.push([xOf(t), yOf(-fc[m].v[t] * 100)]);
+      line(ctx, pts, COLORS[m], 1.8, dash[m]);
+    }
+    // exception markers
+    ctx.lineWidth = 1.6;
+    for (const t of res.normal.hits) { ctx.beginPath(); ctx.strokeStyle = COLORS.normal; ctx.arc(xOf(t), yOf(port[t] * 100), 6, 0, 7); ctx.stroke(); }
+    for (const t of res.hist.hits) { ctx.strokeStyle = COLORS.hist; ctx.strokeRect(xOf(t) - 4, yOf(port[t] * 100) - 4, 8, 8); }
+    ctx.fillStyle = COLORS.ewma;
+    for (const t of res.ewma.hits) {
+      const x = xOf(t), y = yOf(port[t] * 100);
+      ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 4, y); ctx.closePath(); ctx.fill();
+    }
+    // x axis
+    ctx.fillStyle = "#4b5563"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (let t = START; t <= T; t += 250) ctx.fillText("day " + Math.min(t, T - 1), Math.min(xOf(Math.min(t, T - 1)), w - 24), h - mb + 6);
+  }
+
+  function drawHist(canvas, rets) {
+    const { ctx, w, h } = prep(canvas);
+    const ml = 40, mr = 10, mt = 14, mb = 28, pw = w - ml - mr, ph = h - mt - mb;
+    const mu = meanOf(rets), sd = sdOf(rets), lim = 5 * sd, bins = 41, bw = 2 * lim / bins;
+    const cnt = new Array(bins).fill(0); let outside = 0;
+    for (const r of rets) {
+      const b = Math.floor((r - mu + lim) / bw);
+      if (b < 0 || b >= bins) outside++; else cnt[b]++;
+    }
+    const dens = cnt.map(c => c / (rets.length * bw));
+    const pdf = x => Math.exp(-0.5 * ((x - mu) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI));
+    const ymax = Math.max(...dens, pdf(mu)) * 1.1;
+    const xOf = r => ml + (r - (mu - lim)) / (2 * lim) * pw;
+    const yOf = d => mt + (1 - d / ymax) * ph;
+    ctx.fillStyle = "#bcd0f7"; ctx.strokeStyle = "#1d4ed8"; ctx.lineWidth = 1;
+    dens.forEach((d, i) => {
+      const x0 = xOf(mu - lim + i * bw), x1 = xOf(mu - lim + (i + 1) * bw);
+      ctx.fillRect(x0, yOf(d), x1 - x0 - 1, yOf(0) - yOf(d));
+    });
+    // normal curve
+    const pts = []; for (let i = 0; i <= 120; i++) { const x = mu - lim + 2 * lim * i / 120; pts.push([xOf(x), yOf(pdf(x))]); }
+    line(ctx, pts, "#111827", 2);
+    // vertical lines: normal 99% VaR and empirical 1% quantile
+    const sorted = rets.slice().sort((a, b) => a - b);
+    const emp = sorted[Math.ceil(P * rets.length) - 1], nv = mu - Z99 * sd;
+    line(ctx, [[xOf(nv), mt], [xOf(nv), mt + ph]], COLORS.normal, 2);
+    line(ctx, [[xOf(emp), mt], [xOf(emp), mt + ph]], COLORS.hist, 2, [6, 4]);
+    // axis
+    ctx.fillStyle = "#4b5563"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const step = niceStep(lim * 100 / 2.5);
+    for (let v = -Math.floor(lim * 100 / step) * step; v <= lim * 100 + 1e-9; v += step) {
+      const x = xOf(v / 100 + mu - mu); ctx.fillText(v.toFixed(step < 1 ? 1 : 0) + "%", x, mt + ph + 6);
+      line(ctx, [[x, mt + ph], [x, mt + ph + 4]], "#6b7280", 1);
+    }
+    ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillStyle = COLORS.normal;
+    ctx.fillText("normal 99% VaR (solid)", ml + 6, mt);
+    ctx.fillStyle = COLORS.hist; ctx.fillText("actual 1% worst day (dashed)", ml + 6, mt + 15);
+    ctx.fillStyle = "#111827"; ctx.fillText("black curve = normal fit", ml + 6, mt + 30);
+    // note
+    const nExp = P * rets.length, nObs = rets.filter(r => r < nv).length;
+    $("histNote").textContent = "Excess kurtosis " + excessKurtosis(rets).toFixed(2) + " (0 for a normal). Days worse than the normal 99% line: "
+      + nObs + " seen vs " + nExp.toFixed(1) + " expected under a normal." + (outside ? " " + outside + " extreme days fall outside the plotted range." : "");
+    canvas.setAttribute("aria-label", "Histogram of daily portfolio returns with a normal curve. " + $("histNote").textContent);
+  }
+
+  function drawRisk(canvas, w, comp) {
+    const { ctx, w: W, h: H } = prep(canvas);
+    const ml = 84, mr = 48, mt = 8, rowH = (H - mt - 8) / N, barH = Math.min(14, rowH / 2 - 3);
+    const shares = comp.comp.map(c => c / comp.total);
+    const mx = Math.max(0.01, ...w, ...shares);
+    const sx = v => (W - ml - mr) * v / mx;
+    ctx.textBaseline = "middle";
+    NAMES.forEach((n, i) => {
+      const y = mt + i * rowH + rowH / 2;
+      ctx.fillStyle = "#111827"; ctx.textAlign = "right"; ctx.fillText(n, ml - 8, y);
+      ctx.fillStyle = "#94a3b8"; ctx.fillRect(ml, y - barH - 1, Math.max(0, sx(w[i])), barH);
+      ctx.fillStyle = COLORS.hist; ctx.fillRect(ml, y + 1, Math.max(0, sx(shares[i])), barH);
+      ctx.fillStyle = "#374151"; ctx.textAlign = "left";
+      ctx.fillText(pct(w[i], 0), ml + sx(w[i]) + 4, y - barH / 2 - 1);
+      ctx.fillText(pct(shares[i], 0), ml + sx(shares[i]) + 4, y + barH / 2 + 1);
+    });
+    ctx.textAlign = "right"; ctx.fillStyle = "#4b5563";
+    ctx.fillText("grey = weight, blue = share of risk", W - 4, H - 6);
+  }
+
+  // ----- main update -----
+  function update() {
+    const p = readParams();
+    const w = normalizeWeights(p.rawW);
+    showLabels(p, w);
+    const sim = simulate(p, drawRaw(p.seed));
+    const port = portfolioReturns(sim.ret, w);
+    const fc = forecasts(port, p.win, p.lam);
+    const res = {};
+    for (const m of ["normal", "hist", "ewma"]) res[m] = backtest(port, fc[m], sim.crisis);
+
+    drawPnL($("cPnl"), port, fc, sim.crisis, res);
+    $("cPnl").setAttribute("aria-label", "Daily portfolio P and L with three VaR lines. Breaches: normal " + res.normal.x + ", historical " + res.hist.x + ", EWMA " + res.ewma.x + ", expected " + res.normal.expected.toFixed(0) + ".");
+
+    // table
+    let html = "<tr><th>Method</th><th>Avg VaR</th><th>Avg ES</th><th>Breaches (expected " + res.normal.expected.toFixed(0) + ")</th><th>In crisis / outside</th><th>Avg loss on breach days</th><th>Kupiec LR</th><th>p-value</th><th>Verdict (5%)</th></tr>";
+    for (const m of ["normal", "hist", "ewma"]) {
+      const r = res[m];
+      const reject = r.pValue < 0.05;
+      const why = reject ? (r.x > r.expected ? "Reject: too many breaches" : "Reject: too few breaches") : "Pass";
+      html += `<tr><td><b style="color:${COLORS[m]}">${LABELS[m]}</b></td><td>${pct(r.avgVar)}</td><td>${pct(r.avgES)}</td>
+        <td>${r.x} (${pct(r.x / r.n)})</td><td>${r.inC} / ${r.outC}</td>
+        <td>${r.x ? pct(r.avgBreach) + " vs ES " + pct(r.avgBreachES) : "none"}</td>
+        <td>${r.lr.toFixed(2)}</td><td>${fmtP(r.pValue)}</td><td class="${reject ? "fail" : "pass"}">${why}</td></tr>`;
+    }
+    $("tbl").innerHTML = html;
+
+    // plain-words reading
+    const rets = port.slice(START);
+    const items = [];
+    items.push("Excess kurtosis of the portfolio returns is " + excessKurtosis(rets).toFixed(2) + " (0 for a normal). Normal VaR was breached " + res.normal.x + " times against " + res.normal.expected.toFixed(0) + " expected, " + (res.normal.x / res.normal.expected).toFixed(1) + "x the target.");
+    if (p.crisisOn) {
+      const ce = CRISIS_START + p.crisisLen;
+      const avg = (arr, a, b) => { let s = 0; for (let t = a; t < b; t++) s += arr[t]; return s / (b - a); };
+      items.push("Inside the " + p.crisisLen + "-day crisis (" + (p.crisisLen / res.normal.n * 100).toFixed(0) + "% of days): historical VaR was breached " + res.hist.inC + " times, EWMA " + res.ewma.inC + ", normal " + res.normal.inC + ". Breaches that bunch up in the crisis mean VaR was slow to notice it.");
+      const hAfter = avg(fc.hist.v, ce, ce + 30), eAfter = avg(fc.ewma.v, ce, ce + 30);
+      items.push("In the 30 days after the crisis ended, historical VaR averaged " + pct(hAfter) + " versus " + pct(eAfter) + " for EWMA. "
+        + (hAfter > eAfter * 1.05 ? "The window still remembers the crisis days, so historical VaR stays high too long (too cautious)." : "Here the two are close, try a longer window to see the lag."));
+    } else {
+      items.push("Crisis mode is off, so any gap between methods here comes from tail shape and estimation noise, not from a regime change.");
+    }
+    $("reading").innerHTML = items.map(s => "<li>" + s + "</li>").join("");
+
+    drawHist($("cHist"), rets);
+
+    // risk contributions
+    const useCrisis = p.cmode === "crisis" && p.crisisOn;
+    const a = useCrisis ? CRISIS_START : T - p.win, b = useCrisis ? CRISIS_START + p.crisisLen : T;
+    const S = covMatrix(sim.ret, a, b);
+    const comp = components(w, S);
+    drawRisk($("cRisk"), w, comp);
+    let rh = "<tr><th>Asset</th><th>Weight</th><th>Marginal VaR</th><th>Component VaR</th><th>Share</th></tr>";
+    NAMES.forEach((n, i) => {
+      rh += `<tr><td>${n}</td><td>${pct(w[i], 0)}</td><td>${comp.marginal[i].toFixed(3)}</td><td>${pct(comp.comp[i])}</td><td>${pct(comp.comp[i] / comp.total, 0)}</td></tr>`;
+    });
+    const sumComp = comp.comp.reduce((s, x) => s + x, 0);
+    rh += `<tr><td><b>Total</b></td><td>100%</td><td></td><td><b>${pct(sumComp)}</b></td><td>100%</td></tr>`;
+    $("rtbl").innerHTML = rh;
+    $("rcNote").textContent = (p.cmode === "crisis" && !p.crisisOn ? "Crisis mode is off, showing the latest window. " : "")
+      + "Measured over days " + a + " to " + (b - 1) + ". Components add up to the total normal 99% VaR of " + pct(comp.total) + " (components sum: " + pct(sumComp) + ").";
+  }
+
+  // ----- wiring -----
+  document.querySelectorAll("input").forEach(el => el.addEventListener("input", update));
+  document.querySelectorAll("input").forEach(el => el.addEventListener("change", update));
+  $("reset").addEventListener("click", () => setControls(DEFAULTS));
+  $("newSeed").addEventListener("click", () => setControls({ seed: 1 + Math.floor(Math.random() * 99999) }));
+  const PRESETS = {
+    fat3: { nu: 3, crisisOn: false },
+    gauss: { nu: 31, crisisOn: false },
+    crisis: { nu: 31, crisisOn: true, rhoCrisis: 0.9, volMult: 3, crisisLen: 60 },
+    memory: { nu: 31, crisisOn: true, rhoCrisis: 0.9, volMult: 3, crisisLen: 60, win: 60, lam: 0.85 },
+    concentrate: { w0: 10, w1: 5, w2: 10, w3: 5, w4: 70 }
+  };
+  document.querySelectorAll("[data-preset]").forEach(btn =>
+    btn.addEventListener("click", () => {
+      setControls(Object.assign({}, DEFAULTS, PRESETS[btn.dataset.preset]));
+      $("cPnl").scrollIntoView({ behavior: "smooth", block: "center" });
+    }));
+  window.addEventListener("resize", update);
+  update();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Options market-making sandbox</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1a1f2b; --muted:#4a5565; --line:#d9dde4;
+          --blue:#1f5fbf; --green:#0b7a4b; --red:#b42318; --orange:#b45309; --purple:#6d28d9; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); line-height:1.5;
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:1080px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:1.6rem; margin:0 0 4px; }
+  h2 { font-size:1.1rem; margin:0 0 8px; }
+  .toy { background:#fff7e0; border:1px solid #e6c766; border-radius:8px; padding:8px 12px; margin:10px 0 16px; font-size:.95rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
+  .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px 20px; }
+  .ctl label { display:flex; justify-content:space-between; font-size:.9rem; font-weight:600; }
+  .ctl output { font-variant-numeric:tabular-nums; color:var(--blue); }
+  .ctl input[type=range] { width:100%; }
+  .ctl input[type=number] { width:100%; padding:4px 6px; font-size:1rem; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px; }
+  button { font:inherit; padding:7px 16px; border-radius:8px; border:1px solid var(--blue); background:var(--blue); color:#fff; cursor:pointer; }
+  button.alt { background:#fff; color:var(--blue); }
+  button:focus-visible, input:focus-visible { outline:3px solid #8ab4f8; outline-offset:2px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#fff; }
+  .stat small { display:block; color:var(--muted); font-size:.78rem; }
+  .stat b { font-size:1.15rem; font-variant-numeric:tabular-nums; }
+  .charts { display:grid; grid-template-columns:1fr; gap:16px; }
+  canvas { width:100%; height:200px; display:block; }
+  canvas.tall { height:260px; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:.85rem; margin-bottom:6px; }
+  .legend span::before { content:""; display:inline-block; width:14px; height:4px; margin-right:6px; vertical-align:middle; background:var(--c); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:760px) { .two { grid-template-columns:1fr; } }
+  code { background:#eef0f4; padding:1px 5px; border-radius:4px; font-size:.9em; }
+  ul, ol { margin:6px 0; padding-left:22px; }
+  li { margin-bottom:4px; }
+  footer { text-align:center; color:var(--muted); font-size:.85rem; margin-top:24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Options market-making sandbox</h1>
+  <div>You quote a bid and ask on a European call. Customers trade against you. Watch what it does to your inventory and P&amp;L.</div>
+  <div class="toy"><b>Toy simulation on synthetic data, for learning.</b> Nothing here is real market data or trading advice.</div>
+
+  <section class="card" aria-label="Controls">
+    <div class="controls">
+      <div class="ctl"><label for="spread">Spread width ($) <output id="o-spread"></output></label>
+        <input id="spread" type="range" min="0.02" max="1" step="0.01" value="0.10"></div>
+      <div class="ctl"><label for="skew">Inventory skew ($ per contract) <output id="o-skew"></output></label>
+        <input id="skew" type="range" min="0" max="0.05" step="0.005" value="0.01"></div>
+      <div class="ctl"><label for="informed">Informed flow (% of customers) <output id="o-informed"></output></label>
+        <input id="informed" type="range" min="0" max="60" step="1" value="10"></div>
+      <div class="ctl"><label for="vol">Volatility (% per year) <output id="o-vol"></output></label>
+        <input id="vol" type="range" min="10" max="80" step="1" value="20"></div>
+      <div class="ctl"><label for="speed">Speed (steps per second) <output id="o-speed"></output></label>
+        <input id="speed" type="range" min="5" max="500" step="5" value="60"></div>
+      <div class="ctl"><label for="seed">Seed</label>
+        <input id="seed" type="number" value="1" step="1"></div>
+    </div>
+    <div class="row">
+      <label><input id="hedge" type="checkbox"> Delta-hedge in the stock</label>
+      <button id="pause" type="button">Pause</button>
+      <button id="reset" type="button" class="alt">Reset (uses the seed)</button>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Live numbers">
+    <div class="stats">
+      <div class="stat"><small>Your bid</small><b id="v-bid"></b></div>
+      <div class="stat"><small>Fair value (Black-Scholes)</small><b id="v-fair"></b></div>
+      <div class="stat"><small>Your ask</small><b id="v-ask"></b></div>
+      <div class="stat"><small>Stock price</small><b id="v-S"></b></div>
+      <div class="stat"><small>Option inventory (contracts)</small><b id="v-inv"></b></div>
+      <div class="stat"><small>Stock hedge (shares)</small><b id="v-stock"></b></div>
+      <div class="stat"><small>Trades (informed)</small><b id="v-trades"></b></div>
+    </div>
+    <h2 style="margin-top:14px">Greeks of your position</h2>
+    <div class="stats">
+      <div class="stat"><small>Net delta (shares)</small><b id="g-delta"></b></div>
+      <div class="stat"><small>Gamma (delta change per $1)</small><b id="g-gamma"></b></div>
+      <div class="stat"><small>Vega ($ per vol point)</small><b id="g-vega"></b></div>
+    </div>
+    <h2 style="margin-top:14px">P&amp;L split</h2>
+    <div class="stats">
+      <div class="stat"><small>Total P&amp;L</small><b id="p-total"></b></div>
+      <div class="stat"><small>Spread capture</small><b id="p-spread" style="color:var(--green)"></b></div>
+      <div class="stat"><small>Adverse selection</small><b id="p-adverse" style="color:var(--red)"></b></div>
+      <div class="stat"><small>Hedging</small><b id="p-hedge" style="color:var(--blue)"></b></div>
+      <div class="stat"><small>Other inventory moves</small><b id="p-drift" style="color:var(--orange)"></b></div>
+      <div class="stat"><small>Check: parts minus total</small><b id="p-check"></b></div>
+    </div>
+  </section>
+
+  <section class="charts" aria-label="Charts">
+    <div class="card"><h2>Underlying stock price</h2>
+      <canvas id="c-price" role="img" aria-label="Line chart of the simulated stock price"></canvas></div>
+    <div class="card"><h2>Option inventory (contracts, positive = long)</h2>
+      <canvas id="c-inv" role="img" aria-label="Line chart of the market maker option inventory"></canvas></div>
+    <div class="card"><h2>P&amp;L ($)</h2>
+      <div class="legend">
+        <span style="--c:#1a1f2b">Total</span><span style="--c:#0b7a4b">Spread capture</span>
+        <span style="--c:#b42318">Adverse selection</span><span style="--c:#1f5fbf">Hedging</span>
+        <span style="--c:#b45309">Other inventory moves</span></div>
+      <canvas id="c-pnl" class="tall" role="img" aria-label="Line chart of total P&L and its parts"></canvas></div>
+  </section>
+
+  <div class="two">
+    <section class="card"><h2>What to try</h2>
+      <ol>
+        <li>Set <b>informed flow to 30%</b> and watch the green spread-capture line get eaten by the red adverse-selection line.</li>
+        <li>With informed flow at 30%, <b>widen the spread</b>. Informed traders need a bigger edge to trade, so they drop out first.</li>
+        <li>Set <b>skew to 0</b>, then to 0.04. With skew, inventory stays closer to zero.</li>
+        <li>Turn <b>delta-hedge on</b>. The blue line moves against the other lines and total P&amp;L gets smoother.</li>
+        <li>Pick a seed, note the result, press Reset. The same seed gives the same run.</li>
+      </ol>
+    </section>
+    <section class="card"><h2>The setup</h2>
+      <ul>
+        <li>One European call, strike 100, a fixed 3 months to expiry (time decay is ignored), interest rate 0.</li>
+        <li>Each step is a tenth of a trading day. On half the steps a customer shows up.</li>
+        <li><b>Noise customers</b> buy or sell at random (leaning toward whichever side your skew makes cheaper), and walk away more often when your spread is wide.</li>
+        <li><b>Informed customers</b> can see the stock price 9 steps ahead. They buy from you if the future fair value is above your ask, and sell to you if it is below your bid.</li>
+        <li>Each trade is 1 contract of 100 options. Stock hedge trades cost $0.005 a share.</li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="card"><h2>How it works</h2>
+    <p><b>Fair value.</b> The Black-Scholes call price with r = 0 is <code>C = S*N(d1) - K*N(d2)</code>, where
+      <code>d1 = (ln(S/K) + 0.5*sigma^2*T) / (sigma*sqrt(T))</code> and <code>d2 = d1 - sigma*sqrt(T)</code>.
+      S is the stock price, K the strike, sigma the volatility, T the time to expiry in years.
+      Check: S=100, K=100, sigma=0.2, T=1 gives about 7.97.</p>
+    <p><b>Normal CDF.</b> N(x) is the chance a standard bell-curve number is below x. We use the Abramowitz and Stegun approximation:
+      let <code>t = 1/(1 + 0.2316419*|x|)</code>, then <code>N(|x|) = 1 - phi(x)*(0.3193815*t - 0.3565638*t^2 + 1.781478*t^3 - 1.821256*t^4 + 1.330274*t^5)</code>,
+      where <code>phi(x) = exp(-x^2/2)/sqrt(2*pi)</code>. For negative x, use <code>N(x) = 1 - N(-x)</code>. Error is below 0.0000001.</p>
+    <p><b>Greeks.</b> Delta = <code>N(d1)</code> (option price change per $1 in the stock). Gamma = <code>phi(d1)/(S*sigma*sqrt(T))</code> (how fast delta changes).
+      Vega = <code>S*phi(d1)*sqrt(T)</code> (price change per 1.00 of vol; we show it per vol point, so divide by 100).
+      Position greeks are the per-option greek times 100 times your inventory. Net delta also adds your stock hedge.</p>
+    <p><b>Quotes.</b> <code>mid = fair value - skew * inventory</code>. If you are long, your quotes shift down so customers are more likely to buy from you and cut the inventory.
+      <code>bid = mid - spread/2</code>, <code>ask = mid + spread/2</code>.</p>
+    <p><b>Stock.</b> Each step the price is multiplied by <code>exp(-0.5*sigma^2*dt + sigma*sqrt(dt)*z)</code>, where z is a random normal number from a seeded generator, so the same seed repeats the same run.</p>
+    <p><b>Delta hedge.</b> When on, each step you hold <code>-(inventory * 100 * delta)</code> shares so your net delta is near zero.</p>
+    <p><b>P&amp;L split.</b> Total P&amp;L is cash plus the value of your options plus your stock, marked at fair value. Every dollar goes into exactly one bucket:</p>
+    <ul>
+      <li><b>Spread capture</b> - at each trade, how far your price was from fair value in your favor (ask minus fair if you sold, fair minus bid if you bought), times 100.</li>
+      <li><b>Adverse selection</b> - after each step, the fair value change times the option position you got from informed customers. It is negative when they were right.</li>
+      <li><b>Hedging</b> - stock position times the stock price change, minus hedge trading costs.</li>
+      <li><b>Other inventory moves</b> - the same fair value change times the position you got from noise customers, plus any re-mark when you change the volatility slider.</li>
+    </ul>
+    <p>The four buckets add to the total exactly. The check box above shows the difference (it should be 0.00).</p>
+    <p><b>Simplifications.</b> You know the true volatility, there is no time decay, no other market makers, no bid-ask in the stock, no margin, and customers always trade 1 contract. Real markets are much harder.</p>
+  </section>
+
+  <footer>Built by Aarush Kandukoori · toy simulation on synthetic data · not affiliated with any firm</footer>
+</main>
+
+<script>
+// ---------- constants ----------
+const K = 100;          // strike
+const TAU = 0.25;       // years to expiry (held fixed)
+const DT = 1 / 2520;    // one step = 1/10 of a trading day, in years
+const MULT = 100;       // options per contract
+const LOOK = 8;         // informed traders see this many extra steps ahead
+const ARRIVE = 0.5;     // chance a customer arrives on a step
+const FEE = 0.005;      // stock hedge cost per share
+const MAXHIST = 1000;   // points kept for charts
+
+// ---------- seeded random numbers (mulberry32) ----------
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// standard normal from two uniforms (Box-Muller)
+function normal(rand) {
+  const u1 = 1 - rand(), u2 = rand();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
+// ---------- Black-Scholes ----------
+function pdf(x) { return Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI); }
+function cdf(x) {   // Abramowitz and Stegun 26.2.17
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  const upper = pdf(x) * poly;            // chance above |x|
+  return x >= 0 ? 1 - upper : upper;
+}
+function bs(S, sigma, tau) {
+  tau = tau === undefined ? TAU : tau;
+  const sd = sigma * Math.sqrt(tau);
+  const d1 = (Math.log(S / K) + 0.5 * sigma * sigma * tau) / sd;
+  const d2 = d1 - sd;
+  return { price: S * cdf(d1) - K * cdf(d2),
+           delta: cdf(d1),
+           gamma: pdf(d1) / (S * sd),
+           vega: S * pdf(d1) * Math.sqrt(tau) };
+}
+
+// ---------- the simulation ----------
+function newState(seed) {
+  const rand = makeRng(seed);
+  const zbuf = [];
+  for (let i = 0; i < LOOK; i++) zbuf.push(normal(rand));
+  return { rand, zbuf, S: 100, inv: 0, invInf: 0, invNoise: 0, stock: 0, cash: 0, lastV: null,
+           trades: 0, informedTrades: 0, quote: { bid: 0, ask: 0, fair: 0 },
+           pnl: { spread: 0, adverse: 0, hedge: 0, drift: 0 },
+           hist: { S: [], inv: [], total: [], spread: [], adverse: [], hedge: [], drift: [] } };
+}
+
+// p = { spread, skew, informed (0..1), vol (decimal), hedge (true/false) }
+function step(s, p) {
+  const z = s.zbuf.shift();            // this step's stock move
+  s.zbuf.push(normal(s.rand));         // keep LOOK future moves in view
+  const uArrive = s.rand(), uInformed = s.rand(), uSide = s.rand(), uWalk = s.rand();
+
+  const drift = -0.5 * p.vol * p.vol * DT, sd = p.vol * Math.sqrt(DT);
+  const Sold = s.S;
+  const Vold = bs(Sold, p.vol).price;
+
+  // re-mark if the vol slider changed since last step (goes to "other inventory moves")
+  if (s.lastV !== null) s.pnl.drift += s.inv * MULT * (Vold - s.lastV);
+
+  // quotes
+  const mid = Vold - p.skew * s.inv;
+  const bid = Math.max(0, mid - p.spread / 2), ask = mid + p.spread / 2;
+  s.quote = { bid, ask, fair: Vold };
+
+  // customer: +1 means customer buys from us, -1 means customer sells to us
+  let side = 0, informed = false;
+  if (uArrive < ARRIVE) {
+    if (uInformed < p.informed) {
+      let Sf = Sold * Math.exp(drift + sd * z);
+      for (const zf of s.zbuf) Sf *= Math.exp(drift + sd * zf);
+      const Vf = bs(Sf, p.vol).price;
+      if (Vf > ask) { side = 1; informed = true; }
+      else if (Vf < bid) { side = -1; informed = true; }
+    } else if (uWalk < Math.exp(-p.spread / 0.5)) {
+      // noise customers lean toward the cheaper side of your skewed quotes
+      const pBuy = 1 / (1 + Math.exp(-(Vold - mid) / 0.1));
+      side = uSide < pBuy ? 1 : -1;
+    }
+  }
+  if (side === 1) {            // we sell 1 contract at the ask
+    s.inv -= 1; s.cash += MULT * ask; s.pnl.spread += MULT * (ask - Vold);
+  } else if (side === -1) {    // we buy 1 contract at the bid
+    s.inv += 1; s.cash -= MULT * bid; s.pnl.spread += MULT * (Vold - bid);
+  }
+  if (side !== 0) {
+    s.trades++;
+    if (informed) { s.informedTrades++; s.invInf -= side; } else { s.invNoise -= side; }
+  }
+
+  // hedge: trade the stock at the old price
+  const target = p.hedge ? Math.round(-s.inv * MULT * bs(Sold, p.vol).delta) : 0;
+  const dq = target - s.stock;
+  s.cash -= dq * Sold + FEE * Math.abs(dq);
+  s.pnl.hedge -= FEE * Math.abs(dq);
+  s.stock = target;
+
+  // the stock moves
+  const Snew = Sold * Math.exp(drift + sd * z);
+  const Vnew = bs(Snew, p.vol).price, dV = Vnew - Vold;
+  s.pnl.adverse += s.invInf * MULT * dV;
+  s.pnl.drift += s.invNoise * MULT * dV;
+  s.pnl.hedge += s.stock * (Snew - Sold);
+  s.S = Snew; s.lastV = Vnew;
+
+  // record history
+  const h = s.hist, tot = totalPnl(s);
+  const vals = { S: Snew, inv: s.inv, total: tot, spread: s.pnl.spread, adverse: s.pnl.adverse, hedge: s.pnl.hedge, drift: s.pnl.drift };
+  for (const k in vals) { h[k].push(vals[k]); if (h[k].length > MAXHIST) h[k].shift(); }
+}
+function partsPnl(s) { return s.pnl.spread + s.pnl.adverse + s.pnl.hedge + s.pnl.drift; }
+// total P&L straight from cash and marks, independent of the buckets
+function totalPnl(s) { return s.cash + s.inv * MULT * s.lastV + s.stock * s.S; }
+function positionGreeks(s, vol) {
+  const g = bs(s.S, vol);
+  return { delta: s.inv * MULT * g.delta + s.stock, gamma: s.inv * MULT * g.gamma, vega: s.inv * MULT * g.vega / 100 };
+}
+
+// ---------- page (skipped when run outside a browser) ----------
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  const money = (x, d) => (x < 0 ? '-$' : '$') + Math.abs(x).toFixed(d === undefined ? 2 : d);
+  const num = (x, d) => (Math.abs(x) < 0.5 * Math.pow(10, -d) ? 0 : x).toFixed(d);
+
+  let state, paused = false, owed = 0, lastTime = 0;
+  const params = { spread: 0.10, skew: 0.01, informed: 0.10, vol: 0.20, hedge: false };
+  const speedRef = { v: 60 };
+
+  function readControls() {
+    params.spread = +$('spread').value;
+    params.skew = +$('skew').value;
+    params.informed = +$('informed').value / 100;
+    params.vol = +$('vol').value / 100;
+    params.hedge = $('hedge').checked;
+    speedRef.v = +$('speed').value;
+    $('o-spread').textContent = '$' + params.spread.toFixed(2);
+    $('o-skew').textContent = '$' + params.skew.toFixed(3);
+    $('o-informed').textContent = $('informed').value + '%';
+    $('o-vol').textContent = $('vol').value + '%';
+    $('o-speed').textContent = speedRef.v;
+  }
+  function reset() {
+    const seed = parseInt($('seed').value, 10);
+    state = newState(Number.isFinite(seed) ? seed : 1);
+    state.lastV = bs(state.S, params.vol).price;
+    state.quote = { bid: 0, ask: 0, fair: state.lastV };
+    draw();
+  }
+
+  function drawChart(canvas, series, zeroLine) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const left = 58, right = 8, top = 8, bottom = 8;
+    let lo = Infinity, hi = -Infinity, n = 0;
+    for (const s of series) { n = Math.max(n, s.data.length); for (const v of s.data) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+    if (n < 2) return;
+    if (zeroLine) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const X = i => left + (i / (n - 1)) * (w - left - right);
+    const Y = v => top + (1 - (v - lo) / (hi - lo)) * (h - top - bottom);
+    ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = '#4a5565'; ctx.strokeStyle = '#e3e6eb'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const v = lo + (hi - lo) * i / 4, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(w - right, y); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(v.toFixed(Math.abs(hi - lo) < 5 ? 2 : 0), left - 6, y);
+    }
+    if (zeroLine) { ctx.strokeStyle = '#8a93a2'; ctx.beginPath(); ctx.moveTo(left, Y(0)); ctx.lineTo(w - right, Y(0)); ctx.stroke(); }
+    for (const s of series) {
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.6; ctx.beginPath();
+      s.data.forEach((v, i) => i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)));
+      ctx.stroke();
+    }
+  }
+
+  function draw() {
+    const s = state, h = s.hist, q = s.quote, g = positionGreeks(s, params.vol);
+    $('v-bid').textContent = money(q.bid); $('v-fair').textContent = money(q.fair); $('v-ask').textContent = money(q.ask);
+    $('v-S').textContent = money(s.S);
+    $('v-inv').textContent = num(s.inv, 0); $('v-stock').textContent = num(s.stock, 0);
+    $('v-trades').textContent = s.trades + ' (' + s.informedTrades + ')';
+    $('g-delta').textContent = num(g.delta, 1); $('g-gamma').textContent = num(g.gamma, 2); $('g-vega').textContent = money(g.vega);
+    const tot = totalPnl(s);
+    $('p-total').textContent = money(tot); $('p-spread').textContent = money(s.pnl.spread);
+    $('p-adverse').textContent = money(s.pnl.adverse); $('p-hedge').textContent = money(s.pnl.hedge);
+    $('p-drift').textContent = money(s.pnl.drift); $('p-check').textContent = money(partsPnl(s) - tot);
+    drawChart($('c-price'), [{ data: h.S, color: '#1f5fbf' }], false);
+    drawChart($('c-inv'), [{ data: h.inv, color: '#6d28d9' }], true);
+    drawChart($('c-pnl'), [
+      { data: h.spread, color: '#0b7a4b' }, { data: h.adverse, color: '#b42318' },
+      { data: h.hedge, color: '#1f5fbf' }, { data: h.drift, color: '#b45309' },
+      { data: h.total, color: '#1a1f2b', width: 2.4 }], true);
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.1, (now - lastTime) / 1000); lastTime = now;
+    if (!paused) {
+      owed += dt * speedRef.v;
+      let n = Math.floor(owed); owed -= n;
+      for (; n > 0; n--) step(state, params);
+      draw();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  for (const id of ['spread', 'skew', 'informed', 'vol', 'speed', 'hedge']) $(id).addEventListener('input', readControls);
+  $('seed').addEventListener('change', reset);
+  $('reset').addEventListener('click', reset);
+  $('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; });
+  window.addEventListener('resize', draw);
+  readControls(); reset();
+  requestAnimationFrame(t => { lastTime = t; requestAnimationFrame(frame); });
+}
+</script>
+</body>
+</html>

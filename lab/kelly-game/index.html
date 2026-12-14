@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge, sizing and ruin: a betting game</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1b2130; --muted: #4a5568; --line: #d5d9e0;
+    --blue: #1d4ed8; --green: #047857; --orange: #b45309; --grey: #4b5563; --red: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.9rem; margin: 8px 0 4px; line-height: 1.2; }
+  h2 { font-size: 1.35rem; margin: 0 0 10px; }
+  h3 { font-size: 1.05rem; margin: 0 0 6px; }
+  h4 { font-size: 0.95rem; margin: 0 0 4px; }
+  p { margin: 0 0 10px; }
+  .toy { display: inline-block; background: #fff7e0; border: 1px solid #e0c36a; border-radius: 8px;
+    padding: 6px 12px; font-weight: 600; margin: 6px 0 10px; }
+  nav a { margin-right: 14px; color: var(--blue); }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px; margin-top: 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 10px 0; }
+  label { display: flex; flex-direction: column; font-size: 0.85rem; color: var(--muted); gap: 3px; }
+  input, select, button { font: inherit; }
+  input, select { padding: 7px 9px; border: 1px solid #8a93a3; border-radius: 8px; background: #fff; color: var(--ink); }
+  input[type=range] { padding: 0; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--blue); background: var(--blue);
+    color: #fff; cursor: pointer; font-weight: 600; }
+  button.alt { background: #fff; color: var(--blue); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  canvas { width: 100%; height: 260px; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 12px 0; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fafbfc; }
+  .stat b { display: block; font-size: 1.1rem; }
+  .stat span { font-size: 0.8rem; color: var(--muted); }
+  .status { min-height: 1.5em; font-weight: 600; }
+  .note { color: var(--muted); font-size: 0.92rem; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; min-width: 640px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #f0f2f5; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .puz { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+  .puz .sol { background: #f3f6fb; border-radius: 8px; padding: 10px 14px; margin-top: 10px; }
+  .puz .sol ol { margin: 6px 0 6px 18px; padding: 0; }
+  .ok { color: var(--green); font-weight: 700; }
+  .bad { color: var(--red); font-weight: 700; }
+  code, .formula { background: #eef1f5; padding: 1px 6px; border-radius: 5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .formula { display: block; padding: 8px 12px; margin: 8px 0; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 0.9rem; text-align: center; }
+  @media (max-width: 760px) {
+    .grid2, .grid4 { grid-template-columns: 1fr; }
+    h1 { font-size: 1.5rem; }
+    canvas { height: 230px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Edge, sizing and ruin: a betting game</h1>
+    <div class="toy">Toy game on synthetic data, for learning.</div>
+    <p>A coin is secretly a little biased in your favor. You get 100 even-money bets to figure out how biased,
+       and you choose how much to risk each time. Watch what sizing does to your bankroll.</p>
+    <nav aria-label="Sections">
+      <a href="#play">Play</a><a href="#sim">Simulate</a><a href="#interview">Interview mode</a><a href="#how">How it works</a>
+    </nav>
+  </header>
+
+  <!-- ================= GAME ================= -->
+  <section class="card" id="play">
+    <h2>1. Play: find the edge, size the bet</h2>
+    <p class="note">You start with $1,000. Every round the same hidden coin is flipped: heads you win your bet, tails you lose it.
+       The page updates its belief about the coin after every flip (see "How it works"). Betting $0 is allowed, but the flip still uses up a round.</p>
+
+    <div class="row">
+      <label>Bet mode
+        <select id="betMode"><option value="frac">Fraction of bankroll (%)</option><option value="fixed">Fixed dollars</option></select>
+      </label>
+      <label>Bet size
+        <input id="betAmt" type="number" min="0" step="0.5" value="5" style="width:110px">
+      </label>
+      <button id="btnFlip">Bet once</button>
+      <button id="btnTen" class="alt">Bet 10 rounds</button>
+      <button id="btnKelly" class="alt">Set bet to my estimated Kelly</button>
+    </div>
+    <div class="row">
+      <label>Seed (same seed = same coin and same flips)
+        <input id="seed" type="number" value="2024" style="width:120px">
+      </label>
+      <button id="btnNew" class="alt">New game</button>
+      <button id="btnReveal" class="alt">Reveal true edge (spoiler)</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+
+    <div class="grid2">
+      <div><h4>Your bankroll (log scale)</h4><canvas id="cvBank" role="img" aria-label="Bankroll over rounds"></canvas></div>
+      <div><h4>What you believe about the coin (Beta posterior)</h4><canvas id="cvPost" role="img" aria-label="Posterior density of the win probability"></canvas></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="sRound">0 / 100</b><span>Round</span></div>
+      <div class="stat"><b id="sBank">$1,000.00</b><span>Bankroll</span></div>
+      <div class="stat"><b id="sWL">0 wins, 0 losses</b><span>Record</span></div>
+      <div class="stat"><b id="sMean">50.0%</b><span>Estimated win probability (posterior mean)</span></div>
+      <div class="stat"><b id="sCI">5% to 95%: 0.05 to 0.95</b><span>90% credible interval</span></div>
+      <div class="stat"><b id="sPos">50%</b><span>Chance you have a real edge (p above 0.5)</span></div>
+      <div class="stat"><b id="sEstK">0.0%</b><span>Kelly fraction for your estimated edge</span></div>
+      <div class="stat"><b id="sTrueK">hidden</b><span>Kelly fraction for the true edge</span></div>
+      <div class="stat"><b id="sYour">-</b><span>Your current bet vs your estimated Kelly</span></div>
+    </div>
+    <p class="note" id="gameEnd"></p>
+  </section>
+
+  <!-- ================= MONTE CARLO ================= -->
+  <section class="card" id="sim">
+    <h2>2. Simulate: 2,000 players per strategy</h2>
+    <p class="note">Each strategy plays the same 2,000 sets of coin flips (so the comparison is fair), starting from $1,000.
+       "Fixed dollar" bets the same dollar amount every round, equal to full Kelly of the starting bankroll.
+       The line is the median player, the shaded band runs from the 5th to the 95th percentile. Fixed-dollar growth is only linear, so over longer runs (try 500 rounds) full Kelly pulls ahead.</p>
+    <div class="row">
+      <label>True win probability to simulate: <b id="mcPLabel">58%</b>
+        <input id="mcP" type="range" min="51" max="70" step="1" value="58">
+      </label>
+      <label>Rounds: <b id="mcTLabel">200</b>
+        <input id="mcT" type="range" min="50" max="500" step="50" value="200">
+      </label>
+      <label>Seed
+        <input id="mcSeed" type="number" value="7" style="width:90px">
+      </label>
+      <button id="btnMC">Run again</button>
+      <button id="btnUseTrue" class="alt" disabled>Use the game's hidden edge</button>
+    </div>
+    <p id="mcSummary" aria-live="polite"><b></b></p>
+    <div class="grid4" id="mcCharts"></div>
+    <div class="tablewrap">
+      <table>
+        <caption class="note" style="text-align:left;caption-side:top;padding-bottom:4px">
+          "Half" means the bankroll ever fell to $500 or below. "Ruin" means it ever fell below $100. Growth is the log growth rate per round of the median player.</caption>
+        <thead><tr><th>Strategy</th><th>Bet</th><th>Median final</th><th>5th to 95th pct final</th>
+          <th>Mean final</th><th>P(half)</th><th>P(ruin)</th><th>Median growth / round</th><th>Theory growth / round</th></tr></thead>
+        <tbody id="mcBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= INTERVIEW MODE ================= -->
+  <section class="card" id="interview">
+    <h2>3. Interview mode: five short EV puzzles</h2>
+    <p class="note">Type a number (a fraction like 5/9 is fine). After you check, or if you give up, you get a worked solution.
+       Every answer is recomputed in your browser by exact enumeration, and cross-checked by a seeded simulation.</p>
+    <p><b id="score">Score: 0 / 5</b></p>
+    <div id="puzzles"></div>
+  </section>
+
+  <!-- ================= HOW IT WORKS ================= -->
+  <section class="card" id="how">
+    <h2>How it works</h2>
+    <h3>Kelly fraction</h3>
+    <p>Suppose a bet wins with probability <code>p</code> and pays <code>b</code> dollars per dollar staked, and loses the stake otherwise
+       (<code>q = 1 - p</code>). If you stake a fraction <code>f</code> of your bankroll every time, your bankroll grows (or shrinks) by a
+       typical factor each round, and the long-run growth rate is:</p>
+    <span class="formula">g(f) = p * ln(1 + b*f) + q * ln(1 - f)</span>
+    <p>The <code>f</code> that makes this largest is the Kelly fraction:</p>
+    <span class="formula">f* = p - q / b      (even money, b = 1:  f* = 2p - 1)</span>
+    <p>In plain words: bet in proportion to your edge. A 58% coin at even money has a 16% edge, so Kelly says stake 16% of the bankroll.
+       Bet less and you grow slower. Bet more than Kelly and you gain nothing extra: growth falls, and at double Kelly it is about zero,
+       so you take huge swings and end up nowhere. Past that it is negative even though every single bet has positive expected value.
+       Half Kelly keeps roughly three quarters of the growth for far smaller swings, which is why people like it when they are unsure of the edge.</p>
+
+    <h3>Beta posterior (what the page believes about the coin)</h3>
+    <p>You do not know the coin's win probability <code>p</code>. Start with a flat guess: Beta(1, 1), meaning every value from 0 to 1 is equally likely.
+       Every win adds one to the first number, every loss adds one to the second:</p>
+    <span class="formula">posterior = Beta(1 + wins, 1 + losses),   mean = (1 + wins) / (2 + rounds)</span>
+    <p>The curve you see is that belief. It starts wide and gets narrower roughly like one over the square root of the number of flips,
+       so telling a 55% coin from a 50% coin takes hundreds of flips, not dozens. The page plugs the posterior mean into the Kelly formula
+       (for one even-money bet the average win probability is exactly the right input) and floors it at zero.
+       Early on that estimate is noisy and often too high or too low, which is the real danger: sizing off an edge that is not there.</p>
+
+    <h3>The Monte Carlo panel</h3>
+    <p>It replays 2,000 imaginary players with a seeded random number generator, so the same seed gives the same picture.
+       All strategies see identical flips. "Median" is the player in the middle, so half of players do better and half worse.
+       The mean can look much larger than the median because a few lucky paths pull it up, which is why median and percentiles tell you more about a typical experience.</p>
+
+    <h3>Limits</h3>
+    <p>This is a toy: a known, fixed, independent coin with even payoffs and no costs. Real markets have unknown and changing edges, costs,
+       correlated bets and limits on size. The point is only the shape of the trade-off between edge, size and ruin.</p>
+  </section>
+
+  <footer>Built by Aarush Kandukoori · toy simulation on synthetic data · not affiliated with any firm</footer>
+</div>
+
+<script>
+// ==CORE-START==
+// ---------- seeded random numbers (mulberry32): same seed, same sequence ----------
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- Kelly math ----------
+function kellyEven(p) { return Math.max(0, 2 * p - 1); }          // even money
+function kellyB(p, b) { return Math.max(0, p - (1 - p) / b); }     // pays b to 1
+function growthB(p, b, f) { return p * Math.log(1 + b * f) + (1 - p) * Math.log(1 - f); }
+
+// ---------- Beta posterior (a, b are whole numbers) ----------
+const lnFactCache = [0];
+function lnFact(n) {
+  while (lnFactCache.length <= n) lnFactCache.push(lnFactCache[lnFactCache.length - 1] + Math.log(lnFactCache.length));
+  return lnFactCache[n];
+}
+function logBeta(a, b) { return lnFact(a - 1) + lnFact(b - 1) - lnFact(a + b - 1); }
+function betaPdf(x, a, b) { return Math.exp((a - 1) * Math.log(x) + (b - 1) * Math.log(1 - x) - logBeta(a, b)); }
+// add up the density on a fine grid: returns the x where the running total first reaches each q
+function betaQuantiles(a, b, qs) {
+  const K = 4000; let cum = 0, qi = 0; const out = [];
+  for (let k = 0; k < K; k++) {
+    const x = (k + 0.5) / K;
+    cum += betaPdf(x, a, b) / K;
+    while (qi < qs.length && cum >= qs[qi]) { out.push(x); qi++; }
+  }
+  while (out.length < qs.length) out.push(1);
+  return out;
+}
+function betaProbAbove(a, b, x0) {
+  const K = 4000; let s = 0;
+  for (let k = 0; k < K; k++) { const x = (k + 0.5) / K; if (x > x0) s += betaPdf(x, a, b) / K; }
+  return s;
+}
+
+// ---------- Monte Carlo: many players, same flips for every strategy ----------
+function runMC(p, T, N, seed, start) {
+  const f = kellyEven(p);
+  const strats = [
+    { name: 'Full Kelly', frac: f, label: (100 * f).toFixed(1) + '% of bankroll' },
+    { name: 'Half Kelly', frac: f / 2, label: (50 * f).toFixed(1) + '% of bankroll' },
+    { name: 'Double Kelly', frac: 2 * f, label: (200 * f).toFixed(1) + '% of bankroll' },
+    { name: 'Fixed dollar', fixed: f * start, label: '$' + (f * start).toFixed(0) + ' every round' }
+  ];
+  const rng = makeRng(seed);
+  const paths = strats.map(() => new Float64Array((T + 1) * N));   // paths[s][t*N + i]
+  const lowest = strats.map(() => new Float64Array(N));            // lowest bankroll / start, per player
+  const flips = new Uint8Array(T);
+  for (let i = 0; i < N; i++) {
+    for (let t = 0; t < T; t++) flips[t] = rng() < p ? 1 : 0;
+    for (let s = 0; s < strats.length; s++) {
+      const st = strats[s];
+      let bank = start, low = start;
+      paths[s][i] = start;
+      for (let t = 0; t < T; t++) {
+        let bet = st.fixed !== undefined ? st.fixed : bank * st.frac;
+        if (bet > bank) bet = bank;
+        bank += flips[t] ? bet : -bet;
+        if (bank < low) low = bank;
+        paths[s][(t + 1) * N + i] = bank;
+      }
+      lowest[s][i] = low / start;
+    }
+  }
+  return strats.map((st, s) => {
+    const med = [], lo = [], hi = [];
+    let mean = 0;
+    for (let t = 0; t <= T; t++) {
+      const col = paths[s].slice(t * N, (t + 1) * N).sort();     // typed array sort is numeric
+      med.push(col[Math.floor(0.5 * (N - 1))]);
+      lo.push(col[Math.floor(0.05 * (N - 1))]);
+      hi.push(col[Math.floor(0.95 * (N - 1))]);
+      if (t === T) for (let i = 0; i < N; i++) mean += col[i] / N;
+    }
+    let half = 0, ruin = 0;
+    for (let i = 0; i < N; i++) { if (lowest[s][i] <= 0.5) half++; if (lowest[s][i] < 0.1) ruin++; }
+    return {
+      name: st.name, label: st.label, med, lo, hi, mean,
+      pHalf: half / N, pRuin: ruin / N,
+      growth: Math.log(Math.max(med[T], 0.01) / start) / T,
+      theory: st.frac === undefined ? null : growthB(p, 1, st.frac)
+    };
+  });
+}
+
+// ---------- Interview puzzles: each has an exact computation and a seeded simulation ----------
+function diceValue(rerolls) {            // fair die paid its face; best play with this many re-rolls left
+  if (rerolls === 0) return 3.5;
+  const next = diceValue(rerolls - 1);
+  let s = 0;
+  for (let face = 1; face <= 6; face++) s += Math.max(face, next) / 6;   // keep the roll or re-roll, whichever is worth more
+  return s;
+}
+const m2 = x => '$' + x.toFixed(2);
+const PUZZLES = [
+  {
+    title: 'Dice with a re-roll',
+    text: 'You roll a fair six-sided die and are paid its face value in dollars. After seeing the roll you may throw it away and roll once more, but then you must keep the second roll. With the best strategy, what is your expected payout in dollars?',
+    hint: 'dollars, e.g. 4.25', tol: 0.01,
+    exact: () => diceValue(1),
+    sim: rng => { let s = 0; const n = 400000; for (let i = 0; i < n; i++) { let r = 1 + Math.floor(rng() * 6); if (r <= 3) r = 1 + Math.floor(rng() * 6); s += r; } return s / n; },
+    fmt: x => '$' + x.toFixed(4),
+    solution: x => `<ol>
+      <li>If you re-roll, you get a fresh fair die, worth an average of (1+2+3+4+5+6)/6 = 3.5.</li>
+      <li>So keep the first roll when it is above 3.5 (a 4, 5 or 6) and re-roll when it is a 1, 2 or 3.</li>
+      <li>Expected payout = (1/6)(4+5+6) + (3/6)(3.5) = 2.5 + 1.75 = <b>$${x.toFixed(2)}</b>.</li></ol>
+      <p>Extension: with two re-rolls the second-to-last decision compares against 4.25, so you keep only a 5 or 6 first:
+      (5+6)/6 + (4/6)(4.25) = $${diceValue(2).toFixed(3)}. Work backwards from the last decision.</p>`
+  },
+  {
+    title: 'Value of information in a two-card game',
+    text: 'Two different cards are dealt from a deck numbered 1 to 10: card A face up, card B face down. You then bet $1 at even money, and you may choose either "B is higher" or "B is lower". How much is it worth, in expected dollars, to see card A before choosing your side, compared with choosing blind?',
+    hint: 'dollars, e.g. 0.5556 or 5/9', tol: 0.006,
+    exact: () => {
+      let total = 0;
+      for (let v = 1; v <= 10; v++) {          // for each value of card A, count the 9 possible cards B
+        let higher = 0, lower = 0;
+        for (let b = 1; b <= 10; b++) if (b !== v) { if (b > v) higher++; else lower++; }
+        total += Math.abs(higher - lower);     // best side wins 'higher' times and loses 'lower' times, or the reverse
+      }
+      return total / 90;                       // 90 equally likely ordered pairs; blind betting is worth 0
+    },
+    sim: rng => {
+      let s = 0; const n = 400000;
+      for (let i = 0; i < n; i++) {
+        const a = 1 + Math.floor(rng() * 10); let b = 1 + Math.floor(rng() * 9); if (b >= a) b++;
+        const betHigher = a <= 5;              // rule from the solution
+        s += (b > a) === betHigher ? 1 : -1;
+      }
+      return s / n;
+    },
+    fmt: x => '$' + x.toFixed(4),
+    solution: x => `<ol>
+      <li>Blind: by symmetry "higher" and "lower" are equally likely, so either side has expected value 0.</li>
+      <li>If A shows a value v, card B is one of the other 9 cards, and P(B higher) = (10 - v)/9.</li>
+      <li>Pick the likelier side. Your expected profit on a $1 bet is |2(10 - v)/9 - 1| = |11 - 2v|/9, which for v = 1..10 is 9, 7, 5, 3, 1, 1, 3, 5, 7, 9 (all over 9).</li>
+      <li>Average over v: (9+7+5+3+1+1+3+5+7+9) / (10 x 9) = 50/90 = <b>$${x.toFixed(4)}</b>.</li></ol>
+      <p>The peek is worth about 56 cents on a one-dollar bet. Information is worth the extra expected profit it lets you earn.</p>`
+  },
+  {
+    title: 'Kelly with a 2-to-1 payoff',
+    text: 'A bet wins with probability 40%. If it wins you gain $2 per $1 staked; if it loses you lose the $1. You can stake any fraction of your bankroll, repeatedly. What fraction maximizes the long-run growth rate? Answer in percent of bankroll.',
+    hint: 'percent, e.g. 12.5', tol: 0.5, percent: true,
+    exact: () => {                              // brute-force search for the best fraction
+      let best = 0, bf = 0;
+      for (let k = 0; k <= 9900; k++) { const f = k / 10000; const g = growthB(0.4, 2, f); if (g > best) { best = g; bf = f; } }
+      return bf * 100;
+    },
+    sim: rng => {                               // sampled log growth at a few fractions, same flips for each
+      const fs = [0.05, 0.10, 0.15, 0.20], tot = [0, 0, 0, 0], n = 400000;
+      for (let i = 0; i < n; i++) {
+        const win = rng() < 0.4;
+        for (let j = 0; j < 4; j++) tot[j] += Math.log(win ? 1 + 2 * fs[j] : 1 - fs[j]);
+      }
+      return 100 * fs[tot.indexOf(Math.max(...tot))];
+    },
+    fmt: x => x.toFixed(1) + '%', simNote: ' (best of 5%, 10%, 15%, 20%)',
+    solution: x => `<ol>
+      <li>The edge is positive: expected profit per $1 is 0.4 x 2 - 0.6 x 1 = $0.20.</li>
+      <li>Kelly for a bet that pays b to 1 is f = p - q/b = 0.4 - 0.6/2 = 0.4 - 0.3 = <b>${x.toFixed(0)}%</b>.</li>
+      <li>Check with the growth rate g(f) = 0.4 ln(1 + 2f) + 0.6 ln(1 - f): g(5%) = ${growthB(0.4, 2, 0.05).toFixed(4)},
+      g(10%) = ${growthB(0.4, 2, 0.10).toFixed(4)}, g(15%) = ${growthB(0.4, 2, 0.15).toFixed(4)}, g(20%) = ${growthB(0.4, 2, 0.20).toFixed(4)}.
+      The peak is at 10%, and double Kelly (20%) gives almost no growth.</li></ol>`
+  },
+  {
+    title: 'Updating a coin guess',
+    text: 'A bag holds two coins, one fair and one with heads on both sides. You pick one at random without looking and flip it 3 times: HHH. What is the probability the 4th flip is also heads?',
+    hint: 'probability, e.g. 0.9 or 17/18', tol: 0.002,
+    exact: () => {                              // enumerate coin choice and all 4-flip sequences
+      let num = 0, den = 0;
+      for (const pHeads of [0.5, 1]) for (let m = 0; m < 16; m++) {
+        let pr = 0.5;
+        for (let i = 0; i < 4; i++) pr *= ((m >> i) & 1) ? pHeads : 1 - pHeads;
+        if ((m & 7) === 7) { den += pr; if (m & 8) num += pr; }   // first three flips were heads
+      }
+      return num / den;
+    },
+    sim: rng => {
+      let seen = 0, heads = 0;
+      for (let i = 0; i < 600000; i++) {
+        const fair = rng() < 0.5;
+        const flip = () => (fair ? rng() < 0.5 : true);
+        if (flip() && flip() && flip()) { seen++; if (flip()) heads++; }
+      }
+      return heads / seen;
+    },
+    fmt: x => x.toFixed(4),
+    solution: x => `<ol>
+      <li>Before flipping, each coin is 50% likely. Chance of HHH: fair coin 1/8, two-headed coin 1.</li>
+      <li>Bayes: P(two-headed | HHH) = (0.5 x 1) / (0.5 x 1 + 0.5 x 1/8) = 8/9. So P(fair | HHH) = 1/9.</li>
+      <li>Next flip: (8/9) x 1 + (1/9) x 0.5 = 17/18 = <b>${x.toFixed(4)}</b>.</li></ol>
+      <p>Same idea as the Beta posterior above: each flip shifts your belief about which coin you hold, and you size by the updated belief.</p>`
+  },
+  {
+    title: 'Positive expected value, certain ruin',
+    text: 'You have $100 and a bet that wins with probability 60% at even money. You stake your entire bankroll on each of 10 rounds in a row (if you lose, you are out). What is your expected final bankroll in dollars?',
+    hint: 'dollars, e.g. 619.17', tol: 0.5,
+    exact: () => {
+      let ev = 0;
+      for (let m = 0; m < 1024; m++) {          // every win/loss sequence of length 10
+        let bank = 100, pr = 1;
+        for (let i = 0; i < 10; i++) { const w = (m >> i) & 1; pr *= w ? 0.6 : 0.4; bank = w ? bank * 2 : 0; }
+        ev += pr * bank;
+      }
+      return ev;
+    },
+    sim: rng => {
+      let s = 0; const n = 500000;
+      for (let i = 0; i < n; i++) { let alive = true; for (let r = 0; r < 10 && alive; r++) alive = rng() < 0.6; if (alive) s += 102400; }
+      return s / n;
+    },
+    fmt: m2, simNote: ' (noisy, which is part of the lesson)',
+    solution: x => `<ol>
+      <li>All-in each round multiplies your money by 2 on a win and wipes you out on a loss, so each round multiplies expected wealth by 0.6 x 2 = 1.2.</li>
+      <li>Ten rounds: 100 x 1.2^10 = <b>${m2(x)}</b>. (Equivalent: $102,400 with probability 0.6^10 = ${(Math.pow(0.6, 10) * 100).toFixed(2)}%, otherwise $0.)</li>
+      <li>The catch: you finish with $0 about ${((1 - Math.pow(0.6, 10)) * 100).toFixed(1)}% of the time. Expected value is huge, but the typical outcome is ruin.
+      Maximizing average wealth on one bet and maximizing long-run growth are different goals. Log growth would be minus infinity here, and Kelly would stake only 20%.</li></ol>`
+  }
+];
+// ==CORE-END==
+
+// ================= page code (needs the browser) =================
+const $ = id => document.getElementById(id);
+const ROUNDS = 100, START = 1000;
+const COLORS = { blue: '#1d4ed8', green: '#047857', orange: '#b45309', grey: '#4b5563' };
+
+function money(x) { return '$' + x.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function pct(x, d) { return (100 * x).toFixed(d === undefined ? 1 : d) + '%'; }
+
+// ---------- canvas helpers ----------
+function setupCanvas(c) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = '12px system-ui, sans-serif';
+  return { ctx, w, h };
+}
+function logTicks(lo, hi) {
+  const out = [];
+  for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+    for (const m of [1, 2, 5]) { const v = m * Math.pow(10, e); if (v >= lo && v <= hi) out.push(v); }
+  return out.length > 6 ? out.filter((v, i) => i % 2 === 0) : out;
+}
+function tickLabel(v) { return v >= 1e6 ? (v / 1e6) + 'M' : v >= 1000 ? (v / 1000) + 'k' : v < 1 ? v.toFixed(2) : String(v); }
+
+// line chart with log y axis; o = { n, ymin, ymax, series:[{ys,color,dash}], band:{lo,hi,color}, baseline }
+function drawChart(canvas, o) {
+  const { ctx, w, h } = setupCanvas(canvas);
+  const L = 44, R = 10, T = 10, B = 24, pw = w - L - R, ph = h - T - B;
+  const y0 = Math.log(o.ymin), y1 = Math.log(o.ymax);
+  const X = i => L + pw * i / o.n;
+  const Y = v => T + ph * (1 - (Math.log(Math.min(Math.max(v, o.ymin), o.ymax)) - y0) / (y1 - y0));
+  ctx.fillStyle = '#4a5568'; ctx.strokeStyle = '#e3e6eb'; ctx.lineWidth = 1;
+  for (const v of logTicks(o.ymin, o.ymax)) {
+    ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(w - R, Y(v)); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.fillText(tickLabel(v), L - 5, Y(v) + 4);
+  }
+  ctx.textAlign = 'center';
+  [0, 0.5, 1].forEach(k => ctx.fillText(Math.round(o.n * k), X(o.n * k), h - 6));
+  if (o.baseline) {
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#8a93a3';
+    ctx.beginPath(); ctx.moveTo(L, Y(o.baseline)); ctx.lineTo(w - R, Y(o.baseline)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (o.band) {
+    ctx.globalAlpha = 0.2; ctx.fillStyle = o.band.color; ctx.beginPath();
+    o.band.hi.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
+    for (let i = o.band.lo.length - 1; i >= 0; i--) ctx.lineTo(X(i), Y(o.band.lo[i]));
+    ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  for (const s of o.series) {
+    ctx.strokeStyle = s.color; ctx.lineWidth = 2.2; ctx.setLineDash(s.dash || []);
+    ctx.beginPath(); s.ys.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)))); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+// ---------- the game ----------
+let game;
+function newGame(seed) {
+  const rng = makeRng(seed);
+  game = { rng, p: 0.52 + 0.10 * rng(), bank: START, path: [START], flips: [], wins: 0, losses: 0, revealed: false, over: false };
+  $('gameEnd').textContent = '';
+  $('status').textContent = 'New game. The coin is hidden: start betting to learn about it.';
+  render();
+}
+function currentBet() {
+  const v = Math.max(parseFloat($('betAmt').value) || 0, 0);
+  const bet = $('betMode').value === 'frac' ? game.bank * Math.min(v, 100) / 100 : v;
+  return Math.min(bet, game.bank);
+}
+function playRound() {
+  if (game.over) return null;
+  const bet = currentBet();
+  const win = game.rng() < game.p;
+  game.bank += win ? bet : -bet;
+  game.flips.push(win ? 1 : 0);
+  game.path.push(game.bank);
+  if (win) game.wins++; else game.losses++;
+  if (game.flips.length >= ROUNDS || game.bank < 1) { game.over = true; game.revealed = true; }
+  return { bet, win };
+}
+function onBet(n) {
+  let last = null;
+  for (let i = 0; i < n && !game.over; i++) last = playRound();
+  if (last) $('status').textContent = 'Round ' + game.flips.length + ': bet ' + money(last.bet) + ', ' + (last.win ? 'won' : 'lost') + '. Bankroll ' + money(game.bank) + '.';
+  render();
+}
+function referencePath() {                       // full Kelly on the true edge, same flips
+  const f = kellyEven(game.p); let b = START; const out = [b];
+  for (const w of game.flips) { b *= w ? 1 + f : 1 - f; out.push(b); }
+  return out;
+}
+function render() {
+  const w = game.wins, l = game.losses, a = 1 + w, b = 1 + l, mean = a / (a + b);
+  const q = betaQuantiles(a, b, [0.05, 0.95]), estK = kellyEven(mean);
+  $('sRound').textContent = game.flips.length + ' / ' + ROUNDS;
+  $('sBank').textContent = money(game.bank);
+  $('sWL').textContent = w + ' wins, ' + l + ' losses';
+  $('sMean').textContent = pct(mean);
+  $('sCI').textContent = q[0].toFixed(2) + ' to ' + q[1].toFixed(2);
+  $('sPos').textContent = pct(betaProbAbove(a, b, 0.5), 0);
+  $('sEstK').textContent = pct(estK);
+  $('sTrueK').textContent = game.revealed ? pct(kellyEven(game.p)) + ' (true p = ' + pct(game.p) + ')' : 'hidden';
+  const yourFrac = game.bank > 0 ? currentBet() / game.bank : 0;
+  $('sYour').textContent = estK > 0 ? pct(yourFrac) + ' = ' + (yourFrac / estK).toFixed(1) + 'x estimated Kelly' : pct(yourFrac) + ' (no estimated edge yet)';
+  for (const id of ['btnFlip', 'btnTen']) $(id).disabled = game.over;
+  $('btnReveal').disabled = game.revealed;
+  $('btnUseTrue').disabled = !game.revealed;
+  if (game.over && !$('gameEnd').textContent) {
+    const ref = referencePath();
+    $('gameEnd').textContent = 'Game over. You finished with ' + money(game.bank) + '. Betting full Kelly of the true edge on the same flips would have finished with ' +
+      money(ref[ref.length - 1]) + '. The true win probability was ' + pct(game.p) + '.';
+  }
+  // bankroll chart
+  const series = [{ ys: game.path, color: COLORS.blue }];
+  let all = game.path.slice();
+  if (game.revealed) { const ref = referencePath(); series.push({ ys: ref, color: COLORS.grey, dash: [6, 4] }); all = all.concat(ref); }
+  const lo = Math.max(Math.min(Math.min(...all) * 0.8, START / 2), 0.5), hi = Math.max(Math.max(...all) * 1.25, START * 2);
+  drawChart($('cvBank'), { n: ROUNDS, ymin: lo, ymax: hi, series, baseline: START });
+  $('cvBank').setAttribute('aria-label', 'Bankroll over rounds. Now ' + money(game.bank) + ' after ' + game.flips.length + ' rounds.');
+  drawPosterior(a, b, mean);
+}
+function drawPosterior(a, b, mean) {
+  const { ctx, w, h } = setupCanvas($('cvPost'));
+  const L = 10, R = 10, T = 42, B = 24, pw = w - L - R, ph = h - T - B, K = 300;
+  const xs = [], ys = [];
+  for (let k = 1; k < K; k++) { const x = k / K; xs.push(x); ys.push(betaPdf(x, a, b)); }
+  const ymax = Math.max(...ys) * 1.05;
+  const X = x => L + pw * x, Y = v => T + ph * (1 - v / ymax);
+  ctx.fillStyle = '#4a5568'; ctx.textAlign = 'center';
+  [0, 0.25, 0.5, 0.75, 1].forEach(x => ctx.fillText(x.toFixed(2), X(x), h - 6));
+  ctx.globalAlpha = 0.18; ctx.fillStyle = COLORS.blue; ctx.beginPath(); ctx.moveTo(X(xs[0]), Y(0));
+  xs.forEach((x, i) => ctx.lineTo(X(x), Y(ys[i]))); ctx.lineTo(X(xs[xs.length - 1]), Y(0)); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = COLORS.blue; ctx.lineWidth = 2; ctx.beginPath();
+  xs.forEach((x, i) => (i ? ctx.lineTo(X(x), Y(ys[i])) : ctx.moveTo(X(x), Y(ys[i])))); ctx.stroke();
+  const vline = (x, color, text, dash, dy) => {
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.moveTo(X(x), T); ctx.lineTo(X(x), T + ph); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillText(text, Math.min(Math.max(X(x), 60), w - 60), dy);
+  };
+  vline(0.5, COLORS.grey, 'no edge (0.50)', [4, 4], 12);
+  vline(mean, COLORS.blue, 'estimate ' + mean.toFixed(3), [], 25);
+  if (game.revealed) vline(game.p, COLORS.green, 'true ' + game.p.toFixed(3), [6, 3], 38);
+  $('cvPost').setAttribute('aria-label', 'Posterior for the win probability: mean ' + mean.toFixed(3));
+}
+
+// ---------- the Monte Carlo panel ----------
+const MC_COLORS = [COLORS.blue, COLORS.green, COLORS.orange, COLORS.grey];
+let mcResult = null, mcStart = 1000;
+function runSim() {
+  const p = $('mcP').value / 100, T = parseInt($('mcT').value, 10);
+  mcResult = runMC(p, T, 2000, parseInt($('mcSeed').value, 10) || 0, mcStart);
+  const tb = $('mcBody'); tb.innerHTML = '';
+  mcResult.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td><span class="sw" style="background:' + MC_COLORS[i] + '"></span>' + r.name + '</td><td>' + r.label + '</td><td>' +
+      money(r.med[T]) + '</td><td>' + money(r.lo[T]) + ' to ' + money(r.hi[T]) + '</td><td>' + money(r.mean) + '</td><td>' + pct(r.pHalf, 1) +
+      '</td><td>' + pct(r.pRuin, 1) + '</td><td>' + (100 * r.growth).toFixed(2) + '%</td><td>' + (r.theory === null ? 'n/a' : (100 * r.theory).toFixed(2) + '%') + '</td>';
+    tb.appendChild(tr);
+  });
+  const f = kellyEven(p);
+  $('mcSummary').innerHTML = f === 0 ? 'No edge, so Kelly says bet nothing.' :
+    'At ' + pct(p, 0) + ' win probability, full Kelly stakes ' + pct(f) + ' of the bankroll. Highest median growth: <b>' +
+    mcResult.reduce((a, b) => (b.growth > a.growth ? b : a)).name + '</b>. Double Kelly halved its bankroll in ' + pct(mcResult[2].pHalf, 0) + ' of runs.';
+  drawMC();
+}
+function drawMC() {
+  if (!mcResult) return;
+  const T = mcResult[0].med.length - 1, box = $('mcCharts');
+  if (!box.children.length) mcResult.forEach((r, i) => {
+    const d = document.createElement('div');
+    d.innerHTML = '<h4><span class="sw" style="background:' + MC_COLORS[i] + '"></span>' + r.name + '</h4><canvas role="img" aria-label="' + r.name + ' bankroll percentiles"></canvas>';
+    box.appendChild(d);
+  });
+  let lo = Infinity, hi = 0;
+  mcResult.forEach(r => { lo = Math.min(lo, ...r.lo); hi = Math.max(hi, ...r.hi); });
+  lo = Math.max(Math.min(lo * 0.8, 50), 1); hi = Math.max(hi * 1.2, 2 * mcStart);
+  mcResult.forEach((r, i) => drawChart(box.children[i].querySelector('canvas'),
+    { n: T, ymin: lo, ymax: hi, series: [{ ys: r.med, color: MC_COLORS[i] }], band: { lo: r.lo, hi: r.hi, color: MC_COLORS[i] }, baseline: mcStart }));
+}
+
+// ---------- interview mode ----------
+let solved = 0;
+function parseAnswer(text, percent) {
+  let s = text.replace(/[$,%\s]/g, '');
+  let v = s.indexOf('/') > 0 ? parseFloat(s.split('/')[0]) / parseFloat(s.split('/')[1]) : parseFloat(s);
+  if (percent && v > 0 && v <= 1) v *= 100;      // 0.1 means 10%
+  return v;
+}
+function buildPuzzles() {
+  const box = $('puzzles');
+  PUZZLES.forEach((pz, i) => {
+    const d = document.createElement('div'); d.className = 'puz';
+    d.innerHTML = '<h3>' + (i + 1) + '. ' + pz.title + '</h3><p>' + pz.text + '</p>' +
+      '<div class="row"><label>Your answer (' + pz.hint + ')<input type="text" inputmode="decimal" id="ans' + i + '" style="width:150px"></label>' +
+      '<button id="chk' + i + '">Check</button><button class="alt" id="sol' + i + '">Show solution</button></div>' +
+      '<div class="status" id="fb' + i + '" aria-live="polite"></div><div class="sol" id="so' + i + '" hidden></div>';
+    box.appendChild(d);
+    let done = false;
+    const showSolution = () => {
+      const exact = pz.exact(), sim = pz.sim(makeRng(100 + i));
+      const el = $('so' + i);
+      el.innerHTML = '<b>Worked solution</b>' + pz.solution(exact) +
+        '<p class="note">Checked in your browser: exact enumeration gives ' + pz.fmt(exact) + '; seeded simulation gives ' + pz.fmt(sim) + (pz.simNote || '') + '.</p>';
+      el.hidden = false;
+    };
+    $('chk' + i).onclick = () => {
+      const v = parseAnswer($('ans' + i).value, pz.percent), exact = pz.exact();
+      const ok = isFinite(v) && Math.abs(v - exact) <= pz.tol;
+      $('fb' + i).innerHTML = ok ? '<span class="ok">Correct.</span>' : '<span class="bad">Not quite.</span> Try again, or show the solution.';
+      if (ok && !done) { done = true; solved++; $('score').textContent = 'Score: ' + solved + ' / ' + PUZZLES.length; }
+      if (ok) showSolution();
+    };
+    $('sol' + i).onclick = showSolution;
+  });
+}
+
+// ---------- wire everything up ----------
+$('btnFlip').onclick = () => onBet(1);
+$('btnTen').onclick = () => onBet(10);
+$('btnKelly').onclick = () => {
+  const a = 1 + game.wins, b = 1 + game.losses;
+  $('betMode').value = 'frac'; $('betAmt').value = (100 * kellyEven(a / (a + b))).toFixed(1); render();
+};
+$('btnReveal').onclick = () => { game.revealed = true; render(); };
+$('btnNew').onclick = () => newGame(parseInt($('seed').value, 10) || 0);
+$('betAmt').oninput = $('betMode').onchange = () => render();
+$('mcP').oninput = () => { $('mcPLabel').textContent = $('mcP').value + '%'; };
+$('mcT').oninput = () => { $('mcTLabel').textContent = $('mcT').value; };
+$('mcP').onchange = $('mcT').onchange = $('mcSeed').onchange = $('btnMC').onclick = runSim;
+$('btnUseTrue').onclick = () => {
+  $('mcP').value = Math.min(70, Math.max(51, Math.round(game.p * 100))); $('mcPLabel').textContent = $('mcP').value + '%'; runSim();
+};
+window.addEventListener('resize', () => { render(); drawMC(); });
+
+buildPuzzles();
+newGame(2024);
+runSim();
+</script>
+</body>
+</html>

@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queue position and latency in a limit order book</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1f2937; --muted:#4b5563; --line:#d5dae1;
+  --accent:#1d4ed8; --accent-ink:#ffffff; --amber:#b45309; --amber-bg:#fde68a;
+  --bid:#0f766e; --ask:#b91c1c;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.7rem;line-height:1.2;margin:0 0 8px}
+h2{font-size:1.25rem;margin:0 0 4px}
+h3{font-size:1rem;margin:16px 0 4px}
+p{margin:0 0 10px}
+.badge{display:inline-block;background:var(--amber-bg);color:#451a03;border:1px solid #d97706;
+  border-radius:999px;padding:3px 12px;font-weight:600;font-size:.9rem;margin:0 0 10px}
+.muted{color:var(--muted)}
+.small{font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:820px){.grid2,.grid3{grid-template-columns:1fr}}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 18px}
+.ctl{display:block;font-size:.92rem;font-weight:600}
+.ctl output{float:right;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.ctl input[type=range]{width:100%;margin:6px 0 0}
+.ctl input[type=number],.ctl select{width:100%;margin-top:6px;padding:6px 8px;font:inherit;
+  border:1px solid #9ca3af;border-radius:8px;background:#fff;color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+button{font:inherit;font-weight:600;border-radius:8px;padding:8px 14px;cursor:pointer;
+  border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink)}
+button.ghost{background:#fff;color:var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+canvas{display:block;width:100%;background:#fff;border:1px solid var(--line);border-radius:8px}
+#ladder{height:400px}
+#queue{height:92px}
+#midchart{height:230px}
+#raceq{height:92px}
+.chart{height:220px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.tile{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fafbfc}
+.tile .k{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.tile .v{font-size:1.05rem;font-weight:700;font-variant-numeric:tabular-nums}
+ul.log{margin:6px 0 0;padding-left:18px;font-size:.9rem;color:var(--muted);min-height:3.2em}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+tr.me td{background:var(--amber-bg);font-weight:600}
+.try{border-left:4px solid var(--accent);background:#eef3ff}
+.try ol{margin:6px 0 0;padding-left:20px}
+.try li{margin:4px 0}
+.how h3{margin-top:14px}
+footer{margin-top:28px;text-align:center;color:var(--muted);font-size:.9rem}
+.sr{position:absolute;left:-9999px}
+.legend span{display:inline-block;margin-right:14px;font-size:.88rem}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Queue position and latency in a limit order book</h1>
+  <p class="badge">Toy simulation on synthetic data, for learning</p>
+  <p>A limit order book is a set of waiting buy and sell orders. At each price the orders form a line, and the first in line is filled first.
+  This page simulates one book with random order flow so you can see how your place in that line changes, why being fast to join the line matters,
+  and what happens to the price right after you get filled.</p>
+</header>
+
+<section class="card" aria-label="Simulation controls">
+  <h2>Controls</h2>
+  <div class="controls">
+    <label class="ctl">New limit orders per price level, per second <output id="o-lambda"></output>
+      <input type="range" id="lambda" min="0.1" max="2" step="0.05" value="0.5"></label>
+    <label class="ctl">Cancel rate per resting order, per second <output id="o-theta"></output>
+      <input type="range" id="theta" min="0.01" max="0.3" step="0.01" value="0.05"></label>
+    <label class="ctl">Market orders per side, per second <output id="o-mu"></output>
+      <input type="range" id="mu" min="0.1" max="3" step="0.05" value="0.5"></label>
+    <label class="ctl">Your latency <output id="o-lat"></output>
+      <input type="range" id="lat" min="0" max="500" step="10" value="100"></label>
+    <label class="ctl">Wait window for fills <output id="o-waitS"></output>
+      <input type="range" id="waitS" min="2" max="20" step="1" value="10"></label>
+    <label class="ctl">Speed
+      <select id="speed">
+        <option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option>
+        <option value="2">2x</option><option value="4">4x</option><option value="8">8x</option>
+      </select></label>
+    <label class="ctl">Seed (same seed gives the same run)
+      <input type="number" id="seed" value="7" min="1" max="999999" step="1"></label>
+  </div>
+  <div class="row">
+    <button id="reset">Reset with this seed</button>
+    <button id="pause" class="ghost">Pause</button>
+    <span class="muted small" id="simtime" aria-live="off"></span>
+  </div>
+  <p class="muted small">Time here is slowed down so you can watch it. Real venues run millions of times faster, but the ideas are the same.</p>
+</section>
+
+<section class="card" id="panel1" aria-labelledby="h-p1">
+  <h2 id="h-p1">1. Your order in the queue</h2>
+  <p class="muted">Place one order and watch how many orders are ahead of it. Orders ahead leave when they cancel or when a market order fills them. Nobody can jump in front of you.</p>
+  <div class="grid2">
+    <div>
+      <canvas id="ladder" role="img" aria-label="Depth ladder showing resting buy and sell orders by price"></canvas>
+      <p class="legend muted" style="margin-top:8px">
+        <span><i class="sw" style="background:#99d6cf"></i>Buy orders (bids)</span>
+        <span><i class="sw" style="background:#f1b0b0"></i>Sell orders (asks)</span>
+        <span><i class="sw" style="background:var(--amber-bg);border:2px solid var(--amber)"></i>Your order</span>
+      </p>
+    </div>
+    <div>
+      <div class="row" style="margin-top:0">
+        <label class="ctl" style="min-width:130px">Side
+          <select id="side"><option value="bid">Buy</option><option value="ask">Sell</option></select></label>
+        <label class="ctl" style="min-width:190px">Price
+          <select id="offset">
+            <option value="0">Join the best price</option>
+            <option value="1">1 tick behind the best</option>
+            <option value="2">2 ticks behind the best</option>
+            <option value="3">3 ticks behind the best</option>
+          </select></label>
+      </div>
+      <div class="row" style="margin-top:0">
+        <button id="place">Place my order</button>
+        <button id="cancelMine" class="ghost">Cancel my order</button>
+      </div>
+      <div class="tiles">
+        <div class="tile"><div class="k">Status</div><div class="v" id="t-status">No order</div></div>
+        <div class="tile"><div class="k">Orders ahead of you</div><div class="v" id="t-ahead">-</div></div>
+        <div class="tile"><div class="k">Behind when you arrived</div><div class="v" id="t-join">-</div></div>
+        <div class="tile"><div class="k">Price move 1 s after fill</div><div class="v" id="t-adv">-</div></div>
+      </div>
+      <p class="small" id="statusText" aria-live="polite">Place an order to start.</p>
+      <canvas id="queue" role="img" aria-label="The queue at your price, front on the left"></canvas>
+      <p class="muted small" style="margin:4px 0 0">Queue at your price. The front (filled first) is on the left.</p>
+      <ul class="log" id="log" aria-label="Recent events in your queue"></ul>
+    </div>
+  </div>
+  <h3>Mid price over the last minute of simulated time</h3>
+  <canvas id="midchart" role="img" aria-label="Chart of best bid, best ask and mid price over time"></canvas>
+  <p class="legend muted" style="margin-top:8px">
+    <span><i class="sw" style="background:#0f766e"></i>Best bid</span>
+    <span><i class="sw" style="background:#b91c1c"></i>Best ask</span>
+    <span><i class="sw" style="background:#1f2937"></i>Mid price</span>
+    <span><i class="sw" style="background:var(--amber)"></i>Your price and fill</span>
+  </p>
+
+  <h3>Fill probability by queue position (Monte Carlo)</h3>
+  <p class="muted">Copies the current book many times. Each copy puts a buy order at a random spot in the best-bid queue, runs the market for the wait window, and records whether it filled. Latency is not used here, so this isolates queue position.</p>
+  <div class="row">
+    <label class="small">Runs <select id="mc1n"><option>500</option><option selected>2000</option><option>5000</option></select></label>
+    <button id="mc1">Run Monte Carlo</button>
+    <span class="muted small" id="mc1prog"></span>
+  </div>
+  <div class="grid2">
+    <div><p class="small" style="margin:0"><b>Chance of filling within the wait window</b>, by orders ahead at the start</p>
+      <canvas id="c-fillpos" class="chart" role="img" aria-label="Bar chart of fill probability against orders ahead"></canvas></div>
+    <div><p class="small" style="margin:0"><b>Average price move in the 1 s after a fill</b>, in ticks (negative means against you)</p>
+      <canvas id="c-advpos" class="chart" role="img" aria-label="Chart of average price move after fill against orders ahead"></canvas></div>
+  </div>
+  <p class="small" id="mc1sum" aria-live="polite"></p>
+</section>
+
+<section class="card" id="panel2" aria-labelledby="h-p2">
+  <h2 id="h-p2">2. Racing to join the queue</h2>
+  <p class="muted">The price just ticked up: the best sell level was wiped out, and a new empty buy level opened one tick above the old best bid. You and several rivals all send a buy order for that level at the same instant. Each order lands after its own latency, and the line forms in landing order.</p>
+  <div class="controls">
+    <label class="ctl">Number of rivals <output id="o-nComp"></output>
+      <input type="range" id="nComp" min="0" max="6" step="1" value="3"></label>
+    <label class="ctl">Fastest rival's latency <output id="o-compLat"></output>
+      <input type="range" id="compLat" min="0" max="200" step="5" value="40"></label>
+  </div>
+  <p class="muted small">Other rivals are slower in steps (each one 50 percent of the fastest rival's latency slower than the last). Every latency gets a random 20 percent wobble. Your latency is the slider in Controls.</p>
+  <div class="row">
+    <button id="race">Run one race</button>
+    <span class="muted small">Uses the current live book and a new random draw each press.</span>
+  </div>
+  <div id="raceout" aria-live="polite">
+    <p class="muted small">Run a race to see the result.</p>
+  </div>
+  <canvas id="raceq" role="img" aria-label="Queue at the new price level after all orders landed" hidden></canvas>
+  <p class="muted small" id="raceqcap" hidden>Queue at the new price when the last of the racing orders landed. Front on the left. Letters are traders, grey squares are other market participants.</p>
+
+  <h3>Latency sweep (Monte Carlo)</h3>
+  <p class="muted">Runs the race many times, once for each latency of yours from 0 to 250 ms, with the same rivals and the same random book each time.</p>
+  <div class="row">
+    <label class="small">Races per latency <select id="mc2n"><option>100</option><option selected>300</option><option>800</option></select></label>
+    <button id="mc2">Run latency sweep</button>
+    <span class="muted small" id="mc2prog"></span>
+  </div>
+  <div class="grid3">
+    <div><p class="small" style="margin:0"><b>Orders ahead when you join</b>, average</p>
+      <canvas id="c-lpos" class="chart" role="img" aria-label="Average queue position against your latency"></canvas></div>
+    <div><p class="small" style="margin:0"><b>Chance of filling</b> within the wait window</p>
+      <canvas id="c-lfill" class="chart" role="img" aria-label="Fill probability against your latency"></canvas></div>
+    <div><p class="small" style="margin:0"><b>Price move after a fill</b>, ticks (negative is against you)</p>
+      <canvas id="c-ladv" class="chart" role="img" aria-label="Price move after fill against your latency"></canvas></div>
+  </div>
+  <p class="small" id="mc2sum" aria-live="polite"></p>
+</section>
+
+<section class="card try" aria-labelledby="h-try">
+  <h2 id="h-try">What to try</h2>
+  <ol>
+    <li>Set speed to 4x, place a buy at the best price, and watch "orders ahead" fall. Read the event list: some orders leave by cancelling, some by being filled.</li>
+    <li>Raise the market order rate. Queues clear faster, so you fill sooner. Then raise the cancel rate instead and see you move up the line with no trades at all.</li>
+    <li>Run the queue Monte Carlo. The chance of a fill drops as the number of orders ahead grows. Compare the price move after a fill at the front and at the back.</li>
+    <li>Run several races with your latency at 0 ms, then at 300 ms. Notice how many orders end up ahead of you.</li>
+    <li>Run the latency sweep and see how fast the fill chance falls once you are slower than your rivals. Add more rivals and run it again.</li>
+    <li>Reset with the same seed twice. You get the same book and the same events. Change the seed and the story changes.</li>
+  </ol>
+</section>
+
+<section class="card how" aria-labelledby="h-how">
+  <h2 id="h-how">How it works</h2>
+  <h3>The book</h3>
+  <p>There are two sides. Buyers wait at lower prices (bids), sellers wait at higher prices (asks). At every price, orders stand in a line. This is price-time priority: the best price trades first, and at one price the earliest order trades first. Every order here is one lot, so "size" is just the number of orders in the line. Prices move in steps called ticks, and one tick is 0.01 in these made-up units.</p>
+  <h3>What happens, at random</h3>
+  <p>Time moves forward in random jumps. Three kinds of event happen, each at a steady average rate but at unpredictable moments (a Poisson process):</p>
+  <p><b>Limit orders</b> arrive on each side. A new buy lands at a random price between 1 and 10 ticks below the best sell, and a new sell lands between 1 and 10 ticks above the best buy. Each price gets new orders at the rate you set, so the book never crosses. <b>Cancels</b>: each resting order, independently, may vanish at the cancel rate. <b>Market orders</b> arrive on each side and take the first order in the line at the best price. Nobody here is smart or informed, which is why this style is called zero-intelligence. It is a simplified version of a well known model by Cont, Stoikov and Talreja.</p>
+  <h3>Queue position</h3>
+  <p>Your order joins the back of the line at its price. The number ahead of you only goes down, when an order ahead cancels or when a market order fills the one at the front. When it reaches zero, the next market order that hits that price fills you.</p>
+  <h3>Latency</h3>
+  <p>An order does not arrive when you send it. It arrives after your latency. In that gap other orders can land first and sit ahead of you. In the race, everyone reacts to the same price change at the same moment, so the line at the new price is simply sorted by latency (plus a little luck).</p>
+  <h3>Adverse selection</h3>
+  <p>After each fill the page measures the move in the mid price (halfway between best buy and best sell) over the next second, compared with just before the fill. For a buyer, a drop is bad: you bought and the price fell. Nobody in this toy has inside information, so any pattern comes only from how lines work. If you are last in a short line, your fill can empty that price, and then the best price steps away from you. In this toy the effect is small (a fraction of a tick), and the charts show how it changes with position and latency.</p>
+  <h3>Monte Carlo</h3>
+  <p>One run is just one random story. Monte Carlo repeats the same experiment from many copies of the book with different random numbers and averages the outcomes. The whiskers on the charts are one standard error: roughly, how much the average would wobble if you repeated the whole batch. Bars with too few runs are hidden.</p>
+  <h3>What this leaves out</h3>
+  <p>Single-size orders, one instrument, no hidden or iceberg orders, no informed traders, no reaction of other traders to your order, no fees, and a slowed-down clock. The numbers describe this toy, not any real market.</p>
+</section>
+
+<footer>Built by Aarush Kandukoori · toy simulation on synthetic data · not affiliated with any firm</footer>
+</div>
+
+<script>
+// ==== SIM START ====
+// Everything in this section is the model. It does not touch the page, so it can be tested on its own.
+
+const BG = { owner: 0 };   // every background order is this same object (owner 0 = nobody special)
+
+// Seeded random number generator (mulberry32): same seed gives the same numbers every time.
+function makeRng(seed) {
+  let a = seed | 0;
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Scramble two numbers into one new seed, so every Monte Carlo run gets its own stream.
+function mixSeed(a, b) {
+  let h = Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b | 0) + 0x7f4a7c15, 0xc2b2ae35);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
+  return h >>> 0;
+}
+
+// The book. Each side is a Map: price (whole ticks) -> array of orders, front of the line first.
+// An order is {owner}: 0 for background orders, 1.. for the traders we follow.
+class Book {
+  constructor(params, seed) {
+    this.p = params;                 // {lambda, theta, mu, L}
+    this.rng = makeRng(seed);
+    this.bids = new Map();
+    this.asks = new Map();
+    this.nBid = 0; this.nAsk = 0; this.nBg = 0;   // order counts
+    this.now = 0;                    // simulated seconds
+    this.nextT = null;               // time of the next random event (null = not drawn yet)
+    this.pending = [];               // orders sent but not yet arrived (latency)
+    this.info = {};                  // owner -> what happened to that trader's order
+    this.fills = [];                 // fills of followed traders
+    this.log = []; this.logOn = false;
+    this.debug = false;
+  }
+  levels(side) { return side === 'bid' ? this.bids : this.asks; }
+  bestBid() { let b = -Infinity; for (const p of this.bids.keys()) if (p > b) b = p; return b; }
+  bestAsk() { let a = Infinity; for (const p of this.asks.keys()) if (p < a) a = p; return a; }
+  mid() { return (this.bestBid() + this.bestAsk()) / 2; }
+
+  // Put an order in a line (at the back unless an index is given). Returns its place in line.
+  add(side, price, owner, index) {
+    const m = this.levels(side);
+    let q = m.get(price);
+    if (!q) { q = []; m.set(price, q); }
+    const i = index === undefined ? q.length : index;
+    q.splice(i, 0, owner === 0 ? BG : { owner });
+    if (side === 'bid') this.nBid++; else this.nAsk++;
+    if (owner === 0) this.nBg++;
+    return i;
+  }
+  // Take an order out of a line. reason: 'cancel', 'trade', 'sweep' or 'mine'.
+  removeAt(side, price, idx, reason) {
+    const m = this.levels(side);
+    const q = m.get(price);
+    if (this.logOn) {
+      const u = q.findIndex(o => o.owner === 1);
+      if (u > idx) this.addLog(reason === 'cancel' ? 'An order ahead of you cancelled.' : 'A market order filled the order at the front.');
+    }
+    const o = q.splice(idx, 1)[0];
+    if (q.length === 0) m.delete(price);
+    if (side === 'bid') this.nBid--; else this.nAsk--;
+    if (o.owner === 0) this.nBg--;
+    return o;
+  }
+  addLog(text) { this.log.unshift({ t: this.now, text }); if (this.log.length > 6) this.log.pop(); }
+
+  // Send an order that will arrive after a delay (seconds).
+  submit(owner, side, price, latency) {
+    this.info[owner] = { state: 'flight', side, price, sentT: this.now, arriveT: this.now + latency, pos: null };
+    this.pending.push({ t: this.now + latency, owner, side, price });
+  }
+  // The order reaches the book. It is rejected if it would cross the other side.
+  deliver(p) {
+    const inf = this.info[p.owner];
+    const crosses = p.side === 'bid' ? p.price >= this.bestAsk() : p.price <= this.bestBid();
+    if (crosses) { inf.state = 'rejected'; if (this.logOn) this.addLog('Your order arrived too late: the price moved and it would have crossed, so it was rejected.'); return; }
+    inf.pos = this.add(p.side, p.price, p.owner);
+    inf.state = 'resting';
+    if (this.logOn) this.addLog('Your order arrived with ' + inf.pos + ' ahead of it.');
+  }
+  queueIndex(owner) {
+    const inf = this.info[owner];
+    if (!inf || inf.state !== 'resting') return -1;
+    const q = this.levels(inf.side).get(inf.price);
+    return q ? q.findIndex(o => o.owner === owner) : -1;
+  }
+  cancelUser(owner) {
+    const inf = this.info[owner];
+    if (!inf) return;
+    if (inf.state === 'flight') {
+      this.pending = this.pending.filter(p => p.owner !== owner);
+      inf.state = 'cancelled';
+    } else if (inf.state === 'resting') {
+      const q = this.levels(inf.side).get(inf.price);
+      const idx = q ? q.findIndex(o => o.owner === owner) : -1;
+      const count = inf.side === 'bid' ? this.nBid : this.nAsk;
+      if (idx >= 0 && count > 1) { this.removeAt(inf.side, inf.price, idx, 'mine'); inf.state = 'cancelled'; }
+    }
+  }
+  // Test helper: place an order straight into a line at a chosen spot.
+  insertAt(side, price, owner, idx) {
+    const i = this.add(side, price, owner, idx);
+    this.info[owner] = { state: 'resting', side, price, pos: i };
+    return i;
+  }
+
+  totalRate() {
+    const { lambda, theta, mu, L } = this.p;
+    return 2 * L * lambda + 2 * mu + theta * this.nBg;
+  }
+
+  // Advance the clock to time T, handling every random event and every arriving order on the way.
+  runUntil(T) {
+    while (true) {
+      if (this.nextT === null) this.nextT = this.now - Math.log(1 - this.rng()) / this.totalRate();
+      const limit = Math.min(this.nextT, T);
+      let pi = -1;
+      for (let i = 0; i < this.pending.length; i++) {
+        if (this.pending[i].t <= limit && (pi < 0 || this.pending[i].t < this.pending[pi].t)) pi = i;
+      }
+      if (pi >= 0) {                       // a delayed order arrives before the next random event
+        const p = this.pending.splice(pi, 1)[0];
+        this.advance(p.t);
+        this.deliver(p);
+        continue;
+      }
+      if (this.nextT > T) { this.advance(T); return; }
+      this.advance(this.nextT);
+      this.nextT = null;
+      this.applyEvent();
+      if (this.debug) this.assertOk();
+    }
+  }
+  advance(t) { this.checkWatch(t); if (t > this.now) this.now = t; }
+
+  // One random event. Pick the kind in proportion to its rate.
+  applyEvent() {
+    const { lambda, theta, mu, L } = this.p;
+    const rLimit = L * lambda, rMkt = mu, rCancel = theta * this.nBg;
+    let u = this.rng() * (2 * rLimit + 2 * rMkt + rCancel);
+    const k = 1 + Math.floor(this.rng() * L);          // how far from the other side's best price
+    if ((u -= rLimit) < 0) { this.add('bid', this.bestAsk() - k, 0); return; }          // new buy limit order
+    if ((u -= rLimit) < 0) { this.add('ask', this.bestBid() + k, 0); return; }          // new sell limit order
+    if ((u -= rMkt) < 0) { this.marketOrder('ask'); return; }                           // market buy eats an ask
+    if ((u -= rMkt) < 0) { this.marketOrder('bid'); return; }                           // market sell eats a bid
+    this.cancelRandom();
+  }
+  // A market order takes the first order at the best price on the given side.
+  marketOrder(side) {
+    if ((side === 'bid' ? this.nBid : this.nAsk) <= 1) return;     // never empty a side
+    const price = side === 'bid' ? this.bestBid() : this.bestAsk();
+    const midBefore = this.mid();
+    const o = this.removeAt(side, price, 0, 'trade');
+    if (o.owner !== 0) {
+      const inf = this.info[o.owner];
+      inf.state = 'filled'; inf.fillT = this.now;
+      this.fills.push({ owner: o.owner, t: this.now, price, side, midBefore, adv: null });
+      if (this.logOn) this.addLog('Your order was filled at ' + (price / 100).toFixed(2) + '.');
+    }
+  }
+  // Cancel one background order chosen uniformly at random.
+  cancelRandom() {
+    let r = Math.floor(this.rng() * this.nBg);
+    for (const side of ['bid', 'ask']) {
+      for (const [price, q] of this.levels(side)) {
+        for (let i = 0; i < q.length; i++) {
+          if (q[i].owner !== 0) continue;
+          if (r-- === 0) {
+            if ((side === 'bid' ? this.nBid : this.nAsk) > 1) this.removeAt(side, price, i, 'cancel');
+            return;
+          }
+        }
+      }
+    }
+  }
+  // One second after a fill, record how far the mid price moved (positive = good for the filled trader).
+  checkWatch(t) {
+    for (const f of this.fills) {
+      if (f.adv === null && f.t + 1 <= t) {
+        const m = this.mid();
+        f.adv = f.side === 'bid' ? m - f.midBefore : f.midBefore - m;
+      }
+    }
+  }
+  // Starting book: a few orders at each of L prices on each side, then run for a while so it looks natural.
+  initBook(seconds) {
+    const L = this.p.L;
+    for (let k = 0; k < L; k++) {
+      for (let j = 0; j < 3 + k; j++) { this.add('bid', 10000 - k, 0); this.add('ask', 10001 + k, 0); }
+    }
+    this.runUntil(seconds);
+  }
+  // Independent copy of the book (orders of followed traders become background orders).
+  clone(seed) {
+    const c = new Book(Object.assign({}, this.p), seed);
+    c.now = this.now;
+    for (const side of ['bid', 'ask']) {
+      for (const [price, q] of this.levels(side)) c.levels(side).set(price, q.map(o => (o.owner === 0 ? o : BG)));
+    }
+    c.nBid = this.nBid; c.nAsk = this.nAsk; c.nBg = c.nBid + c.nAsk;
+    return c;
+  }
+  // Sanity checks used in testing.
+  assertOk() {
+    if (!(this.bestBid() < this.bestAsk())) throw new Error('book crossed');
+    let nb = 0, na = 0, bg = 0;
+    for (const q of this.bids.values()) { if (q.length === 0) throw new Error('empty level'); nb += q.length; for (const o of q) if (o.owner === 0) bg++; }
+    for (const q of this.asks.values()) { if (q.length === 0) throw new Error('empty level'); na += q.length; for (const o of q) if (o.owner === 0) bg++; }
+    if (nb !== this.nBid || na !== this.nAsk || bg !== this.nBg) throw new Error('count mismatch');
+    if (nb < 1 || na < 1) throw new Error('side empty');
+  }
+}
+
+// One Monte Carlo run for panel 1: a buy order is placed at a random spot in the best-bid line.
+function queueTrial(chain, seed, waitS) {
+  const e = chain.clone(seed);
+  const b = e.bestBid();
+  const len = e.bids.get(b).length;
+  const idx = Math.floor(e.rng() * (len + 1));      // 0..len, so every spot in the line is possible
+  e.insertAt('bid', b, 1, idx);
+  const t0 = e.now;
+  e.runUntil(t0 + waitS + 1);
+  const inf = e.info[1];
+  const filled = inf.state === 'filled' && inf.fillT <= t0 + waitS;
+  const f = e.fills.find(x => x.owner === 1);
+  return { pos: idx, filled, adv: filled && f ? f.adv : null };
+}
+
+// One race for panel 2. Trader 1 is you, traders 2.. are rivals. All buy at the new price level.
+function raceTrial(base, seed, o) {
+  const e = base.clone(seed);
+  const t0 = e.now;
+  const b = e.bestBid(), a = e.bestAsk();
+  // The trigger: the best sell level is wiped out (unless it is the only one left).
+  if (e.nAsk > e.asks.get(a).length) { while (e.asks.has(a)) e.removeAt('ask', a, 0, 'sweep'); }
+  let price = b + 1;                                  // new empty buy level one tick above the old best bid
+  if (price >= e.bestAsk()) price = b;
+  const lats = [];
+  for (let id = 1; id <= o.nComp + 1; id++) {
+    const baseLat = id === 1 ? o.myLat / 1000 : (o.compLat / 1000) * (1 + 0.5 * (id - 2));
+    const lat = baseLat * (0.8 + 0.4 * e.rng());       // a little random wobble
+    lats.push(lat);
+    e.submit(id, 'bid', price, lat);
+  }
+  e.runUntil(t0 + Math.max.apply(null, lats));          // let every racing order land
+  const snap = (e.bids.get(price) || []).map(x => x.owner);
+  e.runUntil(t0 + o.waitS + 1);
+  const traders = lats.map((lat, i) => {
+    const id = i + 1, inf = e.info[id];
+    const filled = inf.state === 'filled' && inf.fillT <= t0 + o.waitS;
+    const f = e.fills.find(x => x.owner === id);
+    return { id, lat, pos: inf.pos, filled, fillT: filled ? inf.fillT - t0 : null, adv: filled && f ? f.adv : null, state: inf.state };
+  });
+  return { traders, snap, price };
+}
+// ==== SIM END ====
+
+// ==== UI START ====
+const $ = id => document.getElementById(id);
+const P = { lambda: 0.5, theta: 0.05, mu: 0.5, L: 10 };   // live model rates
+let live, hist = [], lastSample = 0, paused = false, speed = 1, raceCount = 0, mcBusy = false;
+const redraws = [];      // chart redraw functions, called again on window resize
+
+// ---------- canvas helpers ----------
+const FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+function prepCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+const price2 = p => (p / 100).toFixed(2);
+
+// ---------- depth ladder ----------
+function drawLadder() {
+  const cv = $('ladder'), ctx = prepCanvas(cv), W = cv.clientWidth, H = cv.clientHeight;
+  ctx.clearRect(0, 0, W, H);
+  const bb = live.bestBid(), ba = live.bestAsk();
+  const center = Math.round((bb + ba) / 2), rows = 15, top = 28, rh = (H - top - 4) / rows;
+  const priceW = 70, half = (W - priceW - 16) / 2, cx = W / 2;
+  let maxSize = 5;
+  for (let i = 0; i < rows; i++) {
+    const p = center + 7 - i;
+    maxSize = Math.max(maxSize, (live.bids.get(p) || []).length, (live.asks.get(p) || []).length);
+  }
+  ctx.font = '600 12px ' + FONT; ctx.fillStyle = '#4b5563'; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left'; ctx.fillText('Buyers (bids)', 8, 14);
+  ctx.textAlign = 'right'; ctx.fillText('Sellers (asks)', W - 8, 14);
+  ctx.textAlign = 'center'; ctx.fillText('Price', cx, 14);
+  const me = live.info[1];
+  for (let i = 0; i < rows; i++) {
+    const p = center + 7 - i, y = top + i * rh;
+    if (i % 2) { ctx.fillStyle = '#f6f7f9'; ctx.fillRect(0, y, W, rh); }
+    const nb = (live.bids.get(p) || []).length, na = (live.asks.get(p) || []).length;
+    if (nb) {
+      const w = Math.max(18, (nb / maxSize) * half);
+      ctx.fillStyle = '#99d6cf'; ctx.fillRect(cx - priceW / 2 - w, y + 2, w, rh - 4);
+      ctx.fillStyle = '#0b3b36'; ctx.font = '600 12px ' + FONT; ctx.textAlign = 'right';
+      ctx.fillText(nb, cx - priceW / 2 - 5, y + rh / 2);
+    }
+    if (na) {
+      const w = Math.max(18, (na / maxSize) * half);
+      ctx.fillStyle = '#f1b0b0'; ctx.fillRect(cx + priceW / 2, y + 2, w, rh - 4);
+      ctx.fillStyle = '#5b1212'; ctx.font = '600 12px ' + FONT; ctx.textAlign = 'left';
+      ctx.fillText(na, cx + priceW / 2 + 5, y + rh / 2);
+    }
+    ctx.fillStyle = (p === bb || p === ba) ? '#1f2937' : '#6b7280';
+    ctx.font = ((p === bb || p === ba) ? '700 ' : '400 ') + '12px ' + FONT; ctx.textAlign = 'center';
+    ctx.fillText(price2(p), cx, y + rh / 2);
+    // your order: solid outline when resting, dashed when still on its way
+    if (me && me.price === p && (me.state === 'resting' || me.state === 'flight')) {
+      const x0 = me.side === 'bid' ? 4 : cx + priceW / 2 - 2, w = me.side === 'bid' ? cx - priceW / 2 - 2 : cx - priceW / 2 - 2;
+      ctx.lineWidth = 2; ctx.strokeStyle = '#b45309';
+      ctx.setLineDash(me.state === 'flight' ? [5, 4] : []);
+      ctx.strokeRect(x0, y + 1, w, rh - 2); ctx.setLineDash([]);
+      ctx.fillStyle = '#b45309'; ctx.font = '700 11px ' + FONT;
+      const ahead = live.queueIndex(1);
+      const label = me.state === 'flight' ? 'YOU (on the way)' : 'YOU: ' + ahead + ' ahead';
+      if (me.side === 'bid') { ctx.textAlign = 'left'; ctx.fillText(label, 8, y + rh / 2); }
+      else { ctx.textAlign = 'right'; ctx.fillText(label, W - 8, y + rh / 2); }
+    }
+  }
+}
+
+// ---------- a row of squares showing a queue ----------
+function drawQueue(cv, owners, nameOf, emptyMsg) {
+  const ctx = prepCanvas(cv), W = cv.clientWidth, H = cv.clientHeight;
+  ctx.clearRect(0, 0, W, H);
+  ctx.textBaseline = 'middle';
+  if (!owners.length) { ctx.fillStyle = '#4b5563'; ctx.font = '14px ' + FONT; ctx.textAlign = 'left'; ctx.fillText(emptyMsg, 10, H / 2); return; }
+  const n = owners.length, s = Math.max(5, Math.min(28, Math.floor((W - 20) / n) - 2)), step = s + 2;
+  const y = (H - s) / 2;
+  for (let i = 0; i < n; i++) {
+    const d = nameOf(owners[i]), x = 10 + i * step;
+    ctx.fillStyle = d.fill; ctx.fillRect(x, y, s, s);
+    ctx.strokeStyle = d.stroke; ctx.lineWidth = d.bold ? 2 : 1; ctx.strokeRect(x + .5, y + .5, s - 1, s - 1);
+    if (s >= 16 && d.text) { ctx.fillStyle = d.color; ctx.font = '700 12px ' + FONT; ctx.textAlign = 'center'; ctx.fillText(d.text, x + s / 2, y + s / 2 + 1); }
+  }
+  ctx.fillStyle = '#4b5563'; ctx.font = '12px ' + FONT; ctx.textAlign = 'left'; ctx.fillText('front', 10, 12);
+  ctx.textAlign = 'right'; ctx.fillText('back', W - 10, 12);
+}
+const nameLive = o => o === 1 ? { text: 'YOU', fill: '#fde68a', stroke: '#b45309', color: '#451a03', bold: true }
+                              : { text: '', fill: '#e5e7eb', stroke: '#9ca3af', color: '#1f2937' };
+const nameRace = o => o === 1 ? { text: 'Y', fill: '#fde68a', stroke: '#b45309', color: '#451a03', bold: true }
+                  : o > 1 ? { text: String.fromCharCode(63 + o), fill: '#334155', stroke: '#1f2937', color: '#ffffff' }
+                          : { text: '', fill: '#e5e7eb', stroke: '#9ca3af', color: '#1f2937' };
+
+// ---------- mid price chart ----------
+function drawMid() {
+  const cv = $('midchart'), ctx = prepCanvas(cv), W = cv.clientWidth, H = cv.clientHeight;
+  ctx.clearRect(0, 0, W, H);
+  const m = { l: 52, r: 12, t: 10, b: 28 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const span = Math.max(10, Math.min(60, live.now)), t1 = live.now, t0 = t1 - span;
+  const pts = hist.filter(h => h.t >= t0 - 1);
+  if (pts.length < 2) return;
+  let lo = Infinity, hi = -Infinity;
+  for (const h of pts) { lo = Math.min(lo, h.bid); hi = Math.max(hi, h.ask); }
+  const me = live.info[1];
+  if (me && (me.state === 'resting' || me.state === 'filled' || me.state === 'flight')) { lo = Math.min(lo, me.price); hi = Math.max(hi, me.price); }
+  lo -= 1.5; hi += 1.5;
+  const X = t => m.l + ((t - t0) / span) * pw, Y = p => m.t + (1 - (p - lo) / (hi - lo)) * ph;
+  ctx.font = '12px ' + FONT; ctx.fillStyle = '#4b5563'; ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1;
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    const p = lo + (hi - lo) * i / 4, y = Y(p);
+    ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(W - m.r, y); ctx.stroke();
+    ctx.fillText(price2(p), m.l - 6, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('simulated seconds (last ' + Math.round(span) + ')', m.l + pw / 2, H - 16);
+  ctx.textAlign = 'left'; ctx.fillText(t0.toFixed(0), m.l + 2, H - 28); ctx.textAlign = 'right'; ctx.fillText(t1.toFixed(0), W - m.r, H - 28); ctx.textAlign = 'center';
+  ctx.save(); ctx.beginPath(); ctx.rect(m.l, m.t, pw, ph); ctx.clip();
+  // step line: the price holds its value until the next sample
+  const line = (key, color, w) => {
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = w;
+    let prevY = 0;
+    pts.forEach((h, i) => {
+      const x = X(h.t), y = Y(h[key]);
+      if (i === 0) ctx.moveTo(x, y); else { ctx.lineTo(x, prevY); ctx.lineTo(x, y); }
+      prevY = y;
+    });
+    ctx.stroke();
+  };
+  line('bid', '#0f766e', 1.5); line('ask', '#b91c1c', 1.5);
+  ctx.beginPath(); ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2;
+  pts.forEach((h, i) => { const x = X(h.t), y = Y((h.bid + h.ask) / 2); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+  ctx.stroke();
+  if (me && me.price !== undefined && (me.state === 'resting' || me.state === 'flight')) {
+    ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(m.l, Y(me.price)); ctx.lineTo(W - m.r, Y(me.price)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (me && me.state === 'filled' && me.fillT >= t0) {
+    ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.arc(X(me.fillT), Y(me.price), 6, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------- generic chart: categories on x, one value (with optional error whisker) per category ----------
+function drawChart(cv, c) {
+  const ctx = prepCanvas(cv), W = cv.clientWidth, H = cv.clientHeight;
+  ctx.clearRect(0, 0, W, H);
+  const m = { l: 44, r: 10, t: 10, b: 40 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const n = c ? c.xs.length : 0;
+  const has = c && c.ys.some(v => !isNaN(v));
+  ctx.textBaseline = 'middle';
+  if (!has) { ctx.fillStyle = '#4b5563'; ctx.font = '14px ' + FONT; ctx.textAlign = 'center'; ctx.fillText('Press the button to run', W / 2, H / 2); return; }
+  let lo = c.yMin, hi = c.yMax;
+  if (lo === undefined) {
+    lo = 0; hi = 0;
+    c.ys.forEach((v, i) => { if (!isNaN(v)) { const s = c.se ? c.se[i] || 0 : 0; lo = Math.min(lo, v - s); hi = Math.max(hi, v + s); } });
+    if (hi - lo < 1e-9) { hi = lo + 1; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  }
+  const Y = v => m.t + (1 - (v - lo) / (hi - lo)) * ph;
+  const slot = pw / n, X = i => m.l + slot * (i + 0.5);
+  // grid and y labels
+  const step = c.yStep || niceStep((hi - lo) / 4);
+  ctx.font = '12px ' + FONT; ctx.strokeStyle = '#e5e7eb'; ctx.fillStyle = '#4b5563'; ctx.lineWidth = 1; ctx.textAlign = 'right';
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) {
+    ctx.beginPath(); ctx.moveTo(m.l, Y(v)); ctx.lineTo(W - m.r, Y(v)); ctx.stroke();
+    ctx.fillText(c.yFmt ? c.yFmt(v) : (+v.toFixed(3)).toString(), m.l - 5, Y(v));
+  }
+  if (lo < 0 && hi > 0) { ctx.strokeStyle = '#6b7280'; ctx.beginPath(); ctx.moveTo(m.l, Y(0)); ctx.lineTo(W - m.r, Y(0)); ctx.stroke(); }
+  // x labels
+  const every = Math.ceil(n / Math.max(1, Math.floor(pw / 34)));
+  ctx.textAlign = 'center'; ctx.fillStyle = '#4b5563';
+  for (let i = 0; i < n; i++) if (i % every === 0) ctx.fillText(c.xs[i], X(i), H - m.b + 12);
+  ctx.fillText(c.xLabel, m.l + pw / 2, H - 9);
+  // data
+  const base = Y(Math.max(lo, Math.min(hi, 0)));
+  if (c.kind === 'bar') {
+    c.ys.forEach((v, i) => {
+      if (isNaN(v)) return;
+      const w = Math.min(28, slot * 0.7);
+      ctx.fillStyle = '#7da0f0'; ctx.fillRect(X(i) - w / 2, Math.min(Y(v), base), w, Math.abs(Y(v) - base));
+    });
+  } else {
+    ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 2; ctx.beginPath(); let started = false;
+    c.ys.forEach((v, i) => { if (isNaN(v)) return; if (started) ctx.lineTo(X(i), Y(v)); else ctx.moveTo(X(i), Y(v)); started = true; });
+    ctx.stroke();
+  }
+  c.ys.forEach((v, i) => {
+    if (isNaN(v)) return;
+    const s = c.se ? c.se[i] || 0 : 0;
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(X(i), Y(v - s)); ctx.lineTo(X(i), Y(v + s));
+    ctx.moveTo(X(i) - 3, Y(v - s)); ctx.lineTo(X(i) + 3, Y(v - s)); ctx.moveTo(X(i) - 3, Y(v + s)); ctx.lineTo(X(i) + 3, Y(v + s)); ctx.stroke();
+    if (c.kind !== 'bar') { ctx.fillStyle = '#1d4ed8'; ctx.beginPath(); ctx.arc(X(i), Y(v), 3.5, 0, 7); ctx.fill(); }
+  });
+}
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+const charts = {};
+function setChart(id, cfg) { charts[id] = cfg; drawChart($(id), cfg); }
+
+// ---------- reading the controls ----------
+const outs = {
+  lambda: v => v.toFixed(2), theta: v => v.toFixed(2), mu: v => v.toFixed(2),
+  lat: v => v + ' ms', waitS: v => v + ' s', nComp: v => v, compLat: v => v + ' ms'
+};
+function readControls() {
+  for (const id in outs) $('o-' + id).textContent = outs[id](+$(id).value);
+  P.lambda = +$('lambda').value; P.theta = +$('theta').value; P.mu = +$('mu').value;
+  if (live) live.nextT = null;       // rates changed, so redraw the time of the next event
+  speed = +$('speed').value;
+}
+for (const id in outs) $(id).addEventListener('input', readControls);
+$('speed').addEventListener('change', readControls);
+
+// ---------- live simulation ----------
+function newLive() {
+  const seed = Math.max(1, parseInt($('seed').value, 10) || 1);
+  readControls();
+  live = new Book(P, mixSeed(seed, 1));
+  live.initBook(30);                 // warm up so the book looks natural
+  live.now = 0; live.nextT = null; live.logOn = true;
+  hist = []; lastSample = -1; raceCount = 0;
+}
+function sample() {
+  if (live.now - lastSample >= 0.2) {
+    hist.push({ t: live.now, bid: live.bestBid(), ask: live.bestAsk() });
+    lastSample = live.now;
+    if (hist.length > 600) hist.shift();
+  }
+}
+function isActive() { const i = live.info[1]; return i && (i.state === 'flight' || i.state === 'resting'); }
+
+function updateStatus() {
+  const inf = live.info[1], active = isActive();
+  $('place').disabled = active; $('cancelMine').disabled = !active;
+  $('simtime').textContent = 'Simulated time: ' + live.now.toFixed(1) + ' s. Spread: ' + (live.bestAsk() - live.bestBid()) + ' tick' + (live.bestAsk() - live.bestBid() === 1 ? '' : 's') + '.';
+  let status = 'No order', ahead = '-', join = '-', adv = '-', text = 'Place an order to start.';
+  if (inf) {
+    const where = (inf.side === 'bid' ? 'Buy' : 'Sell') + ' at ' + price2(inf.price);
+    if (inf.state === 'flight') { status = 'On its way'; text = where + ' is on its way. It lands in ' + Math.max(0, inf.arriveT - live.now).toFixed(2) + ' s, and the line may grow before then.'; }
+    if (inf.state === 'resting') {
+      const a = live.queueIndex(1); status = 'Waiting'; ahead = a; join = inf.pos;
+      text = where + ' is resting with ' + a + ' order' + (a === 1 ? '' : 's') + ' ahead. Waiting ' + (live.now - inf.arriveT).toFixed(1) + ' s.';
+    }
+    if (inf.state === 'filled') {
+      status = 'Filled'; ahead = 0; join = inf.pos;
+      const f = live.fills.find(x => x.owner === 1);
+      if (f && f.adv !== null) { adv = (f.adv >= 0 ? '+' : '') + f.adv.toFixed(1) + ' ticks'; text = where + ' filled after ' + (inf.fillT - inf.arriveT).toFixed(1) + ' s. The mid price moved ' + adv + ' in the next second' + (f.adv < 0 ? ', against you.' : '.'); }
+      else { adv = 'measuring'; text = where + ' filled. Measuring the price move over the next second.'; }
+    }
+    if (inf.state === 'cancelled') { status = 'Cancelled'; text = 'You cancelled the order.'; join = inf.pos === null ? '-' : inf.pos; }
+    if (inf.state === 'rejected') { status = 'Rejected'; text = where + ' landed after the price had moved through it, so it was rejected.'; }
+  }
+  $('t-status').textContent = status; $('t-ahead').textContent = ahead; $('t-join').textContent = join; $('t-adv').textContent = adv;
+  $('statusText').textContent = text;
+  $('log').innerHTML = live.log.map(l => '<li>' + l.t.toFixed(1) + ' s: ' + l.text + '</li>').join('');
+  // queue strip: your line if resting, otherwise the best bid line
+  if (inf && inf.state === 'resting') {
+    drawQueue($('queue'), live.levels(inf.side).get(inf.price).map(o => o.owner), nameLive, '');
+  } else {
+    const q = live.bids.get(live.bestBid());
+    drawQueue($('queue'), q.map(o => o.owner), nameLive, '');
+  }
+}
+
+$('place').addEventListener('click', () => {
+  if (isActive()) return;
+  const side = $('side').value, off = +$('offset').value;
+  const price = side === 'bid' ? live.bestBid() - off : live.bestAsk() + off;
+  live.fills = []; live.log = [];
+  live.submit(1, side, price, +$('lat').value / 1000);
+});
+$('cancelMine').addEventListener('click', () => { live.cancelUser(1); });
+$('reset').addEventListener('click', () => { newLive(); });
+$('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; });
+
+let lastTs = 0;
+function frame(ts) {
+  const dt = Math.min(0.1, (ts - lastTs) / 1000 || 0);
+  lastTs = ts;
+  if (!paused) { live.runUntil(live.now + dt * speed); sample(); }
+  drawLadder(); drawMid(); updateStatus();
+  requestAnimationFrame(frame);
+}
+
+// ---------- Monte Carlo plumbing: do the work in small slices so the page stays responsive ----------
+function runSlices(total, work, onProgress, onDone) {
+  let i = 0;
+  (function slice() {
+    const stop = performance.now() + 14;
+    while (i < total && performance.now() < stop) work(i++);
+    onProgress(i, total);
+    if (i < total) setTimeout(slice, 0); else onDone();
+  })();
+}
+function meanSE(arr) {
+  const n = arr.length; if (n < 2) return { m: NaN, se: NaN };
+  const m = arr.reduce((a, b) => a + b, 0) / n;
+  const v = arr.reduce((a, b) => a + (b - m) * (b - m), 0) / (n - 1);
+  return { m, se: Math.sqrt(v / n) };
+}
+
+// Panel 1: fill probability and price move, by orders ahead
+function runQueueMC() {
+  if (mcBusy) return; mcBusy = true; $('mc1').disabled = true;
+  const N = +$('mc1n').value, waitS = +$('waitS').value, seed = +$('seed').value || 1;
+  const chain = live.clone(mixSeed(seed, 5000));
+  const MAXP = 25, nTot = Array(MAXP + 1).fill(0), nFill = Array(MAXP + 1).fill(0), advs = Array.from({ length: MAXP + 1 }, () => []);
+  runSlices(N, i => {
+    chain.runUntil(chain.now + 3);                       // let the book move on between runs
+    const r = queueTrial(chain, mixSeed(seed, 6000 + i), waitS);
+    const k = Math.min(MAXP, r.pos);
+    nTot[k]++; if (r.filled) { nFill[k]++; advs[k].push(r.adv); }
+  }, (d, t) => { $('mc1prog').textContent = 'Running ' + d + ' of ' + t; }, () => {
+    const xs = [], ys = [], se = [], ax = [], ay = [], ase = [];
+    let last = 0; for (let k = 0; k <= MAXP; k++) if (nTot[k] >= 20) last = k;
+    for (let k = 0; k <= last; k++) {
+      xs.push(String(k)); ax.push(String(k));
+      if (nTot[k] >= 20) { const p = nFill[k] / nTot[k]; ys.push(p); se.push(Math.sqrt(p * (1 - p) / nTot[k])); } else { ys.push(NaN); se.push(0); }
+      const s = advs[k].length >= 10 ? meanSE(advs[k]) : { m: NaN, se: 0 };
+      ay.push(s.m); ase.push(s.se);
+    }
+    setChart('c-fillpos', { kind: 'bar', xs, ys, se, xLabel: 'orders ahead of you at the start', yMin: 0, yMax: 1, yStep: 0.25, yFmt: v => Math.round(v * 100) + '%' });
+    setChart('c-advpos', { kind: 'line', xs: ax, ys: ay, se: ase, xLabel: 'orders ahead of you at the start' });
+    const f0 = ys[0], fl = ys.filter(v => !isNaN(v)), lastK = ys.reduce((a, v, i) => (isNaN(v) ? a : i), 0);
+    $('mc1sum').textContent = N + ' runs, wait window ' + waitS + ' s. With nobody ahead the fill chance was ' + Math.round(f0 * 100) + '%; with ' + (fl.length - 1) + ' ahead it was ' + Math.round(fl[fl.length - 1] * 100) + '%. Positions with fewer than 20 runs are hidden, and price-move points need at least 10 fills.';
+    $('mc1prog').textContent = 'Done.'; $('mc1').disabled = false; mcBusy = false;
+  });
+}
+
+// Panel 2: one race, shown in a table
+function raceOpts() { return { myLat: +$('lat').value, compLat: +$('compLat').value, nComp: +$('nComp').value, waitS: +$('waitS').value }; }
+function runOneRace() {
+  const o = raceOpts(), seed = +$('seed').value || 1;
+  const r = raceTrial(live, mixSeed(seed, 9000 + raceCount++), o);
+  const name = id => id === 1 ? 'You' : 'Rival ' + String.fromCharCode(63 + id);
+  const rows = r.traders.slice().sort((a, b) => a.lat - b.lat).map(t => {
+    const res = t.state === 'rejected' ? 'Rejected' : t.filled ? 'Filled at ' + t.fillT.toFixed(1) + ' s' : 'Not filled';
+    const adv = t.adv === null ? '-' : (t.adv >= 0 ? '+' : '') + t.adv.toFixed(1);
+    return '<tr' + (t.id === 1 ? ' class="me"' : '') + '><td>' + name(t.id) + '</td><td>' + Math.round(t.lat * 1000) + ' ms</td><td>' + (t.pos === null ? '-' : t.pos) + '</td><td>' + res + '</td><td>' + adv + '</td></tr>';
+  }).join('');
+  const me = r.traders[0];
+  $('raceout').innerHTML = '<div class="tablewrap"><table><caption class="sr">Race result</caption><thead><tr><th scope="col">Trader</th><th scope="col">Latency (with wobble)</th><th scope="col">Orders ahead on landing</th><th scope="col">Result within ' + o.waitS + ' s</th><th scope="col">Price move after fill (ticks)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="small">You landed with ' + (me.pos === null ? 'no place (rejected)' : me.pos + ' order' + (me.pos === 1 ? '' : 's') + ' ahead') + ' at ' + price2(r.price) + '. Rows are sorted fastest first.</p>';
+  $('raceq').hidden = false; $('raceqcap').hidden = false;
+  drawQueue($('raceq'), r.snap, nameRace, 'Nothing in the queue.');
+  lastRaceSnap = r.snap;
+}
+let lastRaceSnap = null;
+
+// Panel 2: sweep your latency
+function runLatencyMC() {
+  if (mcBusy) return; mcBusy = true; $('mc2').disabled = true;
+  const o = raceOpts(), N = +$('mc2n').value, seed = +$('seed').value || 1;
+  const lats = [0, 25, 50, 75, 100, 150, 250];
+  const chain = live.clone(mixSeed(seed, 7000));
+  const pos = lats.map(() => []), fill = lats.map(() => []), adv = lats.map(() => []);
+  runSlices(N, i => {
+    chain.runUntil(chain.now + 3);
+    lats.forEach((L, j) => {                      // same book and same random seed for every latency
+      const r = raceTrial(chain, mixSeed(seed, 8000 + i), Object.assign({}, o, { myLat: L }));
+      const me = r.traders[0];
+      if (me.pos !== null) pos[j].push(me.pos);
+      fill[j].push(me.filled ? 1 : 0);
+      if (me.adv !== null) adv[j].push(me.adv);
+    });
+  }, (d, t) => { $('mc2prog').textContent = 'Running ' + d + ' of ' + t; }, () => {
+    const xs = lats.map(String);
+    const ps = pos.map(a => meanSE(a)), fs = fill.map(a => meanSE(a)), as = adv.map(a => a.length >= 10 ? meanSE(a) : { m: NaN, se: 0 });
+    setChart('c-lpos', { kind: 'line', xs, ys: ps.map(s => s.m), se: ps.map(s => s.se), xLabel: 'your latency (ms)', yMin: 0, yMax: Math.max(1, Math.ceil(Math.max.apply(null, ps.map(s => s.m + s.se)))) });
+    setChart('c-lfill', { kind: 'line', xs, ys: fs.map(s => s.m), se: fs.map(s => s.se), xLabel: 'your latency (ms)', yMin: 0, yMax: 1, yStep: 0.25, yFmt: v => Math.round(v * 100) + '%' });
+    setChart('c-ladv', { kind: 'line', xs, ys: as.map(s => s.m), se: as.map(s => s.se), xLabel: 'your latency (ms)' });
+    $('mc2sum').textContent = N + ' races per latency with ' + o.nComp + ' rivals (fastest ' + o.compLat + ' ms), wait window ' + o.waitS + ' s. Fill chance went from ' + Math.round(fs[0].m * 100) + '% at 0 ms to ' + Math.round(fs[lats.length - 1].m * 100) + '% at 250 ms. Price-move points need at least 10 fills.';
+    $('mc2prog').textContent = 'Done.'; $('mc2').disabled = false; mcBusy = false;
+  });
+}
+$('mc1').addEventListener('click', runQueueMC);
+$('race').addEventListener('click', runOneRace);
+$('mc2').addEventListener('click', runLatencyMC);
+
+// ---------- start ----------
+window.addEventListener('resize', () => {
+  for (const id in charts) drawChart($(id), charts[id]);
+  if (lastRaceSnap) drawQueue($('raceq'), lastRaceSnap, nameRace, '');
+});
+['c-fillpos', 'c-advpos', 'c-lpos', 'c-lfill', 'c-ladv'].forEach(id => drawChart($(id), null));
+newLive();
+requestAnimationFrame(frame);
+// ==== UI END ====
+</script>
+</body>
+</html>
