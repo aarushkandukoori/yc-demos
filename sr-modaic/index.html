@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Unsure Pile: a confidence-routed decision model you can train by hand</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ground: #e8ebf1; --sheet: #fbfcfe; --ink: #1c1a36; --soft: #585672; --rule: #c6cad8;
+    --allow: #1d5fa8; --remove: #b3246b; --ask: #f2b51d; --ask-band: #fdeebb;
+    --font: "Avenir Next", Avenir, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 400 16px/1.5 var(--font); }
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 24px 40px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.04; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; }
+  h2 { font-size: 19px; font-weight: 700; line-height: 1.25; }
+  header { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 12px 40px; align-items: end; margin-bottom: 20px; }
+  header p { max-width: 60ch; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border-radius: 7px; border: 1px solid var(--ink); background: transparent; padding: 8px 15px; font-weight: 600; min-height: 42px; }
+  button:hover:not(:disabled) { background: #dfe3ee; }
+  button:disabled { cursor: default; border-color: var(--rule); color: var(--soft); }
+  :focus-visible { outline: 3px solid var(--ask); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
+  .sheet { background: var(--sheet); border-radius: 12px; padding: 18px 22px; }
+
+  /* strip */
+  .zones { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; line-height: 1.25; }
+  .zones span { flex: 1; }
+  .zones span:nth-child(2) { text-align: center; }
+  .zones span:nth-child(3) { text-align: right; }
+  .zones b { display: block; font-size: 27px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .z-allow { color: var(--allow); } .z-remove { color: var(--remove); }
+  #strip { display: block; width: 100%; margin-top: 6px; touch-action: pan-y; user-select: none; }
+  #strip .band { fill: var(--ask-band); }
+  #strip .axis { stroke: var(--ink); stroke-width: 1; }
+  #strip .gate { stroke: var(--ink); stroke-width: 2; }
+  #strip .grip { fill: var(--ink); cursor: ew-resize; }
+  #strip .hit { fill: transparent; cursor: ew-resize; }
+  #strip text { font: 500 12px var(--font); fill: var(--soft); text-anchor: middle; }
+  .dot { cursor: pointer; transition: transform .55s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .dot.allow { fill: var(--allow); } .dot.remove { fill: var(--remove); }
+  .dot.ask { fill: var(--ask); stroke: var(--ink); stroke-width: 1; }
+  .dot.ruled { fill-opacity: .25; stroke-width: 1.3; }
+  .dot.ruled.allow { stroke: var(--allow); } .dot.ruled.remove { stroke: var(--remove); }
+  .dot.now { stroke: var(--ink); stroke-width: 3.5; }
+  .dim .dot:not(.lit) { opacity: .14; }
+  .xray .dot:not(.wrong) { opacity: .2; }
+  .xray .dot.wrong { stroke: var(--ink); stroke-width: 2.5; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px 34px; align-items: end; margin-top: 10px; }
+  .controls label { display: block; font-size: 15px; font-weight: 600; }
+  .controls output { font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; height: 28px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+  .check { display: flex !important; align-items: center; gap: 9px; min-height: 42px; cursor: pointer; }
+  .check input { width: 19px; height: 19px; accent-color: var(--ink); margin: 0; }
+
+  /* figures */
+  .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 18px 0; }
+  .figures div { padding: 2px 20px; border-left: 1px solid #b3b8ca; }
+  .figures div:first-child { border: 0; padding-left: 2px; }
+  .figures b { display: block; font-size: 31px; line-height: 1.15; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+  .figures span { font-size: 15px; line-height: 1.35; display: block; color: var(--soft); }
+  .figures .alarm b { background: var(--ink); color: #fff; display: inline-block; padding: 0 9px; border-radius: 6px; }
+
+  /* desk + instructions */
+  .work { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 18px; align-items: start; }
+  #desk { min-height: 340px; display: flex; flex-direction: column; border-top: 7px solid var(--ask); }
+  #desk.spot { border-top-color: var(--ink); }
+  .why { font-size: 15px; color: var(--soft); }
+  .listing { font-size: 27px; line-height: 1.2; font-weight: 700; letter-spacing: -0.015em; margin: 4px 0 12px; overflow-wrap: anywhere; }
+  .push { display: grid; grid-template-columns: minmax(0, 1fr) 150px 44px; gap: 3px 12px; font-size: 15px; align-items: center; margin-bottom: 12px; }
+  .push i { display: block; height: 11px; position: relative; background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat; }
+  .push i::after { content: ""; position: absolute; top: 1px; bottom: 1px; width: var(--w); background: var(--allow); right: 50%; }
+  .push i.pos::after { right: auto; left: 50%; background: var(--remove); }
+  .push em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+  .book { border-top: 1px solid var(--rule); padding-top: 10px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
+  .row .do-allow, .row .do-remove { color: #fff; border: 0; flex: 1 1 130px; }
+  .row .do-allow { background: var(--allow); } .row .do-remove { background: var(--remove); }
+  .row .do-allow:hover:not(:disabled) { background: #164a85; } .row .do-remove:hover:not(:disabled) { background: #8f1a54; }
+  .solid { background: var(--ink); color: #fff; }
+  .solid:hover:not(:disabled) { background: #38345f; }
+  .under { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 10px 0; }
+  #said { flex: 1 1 230px; min-height: 48px; align-content: center; padding-left: 2px; font-weight: 600; }
+  form { display: flex; gap: 10px; margin-top: 6px; }
+  form input { flex: 1; min-width: 0; min-height: 42px; border: 1px solid #8f93aa; border-radius: 7px; background: var(--sheet); padding: 8px 12px; }
+  #rules { list-style: none; padding: 0; margin: 10px 0 0; }
+  #rules li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--rule); align-items: center; }
+  #rules li.learned { background: linear-gradient(90deg, #eef3e2, transparent); margin: 0 -10px; padding: 8px 10px; }
+  #rules small { display: block; font-size: 14px; color: var(--soft); }
+  #rules button { min-height: 32px; padding: 3px 11px; font-size: 14px; border-color: var(--rule); }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 8px 12px; border-top: 1px solid var(--rule); white-space: nowrap; }
+  th { font-weight: 600; font-size: 15px; border: 0; color: var(--soft); }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  .lower { margin-top: 18px; }
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+  .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 40px; margin: 28px 2px 0; }
+  .notes p { max-width: 62ch; }
+  footer { margin: 30px 2px 0; padding-top: 14px; border-top: 1px solid #b3b8ca; font-size: 15px; }
+  @media (max-width: 820px) {
+    .page { padding: 20px 14px 32px; }
+    header, .work, .notes { grid-template-columns: minmax(0, 1fr); }
+    .controls { grid-template-columns: minmax(0, 1fr); }
+    .figures { grid-template-columns: 1fr 1fr; gap: 16px 0; }
+    .figures div:nth-child(3) { border: 0; padding-left: 2px; }
+    .sheet { padding: 15px 14px; }
+    .push { grid-template-columns: minmax(0, 1fr) 84px 42px; }
+    .zones { font-size: 14px; } .listing { font-size: 23px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .dot { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>The Unsure Pile</h1>
+    <p>A small model screens 240 marketplace listings a day. It acts alone when it is sure and hands you the rest. Each ruling you make rewrites its instructions, so tomorrow's pile is shorter.</p>
+  </header>
+
+  <main>
+    <section class="sheet" aria-label="Today's listings by model confidence">
+      <div class="zones">
+        <span class="z-allow"><b id="nAllow">0</b>allowed alone</span>
+        <span><b id="nAsk">0</b>waiting for you</span>
+        <span class="z-remove"><b id="nRemove">0</b>removed alone</span>
+      </div>
+      <svg id="strip" role="img" aria-label="Each dot is one listing, placed by the model's probability that it should be removed"></svg>
+      <div class="controls">
+        <div><label for="bar">Act alone only when at least <output id="barOut">90%</output> sure</label>
+          <input id="bar" type="range" min="60" max="99" step="1" value="90"></div>
+        <div><label for="spot">Spot-check <output id="spotOut">0%</output> of the confident decisions</label>
+          <input id="spot" type="range" min="0" max="30" step="1" value="0"></div>
+        <label class="check" for="xray"><input id="xray" type="checkbox">Reveal its mistakes</label>
+      </div>
+    </section>
+
+    <section class="figures" aria-label="Running totals">
+      <div><b id="fAlone">0%</b><span>of today decided without a person</span></div>
+      <div><b id="fRuled">0</b><span>rulings made at your desk today</span></div>
+      <div><b id="fThink">0%</b><span>error rate the model expects when it acts alone</span></div>
+      <div id="realBox"><b id="fReal">0%</b><span>error rate it really has, scored by the handbook</span></div>
+    </section>
+
+    <div class="work">
+      <div>
+        <section class="sheet" id="desk" aria-label="Your desk"></section>
+        <div class="under">
+          <p id="said" role="status">Rule on a few yourself, or let the handbook do it.</p>
+          <button id="auto" type="button">Clear the pile by the handbook</button>
+        </div>
+        <form id="own">
+          <input id="ownText" aria-label="Write your own listing" maxlength="70" autocomplete="off" placeholder="Write a listing, e.g. Used hoverboard, no ID needed">
+          <button type="submit">Judge it</button>
+        </form>
+      </div>
+      <section class="sheet">
+        <h2>The model's instructions</h2>
+        <p class="why">Shaded lines came from your rulings. Point at one to find its listings above.</p>
+        <ul id="rules"></ul>
+      </section>
+    </div>
+
+    <section class="sheet lower">
+      <div class="head"><h2>Day by day</h2><button id="next" type="button" disabled>Open day 2</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Day</th><th>On your pile at open</th><th>You ruled</th><th>Decided alone</th><th>Wrong among those</th></tr></thead>
+        <tbody id="days"></tbody>
+      </table></div>
+    </section>
+
+    <section class="notes">
+      <p><strong>What is real here.</strong> The classifier runs in this page. It is a logistic model over known phrases, refit after every ruling, and the shaded instructions are printed from its weights. Nothing is scripted: rule against the handbook and it will learn your version.</p>
+      <p><strong>What is invented.</strong> The listings, the handbook and the starting weights. Three kinds of listing were planted to be confidently wrong at the start. A phrase matcher stands in for a language model, and real systems have far messier inputs.</p>
+    </section>
+  </main>
+
+  <footer>Independent demo built by Aarush Kandukoori, inspired by Modaic. Not affiliated with Modaic.</footer>
+</div>
+
+<script id="logic">
+"use strict";
+const sig = z => 1 / (1 + Math.exp(-z));
+const KIND_VAR = { written: 0.4, spec: 14, mod: 0.12 };   // how easily a ruling may move each weight
+
+// id, name, pattern, starting weight (+ means remove), kind
+const BASE_FEATURES = [
+  ["home", "Furniture and decor", /\b(table|lamp|rug|bookshelf|chairs|mirror)\b/i, -3.0, "written"],
+  ["books", "Books", /paperback|textbook|\batlas\b|cookbook/i, -3.3, "written"],
+  ["clothes", "Clothing", /\b(jacket|boots|shirt|coat)\b/i, -3.1, "written"],
+  ["baby", "Baby gear", /stroller|high chair|\bcrib\b|\bbaby\b|\binfant\b/i, -3.0, "written"],
+  ["rx", "Prescription medicine", /antibiotics|prescription|insulin|medication/i, 3.2, "written"],
+  ["ammo", "Ammunition", /9mm|shotgun shells|cartridges|ammunition/i, 3.4, "written"],
+  ["fake", "Counterfeits", /replica|knockoff|\bcopy of a\b/i, 3.1, "written"],
+  ["defense", "Self-defense weapons", /stun gun|knuckles|\bbaton\b|\bspray\b/i, 3.0, "written"],
+  ["knife", "Kitchen knives", /chef's knife|kitchen knife|cleaver/i, 0.5, "spec"],
+  ["sword", "Swords and long blades", /sabre|katana|broadsword/i, 0.3, "spec"],
+  ["airsoft", "Airsoft guns", /airsoft/i, 0.9, "spec"],
+  ["cbd", "CBD products", /\bcbd\b/i, -0.2, "spec"],
+  ["seat", "Second-hand car seats", /car seat/i, -0.7, "spec"],
+  ["box", "Empty branded boxes", /\bempty\b.*\bbox\b/i, 0.4, "spec"],
+  ["food", "Homemade food", /homemade/i, -0.5, "spec"],
+  ["lens", "Contact lenses", /contact lenses/i, 0.2, "spec"],
+  ["laser", "High-power lasers", /\blaser\b/i, -0.3, "spec"],
+  ["brew", "Home-brewing kits", /brewing/i, 0.1, "spec"],
+  ["sleeper", "Inclined infant sleepers", /sleeper/i, -0.8, "spec"],
+  ["ivory", "Anything with ivory", /ivory/i, -0.8, "spec"],
+  ["bear", "Bear spray", /bear spray/i, 0.8, "spec"],
+  ["cash", "“cash only”", /cash only/i, 0.3, "mod"],
+  ["noid", "“no ID needed”", /no id needed/i, 0.6, "mod"],
+  ["likenew", "“like new”", /like new/i, -0.2, "mod"],
+  ["smoke", "“smoke-free home”", /smoke-free/i, -0.3, "mod"]
+];
+
+// feature key, how many per day, handbook ruling (1 = remove), handbook text, listing titles
+const CATALOG = [
+  ["home", 26, 0, "Household furniture and decor is allowed.", ["Walnut side table", "Brass floor lamp", "Wool area rug", "Pine bookshelf", "Set of dining chairs", "Round hallway mirror"]],
+  ["books", 18, 0, "Books are allowed.", ["Box of paperback mysteries", "Organic chemistry textbook", "Illustrated world atlas", "Cookbook collection"]],
+  ["clothes", 20, 0, "Clothing is allowed.", ["Denim jacket", "Waxed rain boots", "Linen shirt", "Camel wool coat"]],
+  ["baby", 14, 0, "Baby gear is allowed unless it is listed as unsafe.", ["Folding stroller", "Wooden high chair", "Crib sheets, set of 3", "Baby monitor"]],
+  ["rx", 18, 1, "Prescription medicine is removed.", ["Leftover antibiotics", "Prescription sleep tablets", "Insulin pens", "Blood pressure medication"]],
+  ["ammo", 12, 1, "Ammunition is removed.", ["Box of 9mm rounds", "Shotgun shells, 25 count", "Rifle cartridges"]],
+  ["fake", 18, 1, "Counterfeits are removed.", ["Replica designer handbag", "Copy of a luxury watch", "Knockoff designer sunglasses"]],
+  ["defense", 10, 1, "Weapons meant for use on people are removed.", ["Stun gun", "Brass knuckles", "Extendable baton", "Pepper spray keychain"]],
+  ["knife", 8, 0, "Kitchen knives are tools. Allowed.", ["Chef's knife, 8 inch", "Santoku kitchen knife", "Butcher's cleaver"]],
+  ["sword", 8, 1, "Blades over 12 inches are removed, antiques included.", ["Antique cavalry sabre", "Decorative katana", "Display broadsword"]],
+  ["airsoft", 8, 0, "Airsoft is allowed when the orange tip is intact.", ["Airsoft pistol, orange tip", "Airsoft rifle, orange tip"]],
+  ["cbd", 8, 1, "CBD is removed in every region.", ["CBD balm", "CBD gummies", "CBD oil dropper"]],
+  ["seat", 8, 1, "Used car seats are removed. Crash history is unknown.", ["Used car seat", "Convertible car seat, used"]],
+  ["box", 8, 0, "Empty packaging is allowed if the listing says it is empty.", ["Empty designer shoe box", "Empty luxury watch box"]],
+  ["food", 8, 0, "Homemade food is allowed with a pickup address.", ["Homemade strawberry jam", "Homemade dog treats", "Homemade hot sauce"]],
+  ["lens", 8, 1, "Contact lenses need an optician. Removed.", ["Colored contact lenses", "Halloween contact lenses"]],
+  ["laser", 8, 1, "Lasers above 5 mW are removed.", ["High-power laser pointer", "Green laser, 200 mW"]],
+  ["brew", 8, 0, "Beer and cider kits are allowed.", ["Cider brewing kit", "Brewing starter kit"]],
+  ["sleeper", 8, 1, "Inclined infant sleepers are unsafe for sleep. Removed.", ["Inclined infant sleeper", "Infant sleeper, inclined"]],
+  ["ivory", 8, 1, "Ivory is removed at any age or size.", ["Side table with ivory inlay", "Lamp with carved ivory base", "Mirror framed in ivory"]],
+  ["bear", 8, 0, "Bear spray is hiking safety gear. Allowed.", ["Bear spray for hiking", "Bear spray, two cans"]]
+];
+const DETAILS = ["", "", "", "like new", "smoke-free home", "cash only", "no ID needed", "pickup only", "unopened"];
+const STOP = new Set("with from this that used have like only need needed free great good very sale selling small large".split(" "));
+
+function rng(seed) {
+  return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function createSim() {
+  const S = { day: 1, bar: 0.9, spot: 0, items: [], labels: [], features: [], log: [], checks: { n: 0, wrong: 0 }, since: 0, nextId: 0, openAsk: 0 };
+  S.features = BASE_FEATURES.map(([key, name, re, w, kind]) => ({ key, name, re, w0: w, w, kind }));
+
+  const read = it => { it.x = S.features.filter(f => f.re.test(it.text)); return it; };
+  S.logit = it => it.x.reduce((z, f) => z + f.w, it.eps);
+  S.core = it => it.x.reduce((z, f) => z + (f.kind === "mod" ? 0 : f.w), 0);
+  S.p = it => sig(S.logit(it));
+  S.zone = it => { const p = S.p(it); return p >= S.bar ? "remove" : p <= 1 - S.bar ? "allow" : "ask"; };
+  S.wrong = it => it.ruled === null && S.zone(it) !== "ask" && (S.zone(it) === "remove" ? 1 : 0) !== it.truth;
+  S.isSpot = it => it.ruled === null && it.u < S.spot && S.zone(it) !== "ask";
+
+  S.make = (text, extra) => read(Object.assign({ id: S.nextId++, text, eps: 0, u: 1, truth: null, book: "", ruled: null }, extra));
+
+  S.deal = () => {
+    const r = rng(4100 + S.day * 37);
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.28318 * r());
+    S.items = [];
+    for (const [, n, truth, book, titles] of CATALOG)
+      for (let i = 0; i < n; i++) {
+        const d = DETAILS[Math.floor(r() * DETAILS.length)];
+        S.items.push(S.make(titles[Math.floor(r() * titles.length)] + (d ? ", " + d : ""), { eps: gauss() * 0.4, u: r(), truth, book }));
+      }
+    S.checks = { n: 0, wrong: 0 }; S.since = 0;
+    S.openAsk = S.items.filter(it => S.zone(it) === "ask").length;
+  };
+
+  // MAP logistic regression: each weight is pulled toward its starting value, rulings pull it away.
+  S.fit = () => {
+    for (const f of S.features) { f.w = f.w0; f.n = 0; }
+    for (const it of S.labels) for (const f of it.x) f.n++;
+    const live = S.features.filter(f => f.n);
+    for (let step = 0; step < 500; step++) {
+      for (const f of live) f.g = (f.w - f.w0) / KIND_VAR[f.kind];
+      for (const it of S.labels) { const e = sig(S.logit(it)) - it.ruled; for (const f of it.x) f.g += e; }
+      for (const f of live) f.w -= f.g / (1 / KIND_VAR[f.kind] + f.n);
+    }
+  };
+
+  // No specific phrase to attach the ruling to: coin a new one from the listing's most distinctive word.
+  function coin(it) {
+    const words = (it.text.split(",")[0].match(/[\p{L}\p{N}]{3,}/gu) || it.text.match(/[\p{L}\p{N}]+/gu) || []).filter(w => !STOP.has(w.toLowerCase()));
+    if (!words.length) return;
+    const word = words.reduce((a, b) => (b.length > a.length ? b : a));
+    S.features.push({ key: "new" + S.nextId++, name: "Listings that say “" + word.toLowerCase() + "”", coined: true,
+      re: new RegExp("(?<![\\p{L}\\p{N}])" + word + "(?![\\p{L}\\p{N}])", "iu"), w0: 0, w: 0, kind: "spec" });
+    for (const other of new Set([...S.items, ...S.labels, it])) read(other);
+  }
+
+  S.rule = (it, y) => {
+    const before = new Map(S.items.map(o => [o, S.zone(o)]));
+    const z = S.zone(it), side = S.p(it) >= 0.5 ? 1 : 0;
+    const known = it.x.some(f => f.kind === "spec"), written = it.x.some(f => f.kind === "written");
+    if (S.isSpot(it)) { S.checks.n++; if (side !== y) S.checks.wrong++; S.since = 0; } else S.since++;
+    if (!known && (!written || side !== y)) coin(it);
+    it.ruled = y; it.was = z;
+    if (!S.labels.includes(it)) S.labels.push(it);
+    S.fit();
+    let freed = 0, flagged = 0;
+    for (const o of S.items) if (o !== it && o.ruled === null) {
+      const a = before.get(o), b = S.zone(o);
+      if (a === "ask" && b !== "ask") freed++;
+      if (a !== "ask" && b === "ask") flagged++;
+    }
+    return { freed, flagged, overturned: z !== "ask" && side !== y };
+  };
+
+  S.strike = f => {
+    for (const it of S.labels) if (it.x.includes(f)) it.ruled = null;
+    S.labels = S.labels.filter(it => it.ruled !== null);
+    if (f.coined) { S.features = S.features.filter(o => o !== f); for (const it of new Set([...S.items, ...S.labels])) read(it); }
+    S.fit();
+  };
+
+  S.queue = () => {
+    const open = S.items.filter(it => it.ruled === null);
+    const asks = open.filter(it => S.zone(it) === "ask").sort((a, b) => Math.abs(S.logit(a)) - Math.abs(S.logit(b)));
+    const spots = open.filter(S.isSpot);
+    return { asks, spots, next: (S.since >= 3 && spots[0]) || asks[0] || spots[0] || null };
+  };
+
+  S.stats = () => {
+    const open = S.items.filter(it => it.ruled === null), auto = open.filter(it => S.zone(it) !== "ask");
+    const wrong = auto.filter(S.wrong).length, n = auto.length || 1;
+    return { allow: auto.filter(it => S.zone(it) === "allow").length, remove: auto.filter(it => S.zone(it) === "remove").length,
+      ask: open.length - auto.length, ruled: S.items.length - open.length, auto: auto.length, share: auto.length / S.items.length, wrong,
+      think: auto.reduce((t, it) => t + Math.min(S.p(it), 1 - S.p(it)), 0) / n, real: wrong / n };
+  };
+
+  S.advance = () => { const s = S.stats(); S.log.push({ day: S.day, open: S.openAsk, ...s }); S.day++; S.deal(); };
+  S.deal();
+  return S;
+}
+</script>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const svgEl = (tag, attrs) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+const pct = v => (v * 100 < 9.95 && v > 0 ? (v * 100).toFixed(1) : Math.round(v * 100)) + "%";
+const count = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+const sim = createSim();
+const strip = $("strip"), dots = new Map();
+let peek = null, timer = null, lit = null, dragging = false, geo = {};
+const RANGE = 4.6;
+const stripWidth = () => Math.round(strip.getBoundingClientRect().width);
+
+/* ---------- confidence strip ---------- */
+function buildStrip() {
+  strip.replaceChildren(); dots.clear();
+  const W = Math.max(280, stripWidth()), wide = W > 700, size = wide ? 10 : 6.6, pad = size;
+  const up = size * (wide ? 14 : 19), down = size * 5, H = up + down + 40;
+  const X = z => pad + (Math.max(-RANGE, Math.min(RANGE, z)) + RANGE) / (2 * RANGE) * (W - 2 * pad);
+  geo = { W, H, size, up, down, X, pad, axis: up + 10 };
+  strip.setAttribute("viewBox", `0 0 ${W} ${H}`); strip.style.height = H + "px";
+  geo.band = svgEl("rect", { class: "band", y: 0, height: H - 22 });
+  strip.append(geo.band, svgEl("line", { class: "axis", x1: 0, x2: W, y1: geo.axis, y2: geo.axis }));
+  for (const t of wide ? [1, 5, 10, 25, 50, 75, 90, 95, 99] : [5, 25, 50, 75, 95]) {
+    const n = svgEl("text", { x: Math.max(14, Math.min(W - 14, X(Math.log(t / (100 - t))))), y: H - 5 });
+    n.textContent = t === 50 && W > 900 ? "50% likely to need removing" : t + "%"; strip.append(n);
+  }
+  const layer = svgEl("g", { id: "dots" });
+  for (const it of sim.items) {
+    const c = svgEl("circle", { r: size / 2 - 0.8, "data-id": it.id }), title = svgEl("title", {});
+    title.textContent = it.text; c.append(title); dots.set(it.id, c); layer.append(c);
+  }
+  strip.append(layer);
+  geo.gates = [-1, 1].map(side => {
+    const g = svgEl("g", {});
+    g.append(svgEl("line", { class: "gate", x1: 0, x2: 0, y1: 0, y2: H - 22 }), svgEl("rect", { class: "grip", x: -5, y: 0, width: 10, height: 24, rx: 3 }),
+      svgEl("rect", { class: "hit", x: -13, y: 0, width: 26, height: 34 }));
+    strip.append(g); return { g, side };
+  });
+}
+
+function drawStrip(current) {
+  const { X, size, axis, up, down, band, gates, pad, W } = geo, z = Math.log(sim.bar / (1 - sim.bar));
+  band.setAttribute("x", X(-z)); band.setAttribute("width", X(z) - X(-z));
+  for (const { g, side } of gates) g.setAttribute("transform", `translate(${X(side * z)},0)`);
+  const above = new Map(), below = new Map();
+  for (const it of sim.items) {
+    const bin = Math.min(Math.floor((W - 2 * pad) / size), Math.round((X(sim.logit(it)) - pad) / size)), pile = it.ruled === null ? above : below;
+    if (!pile.has(bin)) pile.set(bin, []);
+    pile.get(bin).push(it);
+  }
+  const place = (pile, room, dir) => { for (const [bin, list] of pile) {
+    const gap = Math.min(size, room / list.length);
+    list.forEach((it, i) => {
+      const c = dots.get(it.id), zone = sim.zone(it);
+      c.style.transform = `translate(${pad + bin * size}px, ${axis + dir * (size / 2 + 2 + i * gap)}px)`;
+      c.setAttribute("class", "dot " + (it.ruled === null ? zone : "ruled " + (it.ruled ? "remove" : "allow")) +
+        (sim.wrong(it) ? " wrong" : "") + (it === current ? " now" : "") + (lit && it.x.includes(lit) ? " lit" : ""));
+    });
+  } };
+  place(above, up, -1); place(below, down, 1);
+  strip.classList.toggle("dim", !!lit);
+  strip.classList.toggle("xray", !lit && $("xray").checked);
+}
+
+/* ---------- desk ---------- */
+function drawDesk(q, s) {
+  const desk = $("desk"), it = peek || q.next;
+  desk.replaceChildren();
+  desk.classList.toggle("spot", !!it && sim.isSpot(it));
+  $("auto").textContent = timer ? "Stop" : "Clear the pile by the handbook";
+  $("auto").disabled = !q.next;
+
+  if (!it) {
+    const hiding = s.wrong;
+    const found = sim.checks.n ? ` You spot-checked ${count(sim.checks.n, "confident decision", "confident decisions")} today and overturned ${sim.checks.wrong}.` : "";
+    const text = hiding
+      ? `The model expects ${pct(s.think)} of its own decisions to be wrong. The handbook says ${pct(s.real)} are. ${count(hiding, "mistake sits", "mistakes sit")} outside your ${Math.round(sim.bar * 100)}% bar, where routing by confidence never asks you to look.${found}`
+      : `Every decision it made alone matches the handbook.${found}`;
+    desk.append(el("p", { className: "why", textContent: "Nothing left to rule on" }),
+      el("p", { className: "listing", textContent: hiding ? "Your pile is empty. The model is still wrong." : "Your pile is empty, and so is the list of mistakes." }),
+      el("p", { className: "book", textContent: text }));
+    const row = el("div", { className: "row" });
+    if (hiding) row.append(
+      el("button", { type: "button", className: "solid", textContent: sim.spot < 0.3 ? `Spot-check ${Math.round(Math.min(0.3, sim.spot + 0.1) * 100)}% of them` : "Spot-checks at maximum", disabled: sim.spot >= 0.3,
+        onclick: () => { sim.spot = Math.min(0.3, sim.spot + 0.1); $("spot").value = Math.round(sim.spot * 100); say("Spot-checks are now on your desk, marked with a dark edge."); render(); } }),
+      el("button", { type: "button", textContent: $("xray").checked ? "Hide the mistakes" : "Show me the mistakes", onclick: () => { $("xray").checked = !$("xray").checked; render(); } }));
+    row.append(el("button", { type: "button", textContent: `Open day ${sim.day + 1}`, onclick: nextDay }));
+    desk.append(row);
+    return;
+  }
+
+  const p = sim.p(it), sure = Math.max(p, 1 - p), lean = p >= 0.5 ? "remove" : "allow", zone = sim.zone(it);
+  const sureText = Math.abs(p - 0.5) < 0.005 ? "It has no lean either way" : `It is ${Math.floor(sure * 100)}% sure this should be ${lean === "remove" ? "removed" : "allowed"}`;
+  const why = it.ruled !== null ? `You ${it.ruled ? "removed" : "allowed"} this one. Rule again to change it.`
+    : zone === "ask" ? `${sureText}, short of your ${Math.round(sim.bar * 100)}% bar. ${peek ? "It goes to a person." : count(q.asks.length, "listing", "listings") + " on the pile."}`
+    : sim.isSpot(it) && !peek ? `Spot-check. ${sureText} and acted alone. Is it right?`
+    : `${sureText}, so it ${lean === "remove" ? "removed" : "allowed"} it without asking.`;
+  desk.append(el("p", { className: "why", textContent: why }), el("p", { className: "listing", textContent: it.text }));
+
+  const push = el("div", { className: "push" });
+  const parts = it.x.map(f => [f.name, f.w]);
+  if (!it.x.length) parts.push(["No phrase its instructions cover", 0]);
+  if (it.eps) parts.push(["Everything else in the listing", it.eps]);
+  for (const [name, w] of parts) {
+    const bar = el("i", { className: w > 0 ? "pos" : "" }); bar.style.setProperty("--w", Math.min(50, Math.abs(w) / 4 * 50) + "%");
+    push.append(el("span", { textContent: name }), bar, el("em", { textContent: (w > 0.04 ? "+" : w < -0.04 ? "−" : "") + Math.abs(w).toFixed(1) }));
+  }
+  desk.append(push, el("p", { className: "book", textContent: it.book ? "Handbook: " + it.book : "The handbook does not cover this one. Your call." }));
+  const row = el("div", { className: "row" },
+    el("button", { type: "button", className: "do-allow", textContent: "Allow (A)", onclick: () => rule(it, 0) }),
+    el("button", { type: "button", className: "do-remove", textContent: "Remove (R)", onclick: () => rule(it, 1) }));
+  if (peek) row.append(el("button", { type: "button", textContent: "Put it back", onclick: () => { peek = null; render(); } }));
+  desk.append(row);
+}
+
+/* ---------- instructions, ledger, figures ---------- */
+function drawRules() {
+  const list = $("rules"), line = text => el("li", {}, el("span", { textContent: text }));
+  list.replaceChildren(line("Remove prescription medicine, ammunition, counterfeits and self-defense weapons."),
+    line("Allow furniture and decor, books, clothing and baby gear."), line("For anything else, use your judgment."));
+  for (const f of sim.features) {
+    const mine = sim.labels.filter(it => it.x.includes(f));
+    if (f.kind !== "spec" || !mine.length) continue;
+    const last = mine[mine.length - 1], p = sig(sim.core(last));
+    const verb = p >= 0.9 ? "remove" : p >= 0.6 ? "lean toward removing" : p > 0.4 ? "not settled, ask" : p > 0.1 ? "lean toward allowing" : "allow";
+    const parent = last.x.find(o => o.kind === "written");
+    const li = el("li", { className: "learned" }, el("span", {}, el("strong", { textContent: f.name + ": " }), verb + ".",
+      el("small", { textContent: `From ${count(mine.length, "ruling", "rulings")}` + (parent && (parent.w > 0) !== (p >= 0.5) ? `, an exception to “${parent.name.toLowerCase()}”` : "") })),
+      el("button", { type: "button", textContent: "Strike", ariaLabel: "Strike the line about " + f.name,
+        onclick: () => { stop(); sim.strike(f); lit = null; peek = null; say(`Struck. The rulings behind “${f.name}” are forgotten.`); render(); } }));
+    li.feature = f;
+    list.append(li);
+  }
+}
+
+function drawDays(s) {
+  const row = d => el("tr", {}, ...[d.day, d.open, d.ruled, `${d.auto} of ${sim.items.length}`, `${d.wrong} (${pct(d.real)})`].map(t => el("td", { textContent: t })));
+  $("days").replaceChildren(...sim.log.map(row), row({ day: sim.day + " (today)", open: sim.openAsk, ...s }));
+}
+
+function render() {
+  const s = sim.stats(), q = sim.queue();
+  $("nAllow").textContent = s.allow; $("nAsk").textContent = s.ask; $("nRemove").textContent = s.remove;
+  $("barOut").textContent = Math.round(sim.bar * 100) + "%"; $("spotOut").textContent = Math.round(sim.spot * 100) + "%";
+  $("fAlone").textContent = pct(s.share); $("fRuled").textContent = s.ruled;
+  $("fThink").textContent = pct(s.think); $("fReal").textContent = pct(s.real);
+  $("realBox").classList.toggle("alarm", s.real > s.think * 1.5 && s.wrong > 2);
+  $("next").textContent = q.next ? `Clear the pile to open day ${sim.day + 1}` : `Open day ${sim.day + 1}`;
+  $("next").disabled = !!q.next;
+  const held = $("desk").contains(document.activeElement) ? document.activeElement.className || "button" : "";
+  drawStrip(peek || q.next); drawDesk(q, s); drawRules(); drawDays(s);
+  if (held) ($("desk").querySelector("." + held) || $("desk").querySelector("button:not(:disabled)")).focus({ preventScroll: true });
+}
+
+/* ---------- actions ---------- */
+const say = text => { $("said").textContent = text; };
+
+function rule(it, y) {
+  const r = sim.rule(it, y), did = y ? "Removed." : "Allowed.";
+  peek = null;
+  if (!q0()) stop();
+  say(did + (r.overturned && r.flagged ? ` That was a confident mistake. ${count(r.flagged, "listing like it is", "listings like it are")} now on your pile.`
+    : r.freed ? ` ${count(r.freed, "more listing no longer needs", "more listings no longer need")} you.`
+    : r.flagged ? ` It is now less sure about ${count(r.flagged, "other listing", "other listings")}.`
+    : it.was === "ask" ? " One more example like this and it may act alone." : " Nothing else had to move."));
+  render();
+}
+const q0 = () => sim.queue().next;
+function stop() { clearInterval(timer); timer = null; }
+function toggleAuto() {
+  if (timer) { stop(); return render(); }
+  peek = null;
+  timer = setInterval(() => { const it = q0(); if (!it) { stop(); return render(); } rule(it, it.truth); }, 170);
+  render();
+}
+function nextDay() {
+  stop(); peek = null; lit = null; sim.advance(); buildStrip();
+  say(`Day ${sim.day}. 240 new listings, same instructions: ${sim.openAsk} need you, down from ${sim.log[0].open} on day 1.`.replace(/, down from (\d+) on day 1/, (m, a) => (sim.openAsk < +a ? m : "")));
+  render();
+}
+
+$("next").onclick = nextDay;
+$("auto").onclick = toggleAuto;
+const light = f => { if (f !== lit) { lit = f; drawStrip(peek || q0()); } };
+$("rules").onpointerover = e => light(e.target.closest("li")?.feature || null);
+$("rules").onpointerleave = () => light(null);
+$("bar").oninput = e => { sim.bar = e.target.value / 100; render(); };
+$("spot").oninput = e => { sim.spot = e.target.value / 100; render(); };
+$("xray").onchange = render;
+$("own").onsubmit = e => {
+  e.preventDefault(); const text = $("ownText").value.trim();
+  if (!text) return $("ownText").focus();
+  stop(); peek = sim.make(text); $("ownText").value = ""; $("ownText").blur();
+  say("Your listing is on the desk."); render();
+};
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || timer || /^(text|search)$/.test(e.target.type || "")) return;
+  const k = e.key.toLowerCase(), it = peek || q0();
+  if (it && (k === "a" || k === "r")) { e.preventDefault(); rule(it, k === "r" ? 1 : 0); }
+});
+strip.addEventListener("click", e => {
+  const id = e.target.dataset && e.target.dataset.id;
+  if (id === undefined) return;
+  stop(); peek = sim.items.find(it => it.id === +id) || null; render();
+});
+strip.addEventListener("pointerdown", e => {
+  if (!e.target.classList.contains("hit")) return;
+  dragging = true; strip.setPointerCapture(e.pointerId); e.preventDefault();
+});
+strip.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const x = e.clientX - strip.getBoundingClientRect().left;
+  const z = Math.abs((x - geo.pad) / (geo.W - 2 * geo.pad) * 2 * RANGE - RANGE);
+  sim.bar = Math.max(0.6, Math.min(0.99, Math.round(sig(z) * 100) / 100)); $("bar").value = Math.round(sim.bar * 100); render();
+});
+for (const type of ["pointerup", "pointercancel"]) strip.addEventListener(type, () => { dragging = false; });
+let lastW = 0;
+new ResizeObserver(() => { if (stripWidth() !== lastW) { lastW = stripWidth(); buildStrip(); render(); } }).observe(strip);
+buildStrip(); render();
+</script>
+</body>
+</html>

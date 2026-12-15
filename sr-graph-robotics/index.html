@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heard Late: a car ledger that reads messages</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --ground:#e6ecee; --panel:#f8fafa; --ink:#14262e; --soft:#50646d; --rule:#c3cfd3;
+  --free:#a9d3bf; --freeink:#175c40; --charge:#c8402c; --yard:#8ea2ab; --done:#d9e1e4;
+  --time:#cfe0f7; --timeink:#1d4680; --car:#14262e; --place:#cdeadb; --act:#f6d3cc; --actink:#86220f;
+  --sign:"Avenir Next Condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  --body:"Avenir Next",Avenir,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.5 var(--body)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #3b78c9;outline-offset:2px}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1340px;margin:0 auto;padding:26px 22px 30px}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 40px;align-items:end;margin-bottom:20px}
+h1{font:700 clamp(30px,4vw,46px)/1.04 var(--sign);letter-spacing:-.01em;max-width:21ch;text-wrap:balance}
+header p{color:var(--soft);max-width:64ch;margin-top:8px}
+.total{text-align:right}
+.total b{display:block;font:700 40px/1 var(--sign);font-variant-numeric:tabular-nums}
+.total span{color:var(--soft);font-size:13px}
+.cols{display:grid;grid-template-columns:390px minmax(0,1fr);gap:18px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:6px}
+.panel>h2,.bar h2{font:700 19px/1.2 var(--sign)}
+.panel>h2{padding:13px 16px 10px}
+.stack{display:grid;gap:18px;min-width:0}
+
+/* tray */
+.msg{display:grid;grid-template-columns:74px minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--rule);padding:8px 16px;align-items:baseline}
+.msg:hover{background:#eef3f4}
+.msg[aria-pressed=true]{background:var(--ink);color:#fff}
+.msg time{font-size:12.5px;font-variant-numeric:tabular-nums;opacity:.8;white-space:nowrap}
+.msg .who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.msg.new .who{font-weight:700}
+.msg .st{font-size:12px;opacity:.75}
+.msg.new .st{opacity:1;color:var(--charge);font-weight:700}
+.msg.new[aria-pressed=true] .st{color:#ffc2b6}
+#tray{max-height:322px;overflow:auto}
+.reader{padding:15px 16px 16px;border-top:3px solid var(--ink)}
+.reader .from{font-size:13px;color:var(--soft);margin-bottom:8px}
+.quote{font-size:17px;line-height:1.75}
+mark{border-radius:3px;padding:1px 4px;color:inherit;background:none}
+mark.car{background:var(--car);color:#fff;font-weight:600}
+mark.time{background:var(--time);color:var(--timeink)}
+mark.loc{background:var(--place);color:var(--freeink)}
+mark.act{background:var(--act);color:var(--actink)}
+.facts{list-style:none;margin:13px 0 0;padding:0;font-size:13.5px}
+.facts li{padding:7px 0;border-top:1px solid var(--rule)}
+.facts small{display:block;color:var(--soft);font-size:12.5px}
+.facts .late{color:var(--charge);font-weight:600}
+.btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:5px;padding:8px 14px;font-weight:600}
+.btn:hover{background:#26414d}
+.btn.alt{background:transparent;color:var(--ink)}
+.btn.alt:hover{background:#dfe7ea}
+.btn.small{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.pick{display:block;width:100%;text-align:left;border:1px solid var(--ink);background:#fff;border-radius:5px;padding:9px 12px;margin-top:8px}
+.pick:hover{background:#eef3f4}
+.pick b{font:700 17px var(--sign)}
+.pick small{display:block;color:var(--soft);font-size:12.5px}
+.pick em{font-style:normal;color:var(--freeink);font-weight:600}
+textarea{width:100%;min-height:68px;border:1px solid var(--rule);border-radius:5px;padding:9px 11px;background:#fff;resize:vertical}
+.write{padding:0 16px 16px}
+.write .quote{font-size:14.5px;margin-top:8px;min-height:26px}
+
+/* what changed */
+.change{border-left:6px solid var(--ink);padding:12px 16px;display:flex;gap:6px 22px;flex-wrap:wrap;align-items:baseline}
+.change b{font:700 18px var(--sign)}
+.change .d{font-variant-numeric:tabular-nums}
+.change s{color:var(--soft)}
+
+/* yard */
+.mapbox{overflow-x:auto;padding:2px 10px 8px}
+.mapbox svg{display:block;width:100%;min-width:660px;height:auto}
+.rail{fill:none;stroke:var(--yard);stroke-width:3}
+.tlabel{font:600 13px var(--sign);fill:var(--soft)}
+.carg{transition:transform .65s cubic-bezier(.3,.7,.2,1);cursor:pointer}
+.carg rect{fill:var(--ink)}
+.carg text{fill:#fff;font:700 14px var(--sign);text-anchor:middle}
+.carg.hold rect{fill:var(--charge)}
+.carg.unsure rect{fill:#fff;stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}
+.carg.unsure text{fill:var(--ink)}
+
+/* lanes */
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:12px 16px 8px}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:5px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:6px 12px;font-size:13.5px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.lanes{padding:0 16px 6px;overflow-x:auto}
+.lanein{min-width:640px}
+.days,.lane{display:grid;grid-template-columns:104px minmax(0,1fr) 104px;gap:12px;align-items:center}
+.days{font-size:12.5px;color:var(--soft)}
+.days div{display:grid;grid-template-columns:repeat(4,24fr) 12fr}
+.lane{width:100%;border:0;border-top:1px solid var(--rule);background:none;text-align:left;padding:6px 0}
+.lane:hover{background:#eef3f4}
+.lane .id{font:700 18px/1.1 var(--sign)}
+.lane .id small{display:block;font:12px var(--body);color:var(--soft)}
+.trackbar{position:relative;height:34px;background:repeating-linear-gradient(90deg,var(--rule) 0 1px,transparent 1px 22.2222%)}
+.trackbar i{position:absolute;top:7px;height:14px;transition:left .5s,width .5s}
+.i-yard{background:var(--yard);height:4px!important;top:12px!important}
+.i-free{background:var(--free)}
+.i-charge{background:var(--charge)}
+.i-done{background:var(--done);box-shadow:inset 0 0 0 1px var(--yard)}
+.i-unsure{background:repeating-linear-gradient(120deg,var(--charge) 0 3px,#fff 3px 8px);box-shadow:inset 0 0 0 1px var(--charge)}
+.dot{position:absolute;top:10px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--panel)}
+.tail{position:absolute;top:27px;height:0;border-top:1.5px dashed var(--timeink)}
+.tail:after{content:"";position:absolute;right:-4px;top:-5px;width:7px;height:7px;border:1.5px solid var(--timeink);border-radius:50%;background:var(--panel)}
+.bill{text-align:right;font:700 20px/1.1 var(--sign);font-variant-numeric:tabular-nums}
+.bill small{display:block;font:12px var(--body);color:var(--soft)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;padding:6px 16px 13px;font-size:12.5px;color:var(--soft)}
+.key i{display:inline-block;width:20px;height:10px;margin-right:6px;vertical-align:-1px}
+.key .kt{height:0;border-top:1.5px dashed var(--timeink);vertical-align:4px}
+.proof{border-top:1px solid var(--rule);padding:11px 16px;font-size:13.5px;display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
+code{font:13px ui-monospace,Menlo,Consolas,monospace}
+
+/* bottom pair */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.issue{border-top:1px solid var(--rule);padding:12px 16px 14px}
+.issue h3{font:700 17px/1.25 var(--sign)}
+.issue p{font-size:13.5px;color:var(--soft)}
+.issue blockquote{margin:8px 0 0;padding:9px 12px;background:#e9eff1;border-radius:5px;font-size:14px}
+.ask{padding:0 16px 16px}
+.ask form{display:flex;gap:8px}
+.ask input{flex:1;min-width:0;border:1px solid var(--ink);border-radius:5px;padding:8px 11px;background:#fff}
+.ans{margin-top:13px;font-size:15px}
+.ans p+p{margin-top:8px}
+.src{border:0;background:var(--time);color:var(--timeink);border-radius:3px;font-size:12.5px;padding:2px 7px;margin:2px 4px 2px 0}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}
+th{font-weight:600;text-align:left;color:var(--soft)}
+th,td{padding:5px 8px 5px 0;border-top:1px solid var(--rule);vertical-align:top}
+td{font-variant-numeric:tabular-nums}
+.empty{padding:0 16px 16px;color:var(--soft);font-size:14px}
+footer{margin-top:24px;padding-top:14px;border-top:1px solid var(--rule);font-size:13.5px;color:var(--soft);display:grid;gap:4px}
+footer strong{color:var(--ink);font-weight:600}
+@media(max-width:1060px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.two,header{grid-template-columns:minmax(0,1fr)}.total{text-align:left}.wrap{padding:18px 13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>The voicemail came Friday. The car was empty Wednesday.</h1>
+    <p>A six-car short line runs on texts, voicemails and emailed lists. File each message and the page works out where every car is, what is holding it, and who owes for it.</p>
+  </div>
+  <div class="total"><b id="total"></b><span id="totalnote"></span></div>
+</header>
+
+<div class="cols">
+  <div class="stack">
+    <section class="panel">
+      <h2>Message tray</h2>
+      <div id="tray"></div>
+      <div class="reader" id="reader" aria-live="polite"></div>
+    </section>
+    <section class="panel">
+      <h2>Write your own message</h2>
+      <div class="write">
+        <textarea id="own" aria-label="Your message" spellcheck="false">Pulled 61345 from Pell this morning at 9:30 am, set it on track 2.</textarea>
+        <div class="quote" id="ownview"></div>
+        <ul class="facts" id="ownfacts"></ul>
+        <div class="row"><button class="btn" id="ownadd">Put it in the tray</button></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <div class="panel change" id="change" aria-live="polite"></div>
+    <section class="panel">
+      <h2>Where the cars are, Friday <span id="clock"></span></h2>
+      <div class="mapbox"><svg viewBox="0 0 900 238" id="map" role="img" aria-label="Track map with the current position of each car"></svg></div>
+    </section>
+    <section class="panel">
+      <div class="bar">
+        <h2>The week, car by car</h2>
+        <div class="seg" role="group" aria-label="How messages are filed">
+          <button data-mode="at">File by when it happened</button><button data-mode="heard">File by when we heard</button>
+        </div>
+      </div>
+      <div class="lanes"><div class="lanein" id="lanes"></div></div>
+      <div class="key">
+        <span><i class="i-free"></i>At customer, free 48 h</span><span><i class="i-charge"></i>Billable, $75 per started day</span>
+        <span><i class="i-done"></i>Released, waiting for pull</span><span><i class="i-unsure"></i>Nobody said when it left</span>
+        <span><i class="kt"></i>Happened, then heard 12+ h later</span>
+      </div>
+      <div class="proof"><button class="btn alt small" id="shuffle">Replay in random order</button><span id="prooftext"></span></div>
+    </section>
+    <div class="two">
+      <section class="panel"><h2>Waiting for your OK</h2><div id="issues"></div></section>
+      <section class="panel"><h2>Ask the ledger</h2>
+        <div class="ask">
+          <form id="askform"><input id="q" aria-label="Question" placeholder="Where is 40718?" autocomplete="off"><button class="btn">Ask</button></form>
+          <div class="row" id="chips"></div>
+          <div class="ans" id="ans" aria-live="polite"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <strong>Independent demo built by Aarush Kandukoori, inspired by Graph Robotics. Not affiliated with Graph Robotics.</strong>
+  <span>Every railroad, person, customer and car number here is made up. The reader is a small rule-based parser running in this page, no model and no network. The billing rule is a toy.</span>
+  <span><button class="btn alt small" id="reset">Start over</button></span>
+</footer>
+</div>
+
+<script>
+"use strict";
+/* Time is hours since Monday 00:00, so nothing depends on the visitor's clock. */
+const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const T=(d,h,m=0)=>d*24+h+m/60;
+const START=T(4,10), FREE=48, RATE=75, IDLE=36, SPAN=108;
+const CARS={
+  40718:{kind:"hopper",cust:"Dunmore"}, 52218:{kind:"hopper",cust:"Dunmore"},
+  61345:{kind:"tank car",cust:"Pell"},  27090:{kind:"boxcar",cust:"Harrow"},
+  83306:{kind:"boxcar",cust:"Harrow"},  19554:{kind:"gondola",cust:"Ostley"}
+};
+const SPURS=["Dunmore","Pell","Harrow","Ostley"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const fmt=t=>{const r=Math.round(t*60),d=Math.floor(r/1440),m=r-d*1440;
+  return DAYS[((d%7)+7)%7]+" "+String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")};
+const hrs=h=>h<1?Math.round(h*60)+" min":Math.round(h)+" h";
+const place=l=>!l?"not seen yet":l==="gone"?"off the property":l==="?"?"in the yard, track not stated":/^\d$/.test(l)?"track "+l:l+" spur";
+const money=b=>b.lo===b.hi?"$"+b.hi:"$"+b.lo+" to $"+b.hi;
+
+const SEED=[
+ ["a",T(0,7,10),"Interchange list","List","Received Monday 0615 on track 1: QZRX 40718, QZRX 52218, QZRX 61345, QZRX 27090."],
+ ["b",T(0,11,30),"Cal, conductor","Text","Spotted 40718 and 52218 at Dunmore about 10:45 am."],
+ ["c",T(0,16,5),"Cal, conductor","Text","61345 placed at Pell 3:20 pm. 27090 moved to track 3 at 3:50 pm."],
+ ["d",T(1,9,5),"Cal, conductor","Text","19554 spotted at Ostley 8:30 am."],
+ ["e",T(2,8,15),"Ines, Harrow Paper","Email","We can't load 27090 yet, still waiting on the bill of lading from your office."],
+ ["f",T(2,12,50),"Interchange list","List","Received Wednesday 1220 on track 1: QZRX 83306."],
+ ["g",T(3,15,30),"Marcus, Pell Solvents","Email","61345 is unloaded and ready to pull as of 2 pm today. Thanks."],
+ ["h",T(3,16,45),"Cal, conductor","Text","Pulled 19554 from Ostley 4:10 pm, loaded, set it on track 4."],
+ ["i",T(4,7,30),"Cal, conductor","Text","Forgot to call this in. Pulled 52218 out of Dunmore Thursday 1:15 pm, empty, set it on track 4."],
+ ["j",T(4,8,5),"Renee, Dunmore Milling","Voicemail","Hi, it's Renee at Dunmore. We emptied the hopper ending 18 Wednesday around 9 am, I figured somebody told you. Call me back if you need anything."],
+ ["k",T(4,8,50),"Tova, car inspector","Text","19554 is bad order, worn brake shoe, don't send it out."],
+ ["l",T(4,9,10),"Cal, conductor","Text","Could not get 61345 at Pell, gate locked."],
+ ["m",T(4,9,20),"Yard check sheet","List","Yard check Friday 0900: 40718 track 2, 27090 track 3, 83306 track 1, 52218 track 4."]
+];
+const REPLIES={
+ "nopull-40718":["Cal, conductor","Text","That was me. Pulled 40718 from Dunmore Thursday 1:40 pm, set it on track 2."],
+ "hold-19554":["Tova, car inspector","Text","Brake shoe replaced on 19554, good to go."],
+ "hold-27090":["Lena, billing desk","Email","Bill of lading for 27090 was sent over to Harrow, good to go."],
+ "hold-61345":["Marcus, Pell Solvents","Email","Sorry, new padlock. Gate is open now and 61345 is good to go."],
+ "idle-83306":["Ines, Harrow Paper","Email","Please keep 83306 on hold until the dock crew is back Monday."]
+};
+
+/* ---------- 1. Read a message: text in, dated facts out ---------- */
+const ACTIONS=[ // first match that is not negated wins
+ ["CLEAR",/\b(good to go|cleared|repaired|fixed)\b/i],
+ ["PULL",/\b(pulled|picked up)\b/i],
+ ["DEPART",/\b(departed|went out|shipped out)\b/i],
+ ["PLACE",/\b(spotted|placed)\b/i],
+ ["RELEASE",/\b(emptied|unloaded|released|ready to pull|is empty|are empty)\b/i],
+ ["HOLD",/\b(bad order|waiting (?:on|for)|on hold|gate (?:is |was )?locked|can't load|cannot load|missing)\b/i],
+ ["ARRIVE",/\b(received|arrived)\b/i],
+ ["MOVE",/\b(moved|switched|put away)\b/i],
+ ["SEEN",/\b(yard check|still (?:at|on)|sitting|saw)\b/i]
+];
+const VERB={ARRIVE:"Arrived",PLACE:"Placed at customer",RELEASE:"Released by customer",PULL:"Pulled",MOVE:"Moved",SEEN:"Seen",HOLD:"On hold",CLEAR:"Hold cleared",DEPART:"Departed"};
+const all=(re,s)=>[...s.matchAll(re)];
+
+function readTime(s,heard){
+  const day=/\b(?:(mon|tues|wednes|thurs|fri|satur|sun)day|today|yesterday|this morning|this afternoon|last night)\b/i.exec(s);
+  const clk=/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b|\b([01]\d|2[0-3])([0-5]\d)\b|\bnoon\b/i.exec(s);
+  const spans=[day,clk].filter(Boolean).map(m=>[m.index,m.index+m[0].length,"time"]);
+  if(!day&&!clk) return {at:heard,how:"no time given, using when it was heard",spans};
+  let d=Math.floor(heard/24),h=12,how="";
+  if(day){
+    const w=day[0].toLowerCase();
+    if(day[1]){const i=["mon","tues","wednes","thurs","fri","satur","sun"].indexOf(day[1].toLowerCase()); d-=(((d%7)-i)+7)%7}
+    else if(w==="yesterday"||w==="last night") d--;
+    if(!clk){h=w==="this morning"?8:w==="this afternoon"?14:w==="last night"?22:12; how="hour is a guess"}
+  }
+  if(clk){
+    if(clk[3]) h=(+clk[1]%12)+(clk[3].toLowerCase()==="pm"?12:0)+(+(clk[2]||0))/60;
+    else if(clk[4]) h=+clk[4]+clk[5]/60;
+  }
+  let at=d*24+h;
+  if(at>heard&&!day) at-=24;                       // "10 pm" heard at 8 am means last night
+  if(at>heard&&!clk){at=heard}
+  return {at,how,future:at>heard,spans};
+}
+function parse(text,heard){
+  const events=[],spans=[],notes=[];
+  for(const sm of all(/[^.;!?\n]+[.;!?\n]*/g,text)){
+    const s=sm[0],off=sm.index,refs=[];
+    for(const m of all(/\b(?:QZRX\s*)?(\d{5})\b/gi,s)){
+      if(CARS[m[1]]) refs.push({s:m.index,e:m.index+m[0].length,cands:[m[1]]});
+      else notes.push(m[1]+" is not a car on this railroad.");
+    }
+    for(const m of all(/\b(?:(hopper|tank car|boxcar|gondola|car)\s+)?ending(?:\s+in)?\s+(\d{2,4})\b/gi,s)){
+      const k=(m[1]||"car").toLowerCase();
+      const c=Object.keys(CARS).filter(id=>id.endsWith(m[2])&&(k==="car"||CARS[id].kind===k));
+      if(c.length) refs.push({s:m.index,e:m.index+m[0].length,cands:c}); else notes.push("No "+k+" ends in "+m[2]+".");
+    }
+    if(!refs.length) continue;
+    refs.sort((x,y)=>x.s-y.s);
+    let rest=s; for(const r of refs) rest=rest.slice(0,r.s)+" ".repeat(r.e-r.s)+rest.slice(r.e);
+    let type=null,hit=null;
+    for(const [t,re] of ACTIONS){
+      const m=re.exec(rest); if(!m) continue;
+      if(t!=="HOLD"&&/(?:\b(?:not|never|no|cannot)|n't)\s+(?:\w+\s+){0,2}$/i.test(rest.slice(0,m.index))) continue;
+      type=t;hit=m;break;
+    }
+    for(const r of refs) spans.push([off+r.s,off+r.e,"car"]);
+    if(!type){notes.push("Found a car but nothing that happened to it.");continue}
+    const time=readTime(rest.replace(/\buntil\b.*/is,""),heard);  // "until Monday" is not when it happened
+    const tracks=all(/\btrack\s*([1-4])\b/gi,rest).map(m=>({s:m.index,e:m.index+m[0].length,loc:m[1]}));
+    const spurs=all(/\b(dunmore|pell|harrow|ostley)\b/gi,rest).map(m=>({s:m.index,e:m.index+m[0].length,loc:SPURS.find(x=>x.toLowerCase()===m[1].toLowerCase())}));
+    spans.push([off+hit.index,off+hit.index+hit[0].length,"act"],...time.spans.map(([a,b,k])=>[off+a,off+b,k]),...[...tracks,...spurs].map(x=>[off+x.s,off+x.e,"loc"]));
+    if(time.future){notes.push("That time has not happened yet, so it is a plan. Plans are not filed as facts.");continue}
+    const near=(list,i)=>{const end=refs[i+1]?refs[i+1].s:Infinity; return (list.find(x=>x.s>refs[i].s&&x.s<end)||list[list.length-1]||{}).loc};
+    refs.forEach((r,i)=>{
+      const tr=near(tracks,i),sp=near(spurs,i); let loc=null,reason="";
+      if(type==="PLACE") loc=sp||CARS[r.cands[0]].cust;
+      else if(["PULL","ARRIVE","MOVE"].includes(type)) loc=tr||"?";
+      else if(type==="SEEN"){loc=tr||sp; if(!loc){notes.push("Seen, but no place given.");return}}
+      else if(type==="HOLD"){
+        const why=/bill of lading/i.test(rest)?"waiting on the bill of lading":/brake shoe/i.test(rest)?"bad order, brake shoe":/gate/i.test(rest)?"gate locked":/(?:waiting (?:on|for)|on hold(?: until)?)\s+[^,.;]+/i.exec(rest);
+        reason=(typeof why==="string"?why:why?why[0]:hit[0]).replace(/\s+/g," ").trim().replace(/^on hold\s*/i,"")||"no reason given";
+      }
+      events.push({type,cands:r.cands,at:time.at,how:time.how,heard,loc,reason,empty:/\bempty\b/i.test(rest)});
+    });
+  }
+  return {events,spans,notes:[...new Set(notes)]};
+}
+
+/* ---------- 2. The ledger is a pure function of the filed messages ---------- */
+const charge=h=>Math.max(0,Math.ceil((h-FREE)/24-1e-9))*RATE;
+function derive(msgs,mode,now){
+  const cars={};
+  for(const id in CARS) cars[id]={id,loc:null,since:null,hold:null,segs:[],spells:[],events:[],nopull:null};
+  for(const m of msgs) m.parsed.events.forEach((e,i)=>{
+    const id=e.cands.length>1?m.picks[i]:e.cands[0]; if(id) cars[id].events.push({...e,t:mode==="at"?e.at:e.heard,mid:m.id,i});
+  });
+  for(const c of Object.values(cars)){
+    c.events.sort((x,y)=>x.t-y.t||x.heard-y.heard||(x.mid<y.mid?-1:x.mid>y.mid?1:x.i-y.i));
+    let from=null,spell=null;
+    const leave=t=>{                                // close whatever the car was doing
+      if(from===null) return;
+      if(spell){
+        if(spell.end===null){spell.end=t;spell.by="pull"}
+        spell.left=t;
+        if(spell.unsure) c.segs.push(["unsure",from,t]);
+        else{
+          const f=Math.min(spell.end,from+FREE); c.segs.push(["free",from,f]);
+          if(spell.end>f) c.segs.push(["charge",f,spell.end]);
+          if(t>spell.end) c.segs.push(["done",spell.end,t]);
+        }
+      }else if(c.loc!=="gone") c.segs.push(["yard",from,t]);
+      spell=null;
+    };
+    const go=(loc,t)=>{if(loc===c.loc) return; leave(t);c.loc=loc;from=t;c.since=t};
+    for(const e of c.events){
+      if(e.type==="HOLD") c.hold={reason:e.reason,t:e.t,mid:e.mid};
+      else if(e.type==="CLEAR") c.hold=null;
+      else if(e.type==="PLACE"){
+        if(c.loc!==e.loc){go(e.loc,e.t);spell={from:e.t,end:null,by:null,unsure:false,cust:e.loc};c.spells.push(spell);c.nopull=null}
+      }
+      else if(e.type==="RELEASE"){if(spell&&spell.end===null){spell.end=e.t;spell.by="release"}}
+      else if(e.type==="DEPART"){go("gone",e.t);c.hold=null}
+      else if(e.type==="SEEN"){
+        if(c.loc!==e.loc&&spell){
+          c.nopull={from:spell.from,seen:e.t,loc:e.loc,cust:c.loc,money:spell.end===null,mid:e.mid};
+          if(spell.end===null){spell.unsure=true;spell.end=e.t;spell.by="seen"}
+        }
+        go(e.loc,e.t);
+      }
+      else{
+        go(e.loc,e.t);
+        if(e.type==="PULL"){c.nopull=null; if(c.hold&&c.hold.reason==="gate locked") c.hold=null}
+      }
+    }
+    const open=spell&&spell.end===null;
+    if(from!==null){ if(open){spell.end=now;leave(now);c.spells.at(-1).by="open"} else leave(now) }
+    c.bill={lo:0,hi:0,open:!!open};
+    for(const s of c.spells){const hi=charge(s.end-s.from); c.bill.hi+=hi; c.bill.lo+=s.unsure?0:hi}
+    c.last=c.events.length?c.events.at(-1).t:null;
+  }
+  return cars;
+}
+const total=cs=>Object.values(cs).reduce((a,c)=>({lo:a.lo+c.bill.lo,hi:a.hi+c.bill.hi}),{lo:0,hi:0});
+function fingerprint(cs){
+  const s=JSON.stringify(Object.values(cs).map(c=>[c.id,c.loc,c.hold&&c.hold.reason,c.bill,c.segs])); let h=2166136261;
+  for(let i=0;i<s.length;i++) h=Math.imul(h^s.charCodeAt(i),16777619);
+  return (h>>>0).toString(16).padStart(8,"0");
+}
+
+/* ---------- 3. State ---------- */
+let S;
+const mk=(id,heard,who,via,text,filed)=>({id,heard,who,via,text,filed,picks:{},parsed:parse(text,heard)});
+function reset(){
+  S={now:START,mode:"at",sent:{},skip:{},sel:"j",n:0,last:null,busy:false,run:0,
+     msgs:SEED.map(([id,h,w,v,t],i)=>mk(id,h,w,v,t,i<9))};
+  S.ans=null; $("prooftext").textContent="The order you file messages in should not change the answer. Test it.";
+}
+const filed=()=>S.msgs.filter(m=>m.filed);
+const view=()=>derive(filed(),S.mode,S.now);
+const msg=id=>S.msgs.find(m=>m.id===id);
+
+function diff(a,b){
+  const out=[];
+  for(const id in CARS){
+    const x=a[id],y=b[id],bits=[],moved=x.loc!==y.loc,paid=money(x.bill)!==money(y.bill);
+    if(moved) bits.push("now "+(y.loc?"on "+place(y.loc):"not seen").replace("on off","off").replace("on in","in").replace(/on (\w+ spur)/,"at $1"));
+    if(paid) bits.push((moved?"":"did not move, ")+"bill <s>"+money(x.bill)+"</s> <b>"+money(y.bill)+"</b>");
+    if((x.hold&&x.hold.reason)!==(y.hold&&y.hold.reason)) bits.push(y.hold?"on hold: "+esc(y.hold.reason):"hold cleared");
+    if(bits.length) out.push('<span class="d"><b>'+id+"</b> "+bits.join(", ")+"</span>");
+  }
+  return out;
+}
+function file(m,on=true){
+  const before=view(); m.filed=on; const after=view(),d=diff(before,after);
+  S.last=(d.length?d.join(""):"<span>"+(on?"Filed. It confirms what the ledger already had.":"Taken out. Nothing else changed.")+"</span>");
+  render();
+}
+
+/* ---------- 4. Drafts that wait for a person ---------- */
+function issues(cs){
+  const out=[];
+  for(const c of Object.values(cs)){
+    const cust=CARS[c.id].cust;
+    if(c.nopull) out.push({key:"nopull-"+c.id,rank:c.nopull.money?0:3,to:"Cal, conductor",
+      title:c.id+" left "+c.nopull.cust+" and nobody wrote it down",
+      why:"Placed "+fmt(c.nopull.from)+", next seen on "+place(c.nopull.loc)+" "+fmt(c.nopull.seen)+". "+(c.nopull.money?"The bill could be "+money(c.bill)+".":"The customer released it, so the bill is settled."),
+      draft:"Who pulled "+c.id+" out of "+c.nopull.cust+", and what day and time?"});
+    if(c.hold&&/^until /i.test(c.hold.reason)) continue;   // end date already known, nothing to ask
+    if(c.hold){
+      const r=c.hold.reason,to=/bad order/.test(r)?"Tova, car inspector":/lading/.test(r)?"Lena, billing desk":cust+" contact";
+      out.push({key:"hold-"+c.id,rank:c.loc==="4"?1:2,to,title:c.id+" is stuck: "+r,
+        why:"On hold since "+fmt(c.hold.t)+", "+(SPURS.includes(c.loc)?"at ":"on ")+place(c.loc)+"."+(c.loc==="4"?" That is the outbound track.":""),
+        draft:/bad order/.test(r)?"Can "+c.id+" be fixed today? It is in the outbound on track 4.":/lading/.test(r)?cust+" cannot load "+c.id+" without the bill of lading. Can you send it?":/gate/.test(r)?"Our crew was locked out and could not pull "+c.id+". When can they get in?":"Is "+c.id+" still on hold ("+r+")?"});
+    }
+    else if(c.loc&&/^[\d?]$/.test(c.loc)&&S.now-c.last>IDLE) out.push({key:"idle-"+c.id,rank:2,to:cust+" contact",
+      title:c.id+" has had no news for "+hrs(S.now-c.last),why:"On "+place(c.loc)+" with no hold on file and nobody asking for it.",
+      draft:c.id+" is in our yard for you. Is the dock ready for it?"});
+  }
+  return out.filter(i=>!S.skip[i.key]).sort((a,b)=>a.rank-b.rank);
+}
+function send(key,to){
+  S.sent[key]=true; const r=REPLIES[key],run=S.run; render();
+  if(r) setTimeout(()=>{ if(run!==S.run) return;
+    S.now+=.1; const m=mk("r"+(++S.n),S.now,...r,false); S.msgs.push(m); S.sel=m.id; S.last="<span>Reply in from <b>"+esc(r[0])+"</b>. Read it in the tray and file it.</span>"; render();
+  },900);
+}
+
+/* ---------- 5. Questions ---------- */
+const CHIPS=["Where is 40718?","What is blocking the outbound?","Why is 52218 billed?","What is sitting idle?"];
+const cite=ids=>[...new Set(ids)].map(msg).filter(Boolean).map(m=>'<button class="src" data-open="'+m.id+'">'+esc(m.who)+", "+fmt(m.heard)+"</button>").join("");
+function carAnswer(c,bill){
+  if(!c.events.length) return "<p>No message has mentioned "+c.id+" yet.</p>";
+  let p="<p><b>"+c.id+"</b> is "+(SPURS.includes(c.loc)?"at the ":/^\d$/.test(c.loc||"")?"on ":"")+place(c.loc)+(c.since!==null?", since "+fmt(c.since):"")+(c.hold?", on hold: "+esc(c.hold.reason):"")+".</p>";
+  if(bill||c.bill.hi||c.spells.length){
+    for(const s of c.spells) p+="<p>Placed at "+s.cust+" "+fmt(s.from)+". "+
+      ({release:"Customer released it ",pull:"No release on file, so the clock stops at the pull, ",open:"No release or pull on file, so the clock is still running, ",seen:"Next seen somewhere else "}[s.by])+fmt(s.end)+". "+
+      (s.unsure?"It left at some point in between, so the bill is anywhere from $0 to $"+charge(s.end-s.from)+".":"That is "+hrs(s.end-s.from)+" against "+FREE+" free: <b>$"+charge(s.end-s.from)+"</b>.")+"</p>";
+    if(!c.spells.length) p+="<p>It has not been placed at a customer, so there is no bill.</p>";
+  }
+  return p+"<table><tr><th>Happened</th><th>Heard</th><th>What</th><th>From</th></tr>"+c.events.map(e=>"<tr><td>"+fmt(e.at)+"</td><td>"+fmt(e.heard)+"</td><td>"+VERB[e.type]+(e.loc?", "+place(e.loc):"")+(e.reason?": "+esc(e.reason):"")+"</td><td>"+cite([e.mid])+"</td></tr>").join("")+"</table>";
+}
+function answer(q){
+  const cs=view(),list=Object.values(cs),num=(/\b(\d{2,5})\b/.exec(q)||[])[1];
+  if(num){
+    const hit=list.filter(c=>c.id.endsWith(num));
+    if(hit.length>1) return "<p>"+esc(num)+" fits "+hit.length+" cars. Which one?</p><div class=row>"+hit.map(c=>'<button class="btn alt small" data-ask="Where is '+c.id+'?">'+c.id+"</button>").join("")+"</div>";
+    return hit.length?carAnswer(hit[0],/bill|owe|charge|why|cost/i.test(q)):"<p>"+esc(num)+" is not a car on this railroad.</p>";
+  }
+  if(/block|outbound|hold|stuck/i.test(q)){
+    const out=/outbound|block/i.test(q),set=list.filter(c=>!out||c.loc==="4"),bad=set.filter(c=>c.hold);
+    const head=out?(set.length?"Track 4 is the outbound. It has "+set.map(c=>c.id).join(" and ")+". ":"Track 4 is the outbound and it is empty. "):"";
+    return "<p>"+head+(bad.length?bad.map(c=>"<b>"+c.id+"</b> is on hold: "+esc(c.hold.reason)+".").join(" "):"Nothing on file is holding "+(out?"it":"any car")+".")+"</p>"+cite(bad.map(c=>c.hold.mid));
+  }
+  if(/idle|sitting|no news|quiet/i.test(q)){
+    const x=list.filter(c=>c.loc&&c.loc!=="gone"&&S.now-c.last>IDLE).sort((a,b)=>a.last-b.last);
+    return x.length?"<p>No news in "+IDLE+" hours or more:</p>"+x.map(c=>"<p><b>"+c.id+"</b>, "+place(c.loc)+", last word "+hrs(S.now-c.last)+" ago"+(c.hold?" ("+esc(c.hold.reason)+")":"")+" "+cite([c.events.at(-1).mid])+"</p>").join(""):"<p>Every car has had news in the last "+IDLE+" hours.</p>";
+  }
+  if(/bill|owe|charge|total|money/i.test(q)){
+    const x=list.filter(c=>c.bill.hi);
+    return "<p>Total <b>"+money(total(cs))+"</b>.</p>"+x.map(c=>"<p><b>"+c.id+"</b> "+money(c.bill)+", "+c.spells.at(-1).cust+"</p>").join("");
+  }
+  return "<p>This toy answers questions about a car number, the outbound, holds, idle cars and bills.</p>";
+}
+
+/* ---------- 6. Drawing ---------- */
+function markup(text,spans){
+  let out="",p=0;
+  for(const [a,b,k] of [...spans].sort((x,y)=>x[0]-y[0])){ if(a<p) continue; out+=esc(text.slice(p,a))+'<mark class="'+k+'">'+esc(text.slice(a,b))+"</mark>"; p=b }
+  return out+esc(text.slice(p));
+}
+const factRow=(e,pick)=>{
+  const late=e.heard-e.at, id=e.cands.length>1?(pick||e.cands.length+" cars fit"):e.cands[0];
+  return "<li><b>"+id+"</b> "+VERB[e.type].toLowerCase()+(e.loc?", "+place(e.loc):"")+(e.reason?": "+esc(e.reason):"")+
+    "<small>Happened "+fmt(e.at)+(e.how?" ("+e.how+")":"")+(late>=12?' <span class="late">heard '+hrs(late)+" later</span>":"")+"</small></li>";
+};
+function drawReader(){
+  const m=msg(S.sel),{events,spans,notes}=m.parsed; let h='<div class="from">'+m.via+" from "+esc(m.who)+", heard "+fmt(m.heard)+'</div><div class="quote">'+markup(m.text,spans)+"</div>";
+  h+='<ul class="facts">'+events.map((e,i)=>factRow(e,m.picks[i])).join("")+notes.map(n=>"<li><small>"+esc(n)+"</small></li>").join("")+"</ul>";
+  const i=events.findIndex((e,k)=>e.cands.length>1&&!m.picks[k]);
+  if(m.filed) h+='<div class="row"><button class="btn alt small" data-unfile="'+m.id+'">Take it back out</button></div>';
+  else if(i>=0){
+    const e=events[i],base=view(),fits=id=>base[id].events.some(x=>x.type==="PULL"&&x.empty&&x.at>=e.at);
+    const good=e.cands.filter(fits);
+    h+="<p style='margin-top:12px'><b>Which car? It will not guess when money depends on it.</b></p>"+e.cands.map(id=>{
+      const alt=derive([...filed(),{...m,picks:{...m.picks,[i]:id}}],S.mode,S.now)[id],pull=base[id].events.find(x=>x.type==="PULL");
+      return '<button class="pick" data-pick="'+id+'" data-i="'+i+'"><b>'+id+"</b>"+(good.length===1&&good[0]===id?" <em>best fit</em>":"")+
+        "<small>"+(fits(id)?"Pulled empty "+fmt(pull.at)+", which fits. ":pull?"Pulled "+fmt(pull.at)+". ":"No pull on file. ")+"Bill "+money(base[id].bill)+" would become "+money(alt.bill)+".</small></button>"}).join("");
+  }
+  else if(events.length) h+='<div class="row"><button class="btn" data-file="'+m.id+'">File it</button></div>';
+  $("reader").innerHTML=h;
+}
+const Y=[38,84,130,176];
+function drawMap(cs){
+  const svg=$("map");
+  if(!svg.firstChild){
+    let h="";
+    Y.forEach((y,i)=>{
+      h+='<path class="rail" d="M40 107C80 107 80 '+y+" 120 "+y+"H392C436 "+y+" 436 107 470 107C506 107 506 "+y+" 548 "+y+'H868M868 '+(y-7)+"V"+(y+7)+'"/>';
+      h+='<text class="tlabel" x="126" y="'+(y-16)+'">Track '+(i+1)+(i===0?", interchange":i===3?", outbound":"")+'</text><text class="tlabel" x="868" y="'+(y-16)+'" text-anchor="end">'+SPURS[i]+" spur</text>";
+    });
+    h+='<text class="tlabel" id="unk" x="126" y="226"></text>';
+    for(const id in CARS) h+='<g class="carg" data-ask="Where is '+id+'?"><rect x="0" y="-11" width="50" height="22" rx="2"/><text x="25" y="5">'+id+"</text></g>";
+    svg.innerHTML=h;
+  }
+  const slot={}; let unk=false;
+  [...svg.querySelectorAll(".carg")].forEach((g,i)=>{
+    const c=cs[Object.keys(CARS)[i]],l=c.loc; g.style.display=!l||l==="gone"?"none":"";
+    if(!l||l==="gone") return;
+    const n=slot[l]=(slot[l]??-1)+1; let x,y;
+    if(l==="?"){x=240+n*54;y=222;unk=true} else if(/\d/.test(l)){x=126+n*54;y=Y[l-1]} else {x=556+n*54;y=Y[SPURS.indexOf(l)]}
+    g.style.transform="translate("+x+"px,"+y+"px)";
+    g.setAttribute("class","carg"+(c.hold?" hold":c.nopull?" unsure":""));
+  });
+  $("unk").textContent=unk?"Track not stated":"";
+}
+const pct=t=>Math.max(0,Math.min(100,t/SPAN*100));
+function drawLanes(cs){
+  $("lanes").innerHTML='<div class="days"><span></span><div>'+DAYS.slice(0,5).map(d=>"<span>"+d+"</span>").join("")+"</div><span></span></div>"+Object.values(cs).map(c=>{
+    const b=c.bill,bar=c.segs.filter(s=>s[2]>s[1]).map(([k,a,z])=>'<i class="i-'+k+'" style="left:'+pct(a)+"%;width:"+(pct(z)-pct(a))+'%"></i>').join("");
+    const dots=c.events.map(e=>'<span class="dot" style="left:'+pct(e.t)+'%" title="'+VERB[e.type]+" "+fmt(e.at)+'"></span>'+(S.mode==="at"&&e.heard-e.at>=12?'<span class="tail" style="left:'+pct(e.at)+"%;width:"+(pct(e.heard)-pct(e.at))+'%"></span>':"")).join("");
+    return '<button class="lane" data-ask="Why is '+c.id+' billed?"><span class="id">'+c.id+"<small>"+CARS[c.id].kind+", "+CARS[c.id].cust+'</small></span><span class="trackbar">'+bar+dots+'</span><span class="bill">'+money(b)+"<small>"+(b.lo!==b.hi?"not settled":b.open&&b.hi?"still running":b.hi?"settled":"")+"</small></span></button>";
+  }).join("");
+}
+function render(){
+  const cs=view(),t=total(cs);
+  $("total").textContent=money(t);
+  const other=total(derive(filed(),"at",S.now));
+  $("totalnote").textContent=S.mode==="at"?"billable so far this week":money(other)===money(t)?"same total, filed by arrival":"filed by arrival. By event time it is "+money(other);
+  $("clock").textContent=fmt(S.now).slice(4);
+  $("tray").innerHTML=[...S.msgs].sort((a,b)=>b.heard-a.heard||(a.id<b.id?1:-1)).map(m=>'<button class="msg'+(m.filed?"":" new")+'" data-open="'+m.id+'" aria-pressed="'+(m.id===S.sel)+'"><time>'+fmt(m.heard)+'</time><span class="who">'+esc(m.who)+'</span><span class="st">'+(m.filed?"filed":"to file")+"</span></button>").join("");
+  drawReader(); drawMap(cs); drawLanes(cs);
+  $("change").innerHTML=S.last||"<span><b>Start with the voicemail.</b> It moves no car, but it changes a bill.</span>";
+  document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===S.mode));
+  const is=issues(cs);
+  $("issues").innerHTML=is.length?is.map(i=>'<div class="issue"><h3>'+esc(i.title)+"</h3><p>"+esc(i.why)+"</p><blockquote>To "+esc(i.to)+": "+esc(i.draft)+'</blockquote><div class="row">'+
+    (S.sent[i.key]?"<span>"+(REPLIES[i.key]?"Sent. File the reply when it lands in the tray.":"Sent. This toy has no reply written for it.")+"</span>":'<button class="btn small" data-send="'+i.key+'">Send it</button><button class="btn alt small" data-skip="'+i.key+'">Not now</button>')+"</div></div>").join(""):'<p class="empty">Nothing to chase. Every car has a place and a reason.</p>';
+  $("ans").innerHTML=S.ans?answer(S.ans):"";
+}
+function drawOwn(){
+  const t=$("own").value,p=parse(t,S.now);
+  $("ownview").innerHTML=markup(t,p.spans);
+  $("ownfacts").innerHTML=p.events.map(e=>factRow(e)).join("")+p.notes.map(n=>"<li><small>"+esc(n)+"</small></li>").join("")||"<li><small>No car found. Try a number from the list, like 83306.</small></li>";
+  $("ownadd").disabled=!p.events.length;
+}
+
+/* ---------- 7. Events ---------- */
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("[data-open],[data-file],[data-unfile],[data-pick],[data-send],[data-skip],[data-ask],[data-mode]"); if(!b||S.busy) return;
+  const d=b.dataset;
+  if(d.open){S.sel=d.open;render(); if(b.matches(".src")) $("reader").scrollIntoView({block:"nearest"})}
+  else if(d.file) file(msg(d.file));
+  else if(d.unfile){const m=msg(d.unfile);file(m,false);m.picks={};render()}
+  else if(d.pick){const m=msg(S.sel);m.picks[d.i]=d.pick; if(m.parsed.events.every((e,i)=>e.cands.length<2||m.picks[i])) file(m); else render()}
+  else if(d.send) send(d.send);
+  else if(d.skip){S.skip[d.skip]=true;render()}
+  else if(d.ask){$("q").value=d.ask;S.ans=d.ask;render(); if(b.matches(".lane,.carg")) $("ans").scrollIntoView({block:"nearest",behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})}
+  else if(d.mode){S.mode=d.mode;render()}
+});
+$("askform").addEventListener("submit",e=>{e.preventDefault();if(S.busy)return;S.ans=$("q").value.trim()||CHIPS[0];render()});
+$("own").addEventListener("input",drawOwn);
+$("ownadd").addEventListener("click",()=>{if(S.busy)return;const m=mk("u"+(++S.n),S.now,"You","Note",$("own").value,false);S.msgs.push(m);S.sel=m.id;render();$("reader").scrollIntoView({block:"nearest"})});
+$("reset").addEventListener("click",()=>{const r=S.run+1;reset();S.run=r;$("q").value="";render();drawOwn();scrollTo(0,0)});
+$("shuffle").addEventListener("click",async()=>{
+  if(S.busy) return; S.busy=true; $("shuffle").disabled=true;
+  const want=fingerprint(view()),order=filed(),run=S.run;
+  for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  for(let i=1;i<=order.length&&run===S.run;i++){
+    const cs=derive(order.slice(0,i),S.mode,S.now); drawMap(cs);drawLanes(cs);
+    $("prooftext").textContent="Filing "+i+" of "+order.length+": "+order[i-1].who+", "+fmt(order[i-1].heard);
+    await new Promise(r=>setTimeout(r,170));
+  }
+  S.busy=false; $("shuffle").disabled=false; if(run!==S.run) return;
+  const got=fingerprint(derive(order,S.mode,S.now)); render();
+  $("prooftext").innerHTML=(got===want?"Same ledger from a random order. ":"Ledgers differ. ")+"Fingerprint before <code>"+want+"</code>, after <code>"+got+"</code>.";
+});
+reset(); S.run=0;
+$("chips").innerHTML=CHIPS.map(c=>'<button class="btn alt small" data-ask="'+c+'">'+c+"</button>").join("");
+render(); drawOwn();
+</script>
+</body>
+</html>

@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask or Order: a toy fitment agent for truck parts</title>
+<meta name="description" content="A working toy: decode a VIN, weigh which part fits, and ask the tech a question only when the answer is worth the time.">
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --ink:#14302c; --soft:#48605b; --line:#a9b8b2; --board:#cbd6d0; --hole:#a3b3ac;
+  --bench:#eaf0ec; --card:#fbfcfa; --tag:#f8f1d8; --tagline:#cfc08c;
+  --red:#b02a17; --green:#17683f; --blue:#1f4f7d; --shade:#dde6e1;
+  --cond:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"Avenir Next","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bench);color:var(--ink);font:15px/1.5 var(--body)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:26px 22px 40px}
+h1{font:700 clamp(30px,4.4vw,50px)/1.04 var(--cond);margin:0 0 10px;max-width:22ch;letter-spacing:-.01em;text-wrap:balance}
+.lede{margin:0 0 24px;max-width:66ch;color:var(--soft);font-size:16px}
+h2{font:700 20px/1.2 var(--cond);margin:0 0 10px}
+.grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px;align-items:start}
+.grid>*{min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px}
+.card+.card{margin-top:16px}
+label,.lab{display:block;font-weight:600;margin-bottom:6px}
+.hint{color:var(--soft);font-size:13px;margin:6px 0 0}
+
+.trucks{display:grid;gap:6px;margin-bottom:14px}
+.trucks button,.chips button{background:var(--bench);border:1px solid var(--line);border-radius:5px;padding:7px 10px;text-align:left}
+.trucks button:hover,.chips button:hover{border-color:var(--ink)}
+.trucks button[aria-pressed=true],.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.trucks b{display:block;line-height:1.3}
+.trucks span{font-size:13px;opacity:.85}
+input[type=text]{width:100%;padding:9px 10px;border:1px solid var(--soft);border-radius:5px;background:#fff}
+#vin{font-family:var(--mono);font-size:15px;text-transform:uppercase}
+.vinbar{display:flex;margin-top:8px;font:600 13px/1 var(--mono)}
+.vinbar span{flex:1;text-align:center;padding:6px 0;border-bottom:3px solid var(--line)}
+.vinbar .wmi{border-color:var(--blue)} .vinbar .chk{border-color:var(--green);background:#dcefe4}
+.vinbar .bad{border-color:var(--red);background:#f7dcd6} .vinbar .yr{border-color:#a1740b;background:#f6ebcb}
+.decoded{margin:8px 0 0;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{padding:5px 9px;font-size:13px}
+input[type=range]{width:100%;accent-color:var(--ink);margin:4px 0}
+.down{display:flex;justify-content:space-between;align-items:baseline}
+.down output{font:700 22px/1 var(--cond);font-variant-numeric:tabular-nums}
+.err{color:var(--red);font-weight:600}
+
+.board{border:1px solid var(--line);border-radius:6px;padding:16px 16px 20px;
+  background:radial-gradient(circle at 10px 10px,var(--hole) 0 2px,transparent 2.6px) 0 0/20px 20px var(--board)}
+.boardhead{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap;
+  background:var(--board);padding:2px 6px 6px;margin:-2px -6px 10px}
+.boardhead h2{margin:0}.boardhead p{margin:0;font-size:14px}
+.tags{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.tag{position:relative;text-align:left;background:var(--tag);border:1px solid var(--tagline);border-radius:4px 4px 6px 6px;
+  padding:30px 12px 12px;box-shadow:0 2px 0 #9fb0a8;transition:background .3s,transform .3s}
+.tag::before{content:"";position:absolute;top:9px;left:50%;width:13px;height:13px;margin-left:-7px;border-radius:50%;
+  background:var(--board);border:2px solid var(--tagline)}
+.tag:hover{border-color:var(--ink)}
+.tag[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:0}
+.tag.low{background:#e6e9e2;box-shadow:none;transform:translateY(5px)}
+.tag b{display:block;font:700 18px/1.15 var(--cond);min-height:2.3em}
+.tag .pn{font:12px/1.3 var(--mono);display:block;margin:4px 0 10px;overflow-wrap:anywhere}
+.tag .pct{font:700 30px/1 var(--cond);font-variant-numeric:tabular-nums}
+.tag .pct small{font:500 13px var(--body);margin-left:4px}
+.meter{display:block;height:7px;background:#d8cfa9;margin-top:6px;border-radius:2px;overflow:hidden}
+.low .meter{background:#cdd3cb}
+.meter i{display:block;height:100%;background:var(--ink);transition:width .45s cubic-bezier(.2,.7,.2,1)}
+.built{display:block;font-size:12px;margin-top:8px;min-height:1.5em;color:var(--soft)}
+
+.move{margin-top:16px;border:2px solid var(--ink);border-radius:6px;background:var(--card);padding:18px}
+.move h2{font-size:27px;margin:0 0 4px;text-wrap:balance}
+.move .why{margin:0 0 14px;max-width:70ch}
+.ans{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{background:#fff;border:1.5px solid var(--ink);border-radius:5px;padding:9px 14px;font-weight:600}
+.btn:hover{background:var(--shade)}
+.btn.go{background:var(--ink);color:#fff}.btn.go:hover{background:#25504a}
+.btn.ghost{border-color:var(--line);font-weight:500}
+.two{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin-top:16px}
+.two .card{margin:0;min-width:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 62px;gap:2px 10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--shade);padding:8px 6px;border-radius:0}
+button.row:hover{background:var(--bench)}
+.row .n{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.row .bar{grid-column:1/-1;height:6px;background:var(--shade)}
+.row .bar i{display:block;height:100%;background:#8aa098;transition:width .4s}
+.row.best{background:#e3efe7}.row.best .bar i{background:var(--green)}
+.row small{display:block;color:var(--soft);font-size:12.5px}
+.row.sel{box-shadow:inset 3px 0 0 var(--ink)}
+.stamp{display:inline-block;font:800 30px/1 var(--cond);border:4px solid;border-radius:6px;padding:8px 14px;transform:rotate(-3deg);margin:2px 0 14px;animation:hit .28s cubic-bezier(.2,.9,.3,1)}
+.stamp.ok{color:var(--green)}.stamp.no{color:var(--red)}.stamp.maybe{color:var(--blue)}
+@keyframes hit{from{transform:rotate(-3deg) scale(1.5);opacity:0}}
+ol.log{margin:0;padding-left:20px;font-size:14px}.log li{margin-bottom:5px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}
+th,td{text-align:right;padding:8px 10px;border-top:1px solid var(--shade);font-variant-numeric:tabular-nums}
+th{font-weight:600;border-top:0}
+th:first-child,td:first-child{text-align:left}
+tr.win td{background:#e3efe7;font-weight:700}
+.simhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.simhead h2{margin:0}
+.scroll{overflow-x:auto}
+footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
+footer p{margin:0 0 4px}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}.trucks{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.wrap{padding:20px 14px 32px}.tags{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}.trucks{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Ask the tech, or just order the part?</h1>
+    <p class="lede">A VIN tells you what left the factory, and trucks get changed after that. This toy agent weighs which version of a part fits, then asks a question only when the answer is worth more than the tech's time. You play the tech.</p>
+  </header>
+
+  <div class="grid">
+    <section aria-label="Job details">
+      <div class="card">
+        <span class="lab">Pick a truck, or type a VIN</span>
+        <div class="trucks" id="trucks"></div>
+        <label for="vin">VIN</label>
+        <input type="text" id="vin" maxlength="17" autocomplete="off" spellcheck="false" aria-describedby="decoded">
+        <div class="vinbar" id="vinbar" aria-hidden="true"></div>
+        <p class="decoded" id="decoded" aria-live="polite"></p>
+      </div>
+      <div class="card">
+        <label for="req">What does the tech need?</label>
+        <input type="text" id="req" autocomplete="off" aria-describedby="reqmsg">
+        <div class="chips" id="chips"></div>
+        <p class="hint" id="reqmsg" aria-live="polite"></p>
+      </div>
+      <div class="card">
+        <div class="down"><label for="down">Cost of a day down</label><output id="downout" for="down"></output></div>
+        <input type="range" id="down" min="0" max="2500" step="50" value="800">
+        <p class="hint">Drag to $0 for a planned service, or up for a loaded truck on the shoulder. Tech time is billed at $140 an hour.</p>
+      </div>
+    </section>
+
+    <section aria-label="Agent">
+      <div class="board">
+        <div class="boardhead"><h2 id="boardtitle"></h2><p id="boardsub"></p></div>
+        <div class="tags" id="tags"></div>
+      </div>
+      <div class="move" id="move" tabindex="-1" aria-live="polite"></div>
+      <div class="two">
+        <div class="card"><h2>What each move should cost from here</h2><div id="moves"></div>
+          <p class="hint">Part, freight, days down, tech time, and the chance of a wrong part. A wrong part means a return, refit labor, half a day lost and a second order.</p></div>
+        <div class="card"><h2 id="offerhead"></h2><div id="offers"></div>
+          <h2 style="margin-top:18px">Job log</h2><ol class="log" id="log"></ol></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="simhead"><h2>Same job, 2,000 trucks</h2><button class="btn go" id="sim" type="button">Run 2,000 jobs</button></div>
+        <div id="simout" aria-live="polite"><p class="hint">Plays this truck record, part and downtime cost over and over with three habits: never ask, always ask everything, or ask only when it pays.</p></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p>Independent demo built by Aarush Kandukoori, inspired by Heavi. Not affiliated with Heavi.</p>
+    <p>Trucks, build records, part numbers, odds, sellers and prices are all made up. The VIN check digit, maker and model year are decoded for real. Do not order parts from this page.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- VIN decoding (this part is real) ---------- */
+const TR = {A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};
+const WT = [8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+const MAKERS = {"1XP":"Peterbilt","1NP":"Peterbilt","1XK":"Kenworth","1NK":"Kenworth","1FU":"Freightliner","1FV":"Freightliner",
+  "3AK":"Freightliner","3AL":"Freightliner","4V4":"Volvo","1M1":"Mack","1M2":"Mack","1HS":"International","3HS":"International","1HT":"International","5KJ":"Western Star"};
+const YEARS = "ABCDEFGHJKLMNPRSTVWXY";
+const THIS_YEAR = 2026;
+
+function checkDigit(v){
+  let s = 0;
+  for (let i = 0; i < 17; i++) s += (/\d/.test(v[i]) ? +v[i] : TR[v[i]] || 0) * WT[i];
+  return s % 11 === 10 ? "X" : String(s % 11);
+}
+function modelYear(ch){
+  if (/[1-9]/.test(ch)) return 2000 + +ch;
+  const i = YEARS.indexOf(ch);
+  if (i < 0) return null;
+  const y = 2010 + i;                       // codes repeat every 30 years
+  return y > THIS_YEAR + 1 ? y - 30 : y;
+}
+function decodeVin(v){
+  if (/[IOQ]/.test(v)) return {ok:false, msg:"VINs never use the letters I, O or Q."};
+  if (/[^A-Z0-9]/.test(v)) return {ok:false, msg:"VINs use only letters and numbers."};
+  if (v.length !== 17) return {ok:false, msg:`${v.length} of 17 characters.`};
+  const want = checkDigit(v);
+  if (want !== v[8]) return {ok:false, bad:true, msg:`Check digit is ${v[8]}, should be ${want}. At least one character is wrong.`};
+  if (!modelYear(v[9])) return {ok:false, msg:`${v[9]} is not a model year code.`};
+  return {ok:true, year:modelYear(v[9]), maker:MAKERS[v.slice(0,3)] || "Unlisted maker"};
+}
+const makeVin = (a, b) => a + checkDigit(a + "0" + b) + b;
+
+/* ---------- Made-up shop data ---------- */
+const TRUCKS = [
+  {name:"Unit 14", kind:"2021 Peterbilt highway tractor", vin:makeVin("1XPBD49X","MD999014"),
+   built:{shoes:"qp7", slack:"a28s", filter:"clear"}, real:{shoes:"qp7", slack:"a28s", filter:"clear"}, blank:[],
+   story:"Nothing on this truck had been changed since it was built."},
+  {name:"Unit 31", kind:"2016 Freightliner day cab", vin:makeVin("3AKJGLDR","GS999031"),
+   built:{shoes:"qp7", slack:"a28s", filter:"port"}, real:{shoes:"es7", slack:"a28l", filter:"noport"}, blank:["tag"],
+   story:"This truck had a salvage-yard rear axle and a swapped filter head. The build record has no idea."},
+  {name:"Unit 52", kind:"2019 Mack dump truck", vin:makeVin("1M2GR2GC","KM999052"),
+   built:{shoes:"qp8", slack:"a28l", filter:"lid"}, real:{shoes:"qp8", slack:"a28l", filter:"port"}, blank:["code"],
+   story:"Axle and brakes are as built. An earlier shop changed the filter housing to a spin-on."}
+];
+// offers: [seller, price, freight, days until it is in the shop]
+const o3 = (a,b,c) => [["Dealer counter, OE",...a],["Regional warehouse, aftermarket",...b],["Online seller, aftermarket",...c]];
+const PARTS = {
+  shoes:{name:"Brake shoe kit, drive axle", chip:"rear brake shoes", match:/\b(shoes?|linings?)\b/,
+    cands:[
+      {id:"qp7", t:"16.5 x 7 in, Q Plus style", pn:"TOY-4707-QP", share:.50, offers:o3([186,0,.2],[139,18,1],[112,34,3])},
+      {id:"q7",  t:"16.5 x 7 in, older Q style", pn:"TOY-4515-Q", share:.16, offers:o3([191,0,2],[133,18,1],[104,34,3])},
+      {id:"es7", t:"16.5 x 7 in, Eaton ES style", pn:"TOY-4709-ES", share:.21, offers:o3([204,0,1],[148,18,1],[119,34,4])},
+      {id:"qp8", t:"16.5 x 8-5/8 in, Q Plus style", pn:"TOY-WIDE-QP", share:.13, offers:o3([238,0,1],[176,24,2],[151,41,4])}],
+    asks:[
+      {id:"code", q:"Read the lining code off the edge of the old shoe", min:12, na:.30, err:.02, opts:["4707","4515","4709","Other number"], map:{qp7:0,q7:1,es7:2,qp8:3}},
+      {id:"axle", q:"Read the maker on the rear axle tag", min:4, na:.25, err:.08, opts:["Meritor","Eaton or Dana"], map:{qp7:0,q7:0,es7:1,qp8:0}},
+      {id:"width", q:"Measure how wide the lining is", min:6, na:.03, err:.03, opts:["7 in","8-5/8 in"], map:{qp7:0,q7:0,es7:0,qp8:1}}]},
+  slack:{name:"Automatic slack adjuster, drive axle", chip:"auto slack adjuster", match:/\b(slacks?|adjusters?|asa)\b/,
+    cands:[
+      {id:"a28s", t:"28 spline, 5.5 in arm", pn:"TOY-ASA-28-55", share:.42, offers:o3([128,0,.2],[84,14,1],[61,19,3])},
+      {id:"a28l", t:"28 spline, 6 in arm", pn:"TOY-ASA-28-60", share:.33, offers:o3([131,0,1],[86,14,1],[64,19,3])},
+      {id:"a10s", t:"10 spline, 5.5 in arm", pn:"TOY-ASA-10-55", share:.14, offers:o3([139,0,3],[91,14,1],[66,19,4])},
+      {id:"a10l", t:"10 spline, 6 in arm", pn:"TOY-ASA-10-60", share:.11, offers:o3([142,0,3],[94,14,2],[69,19,4])}],
+    asks:[
+      {id:"arm", q:"Measure the arm, camshaft center to clevis pin center", min:4, na:.03, err:.07, opts:["5.5 in","6 in"], map:{a28s:0,a28l:1,a10s:0,a10l:1}},
+      {id:"tag", q:"Read the tag on the old adjuster", min:3, na:.50, err:.02, opts:["28 spline, 5.5","28 spline, 6","10 spline, 5.5","10 spline, 6"], map:{a28s:0,a28l:1,a10s:2,a10l:3}},
+      {id:"spline", q:"Pull the old adjuster and count the camshaft splines", min:18, na:.01, err:.01, opts:["28","10"], map:{a28s:0,a28l:0,a10s:1,a10l:1}}]},
+  filter:{name:"Fuel water separator element", chip:"fuel water separator", match:/\b(fuel.water|water.separator|separator|fws)\b/,
+    cands:[
+      {id:"port", t:"Spin-on, with sensor port", pn:"TOY-FWS-SP", share:.40, offers:o3([47,0,.2],[31,9,1],[22,8,3])},
+      {id:"noport", t:"Spin-on, no sensor port", pn:"TOY-FWS-SN", share:.20, offers:o3([44,0,.2],[28,9,1],[19,8,3])},
+      {id:"clear", t:"Cartridge, clear cover", pn:"TOY-FWS-CC", share:.28, offers:o3([68,0,.2],[46,9,1],[35,8,3])},
+      {id:"lid", t:"Cartridge, solid lid", pn:"TOY-FWS-CL", share:.12, offers:o3([72,0,1],[51,9,2],[39,8,4])}],
+    asks:[
+      {id:"house", q:"Look at the filter housing. What do you see?", min:2, na:.02, err:.03, opts:["Metal can, spun on","Clear cover","Solid lid"], map:{port:0,noport:0,clear:1,lid:2}},
+      {id:"wire", q:"Is a sensor wire plugged into the old filter itself?", min:1, na:.05, err:.04, opts:["Yes","No"], map:{port:0,noport:1,clear:1,lid:1}}]}
+};
+
+/* ---------- The decision engine ---------- */
+const LABOR = 140, RESTOCK = .20, REFIT_HOURS = .5;
+const WRONG_DAYS = .5;                      // half a day goes by before a wrong part is caught and reordered
+const askCost = (q, D) => q.min / 60 * LABOR + q.min / 1440 * D;
+const landed = (o, D) => o[1] + o[2] + o[3] * D;
+const cheapest = (c, D) => Math.min(...c.offers.map(o => landed(o, D)));
+
+// Chance the build record is still right falls as the truck ages.
+const recordTrust = year => Math.max(.5, Math.min(.97, .97 - .035 * (THIS_YEAR - year)));
+
+function prior(part, truck, year){
+  const built = truck && truck.built[part.key];
+  if (!built) return part.cands.map(c => c.share);
+  const k = recordTrust(year), rest = part.cands.reduce((s,c) => s + (c.id === built ? 0 : c.share), 0);
+  return part.cands.map(c => c.id === built ? k : (1 - k) * c.share / rest);
+}
+// Chance of hearing answer a (an option index, or "na") if candidate c is on the truck.
+function likelihood(q, a, c){
+  if (a === "na") return q.na;
+  return (1 - q.na) * (a === q.map[c.id] ? 1 - q.err : q.err / (q.opts.length - 1));
+}
+function update(p, part, q, a){
+  const r = p.map((x,i) => x * likelihood(q, a, part.cands[i])), s = r.reduce((x,y) => x + y, 0);
+  return {p:r.map(x => x / s), chance:s};
+}
+// What an order really costs once you know what was on the truck.
+function costIfTrue(part, ci, o, ti, D){
+  if (ci === ti) return landed(o, D);
+  return o[1] * RESTOCK + o[2] * 2 + (o[3] + WRONG_DAYS) * D + REFIT_HOURS * LABOR + cheapest(part.cands[ti], D);
+}
+const orderCost = (p, part, ci, o, D) => p.reduce((s,x,ti) => s + x * costIfTrue(part, ci, o, ti, D), 0);
+function bestOrder(p, part, D){
+  let best = null;
+  part.cands.forEach((c,ci) => c.offers.forEach((o,oi) => {
+    const cost = orderCost(p, part, ci, o, D);
+    if (!best || cost < best.cost) best = {ci, oi, cost};
+  }));
+  return best;
+}
+// Expected cost of asking q now, then ordering the best part given the answer.
+function costAfterAsking(p, part, q, D){
+  let e = askCost(q, D);
+  for (const a of [...q.opts.keys(), "na"]) {
+    const u = update(p, part, q, a);
+    if (u.chance > 0) e += u.chance * bestOrder(u.p, part, D).cost;
+  }
+  return e;
+}
+function plan(p, part, asked, D){
+  const order = bestOrder(p, part, D);
+  const asks = part.asks.filter(q => !(q.id in asked)).map(q => ({q, cost:costAfterAsking(p, part, q, D)})).sort((a,b) => a.cost - b.cost);
+  return {order, asks, ask:asks.length && asks[0].cost < order.cost ? asks[0] : null};
+}
+
+/* ---------- Page state ---------- */
+for (const k in PARTS) PARTS[k].key = k;
+const S = {vin:TRUCKS[0].vin, part:"shoes", D:800, asked:{}, p:[], log:[], spent:0, minutes:0, pickAsk:null, pick:null, done:null};
+const $ = id => document.getElementById(id);
+const usd = n => "$" + Math.round(n).toLocaleString("en-US");
+const pct = x => x > .995 ? ">99" : x < .005 ? "<1" : String(Math.round(x * 100));
+const truckOf = v => TRUCKS.find(t => t.vin === v);
+
+function restart(){
+  const part = PARTS[S.part], truck = truckOf(S.vin), d = decodeVin(S.vin);
+  Object.assign(S, {asked:{}, spent:0, minutes:0, pickAsk:null, pick:null, done:null, log:[], p:prior(part, truck, d.year)});
+  S.log.push(d.ok ? `VIN reads as a ${d.year} ${d.maker}.` : "VIN does not check out, so it tells us nothing.");
+  if (truck) {
+    const c = part.cands.find(x => x.id === truck.built[S.part]);
+    S.log.push(`Built with: ${c.t}. ${pct(recordTrust(d.year))}% odds that is still on the truck.`);
+  } else S.log.push("No build record for this VIN, so the odds start from how common each version is.");
+  resetSim(); render();
+}
+function answer(q, a, looked){
+  const part = PARTS[S.part];
+  S.p = update(S.p, part, q, a).p;
+  S.asked[q.id] = a; S.spent += askCost(q, S.D); S.minutes += q.min; S.pickAsk = S.pick = null;
+  const top = S.p.indexOf(Math.max(...S.p));
+  S.log.push(`${q.q}: ${a === "na" ? "could not tell" : q.opts[a]}${looked ? " (checked on the truck)" : ""}. Now ${pct(S.p[top])}% on ${part.cands[top].t}.`);
+  render();
+}
+function look(q){                           // answer from what is really on the sample truck
+  const t = truckOf(S.vin);
+  answer(q, t.blank.includes(q.id) ? "na" : q.map[t.real[S.part]], true);
+}
+function placeOrder(){
+  const part = PARTS[S.part], truck = truckOf(S.vin), {ci, oi} = chosen(plan(S.p, part, S.asked, S.D)), o = part.cands[ci].offers[oi];
+  const res = {ci, oi, odds:S.p[ci], expect:S.spent + orderCost(S.p, part, ci, o, S.D)};
+  if (truck) {
+    const ti = part.cands.findIndex(c => c.id === truck.real[S.part]);
+    const blind = bestOrder(prior(part, truck, decodeVin(S.vin).year), part, S.D);
+    res.ti = ti; res.fits = ti === ci;
+    res.total = S.spent + costIfTrue(part, ci, o, ti, S.D);
+    res.blind = costIfTrue(part, blind.ci, part.cands[blind.ci].offers[blind.oi], ti, S.D);
+  }
+  S.done = res;
+  S.log.push(`Ordered ${part.cands[ci].t} from ${o[0].split(",")[0].toLowerCase()}.`);
+  render();
+}
+function chosen(pl){
+  if (!S.pick) return pl.order;
+  if (S.pick.oi != null) return S.pick;
+  const part = PARTS[S.part], costs = part.cands[S.pick.ci].offers.map(o => orderCost(S.p, part, S.pick.ci, o, S.D));
+  return {ci:S.pick.ci, oi:costs.indexOf(Math.min(...costs))};
+}
+
+/* ---------- Drawing ---------- */
+function render(){
+  const keep = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+  const part = PARTS[S.part], truck = truckOf(S.vin), d = decodeVin(S.vin);
+  const pl = plan(S.p, part, S.asked, S.D), ch = chosen(pl);
+
+  $("trucks").innerHTML = TRUCKS.map((t,i) => `<button type="button" data-k="t${i}" data-truck="${i}" aria-pressed="${t === truck}"><b>${t.name}</b><span>${t.kind}</span></button>`).join("");
+  $("chips").innerHTML = Object.values(PARTS).map(x => `<button type="button" data-k="c${x.key}" data-part="${x.key}" aria-pressed="${x.key === S.part}">${x.chip}</button>`).join("");
+  $("vinbar").innerHTML = [...Array(17)].map((_,i) => {
+    const cl = i < 3 ? "wmi" : i === 8 ? (d.bad ? "bad" : d.ok ? "chk" : "") : i === 9 ? "yr" : "";
+    return `<span class="${cl}">${/[A-Z0-9]/.test(S.vin[i] || "") ? S.vin[i] : "&middot;"}</span>`;
+  }).join("");
+  $("decoded").innerHTML = d.ok ? `<b>${d.year} ${d.maker}.</b> Check digit is good. ${truck ? "Build record found." : "No build record."}` : `<span class="err">${d.msg}</span>`;
+  $("downout").textContent = usd(S.D);
+  $("down").setAttribute("aria-valuetext", usd(S.D) + " a day");
+
+  $("boardtitle").textContent = part.name;
+  $("boardsub").textContent = "4 versions could fit. Click a tag to override the agent.";
+  $("tags").innerHTML = part.cands.map((c,i) => `<button type="button" class="tag${S.p[i] < .05 ? " low" : ""}" data-k="g${i}" data-cand="${i}" aria-pressed="${ch.ci === i}" ${S.done ? "disabled" : ""}>
+    <b>${c.t}</b><span class="pn">${c.pn}</span><span class="pct">${pct(S.p[i]).replace("<","&lt;").replace(">","&gt;")}%<small>fits</small></span>
+    <span class="meter"><i style="width:${(S.p[i] * 100).toFixed(1)}%"></i></span>
+    <span class="built">${truck && truck.built[S.part] === c.id ? "Factory build" : ""}</span></button>`).join("");
+
+  $("move").innerHTML = S.done ? doneHtml(part, truck) : moveHtml(part, truck, pl, ch);
+
+  const all = [{o:true, cost:pl.order.cost}, ...pl.asks], max = Math.max(...all.map(x => x.cost)), low = Math.min(...all.map(x => x.cost));
+  $("moves").innerHTML = S.done ? `<p class="hint">Job closed. Start again to compare moves.</p>` : all.map(x => {
+    const bar = `<span class="n">${usd(x.cost)}</span><span class="bar"><i style="width:${x.cost / max * 100}%"></i></span>`, best = x.cost === low ? " best" : "";
+    return x.o ? `<button type="button" class="row${best}" data-k="mo" data-noask="1"><span>Order now<small>${part.cands[pl.order.ci].t}</small></span>${bar}</button>`
+      : `<button type="button" class="row${best}" data-k="m${x.q.id}" data-ask="${x.q.id}"><span>${x.q.q}<small>${x.q.min} min, ${usd(askCost(x.q, S.D))} of time</small></span>${bar}</button>`;
+  }).join("");
+
+  $("offerhead").textContent = `Who to buy it from`;
+  const costs = part.cands[ch.ci].offers.map(o => landed(o, S.D)), min = Math.min(...costs);
+  $("offers").innerHTML = part.cands[ch.ci].offers.map((o,i) => `<button type="button" class="row${costs[i] === min ? " best" : ""}${ch.oi === i ? " sel" : ""}" data-k="o${i}" data-offer="${i}" aria-pressed="${ch.oi === i}" ${S.done ? "disabled" : ""}>
+    <span>${o[0]}<small>${usd(o[1])} + ${usd(o[2])} freight, ${o[3] < 1 ? "today" : o[3] + (o[3] === 1 ? " day" : " days")}</small></span><span class="n">${usd(costs[i])}</span></button>`).join("")
+    + `<p class="hint">Totals count the days down, if it fits.</p>`;
+  $("log").innerHTML = S.log.map(l => `<li>${l.replace(/</g,"&lt;").replace(/>/g,"&gt;")}</li>`).join("");
+  if (keep) { const el = document.querySelector(`[data-k="${keep}"]`); (el && !el.disabled ? el : $("move")).focus({preventScroll:true}); }
+}
+function moveHtml(part, truck, pl, ch){
+  const forced = S.pickAsk && pl.asks.find(a => a.q.id === S.pickAsk);
+  const ask = forced || (S.pickAsk === "none" || S.pick ? null : pl.ask);
+  const c = part.cands[ch.ci], o = c.offers[ch.oi];
+  const orderBtn = cls => `<button type="button" class="btn ${cls}" data-k="order" data-order="1">Order ${cls === "go" ? "it" : "now anyway"}: ${usd(o[1] + o[2])}</button>`;
+  if (ask) {
+    const gain = pl.order.cost - ask.cost, q = ask.q;
+    const why = gain > 0 ? `Takes ${q.min} min. On average the answer saves ${usd(gain)} after paying for the tech's time.`
+      : `Takes ${q.min} min. On average this loses ${usd(-gain)}, so the agent would skip it.`;
+    return `<h2>${q.q}${q.q.endsWith("?") ? "" : "."}</h2><p class="why">${why}</p><div class="ans">
+      ${truck ? `<button type="button" class="btn go" data-k="look" data-look="${q.id}">Go look at the truck</button>` : ""}
+      ${q.opts.map((x,i) => `<button type="button" class="btn" data-k="a${i}" data-ans="${i}" data-q="${q.id}">${x}</button>`).join("")}
+      <button type="button" class="btn" data-k="ana" data-ans="na" data-q="${q.id}">Can't tell</button>${orderBtn("ghost")}</div>`;
+  }
+  const own = S.pick || S.pickAsk === "none", next = pl.asks[0];
+  let why = `${pct(S.p[ch.ci])}% likely to fit, in the shop ${o[3] < 1 ? "today" : "in " + o[3] + (o[3] === 1 ? " day" : " days")}. `;
+  if (own) why += pl.ask ? "Your call. The agent would still ask a question first." : "Your call.";
+  else if (next) why += `The best question left would cost ${usd(askCost(next.q, S.D))} of time and save less than that.`;
+  else why += "There is nothing left worth checking.";
+  return `<h2>Order it: ${c.t}.</h2><p class="why">${why.replace("<","&lt;").replace(">","&gt;")}</p><div class="ans">${orderBtn("go")}
+    ${own ? `<button type="button" class="btn ghost" data-k="back" data-back="1">Back to the agent's pick</button>` : ""}</div>`;
+}
+function doneHtml(part, truck){
+  const r = S.done, again = `<div class="ans"><button type="button" class="btn go" data-k="again" data-again="1">Run this job again</button></div>`;
+  if (!truck) return `<div class="stamp maybe">Ordered, ${pct(r.odds).replace("<","&lt;").replace(">","&gt;")}% sure</div><p class="why">Nobody knows what is really on a typed-in truck, so there is no reveal. Expected bill: ${usd(r.expect)}. Pick a sample truck to see if the part fits.</p>${again}`;
+  const diff = r.blind - r.total;
+  const cmp = Math.abs(diff) < 1 ? "Ordering straight off the VIN would have cost the same." :
+    diff > 0 ? `Ordering straight off the VIN would have cost ${usd(r.blind)}.` : `Ordering straight off the VIN would have cost ${usd(r.blind)}. This time the questions did not pay off.`;
+  return `<div class="stamp ${r.fits ? "ok" : "no"}">${r.fits ? "It fits" : "Wrong part, send it back"}</div>
+    <p class="why">${r.fits ? "" : `The truck needed ${part.cands[r.ti].t}. `}${truck.story}</p>
+    <p class="why"><b>Full bill: ${usd(r.total)}</b>, with ${S.minutes} min of checking${r.fits ? "" : ", the return and the second order"}. ${cmp}</p>${again}`;
+}
+
+/* ---------- 2,000 job comparison ---------- */
+let seed = 7;
+function rng(){ seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+function draw(w){ let r = rng() * w.reduce((a,b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return i; return w.length - 1; }
+function simulate(n){
+  const part = PARTS[S.part], truck = truckOf(S.vin), p0 = prior(part, truck, decodeVin(S.vin).year), D = S.D, memo = new Map();
+  const cached = (p, asked) => { const k = JSON.stringify(asked); if (!memo.has(k)) memo.set(k, plan(p, part, asked, D)); return memo.get(k); };
+  const habits = {
+    "Order straight off the VIN":() => null,
+    "Ask every question first":(p, asked) => part.asks.find(q => !(q.id in asked)),
+    "Ask only when it pays":(p, asked) => { const a = cached(p, asked).ask; return a && a.q; }
+  };
+  const rows = Object.keys(habits).map(name => ({name, cost:0, wrong:0, min:0}));
+  for (let j = 0; j < n; j++) {
+    const ti = draw(p0), heard = {};        // every habit faces the same truck and the same answers
+    for (const q of part.asks) { const i = draw([...q.opts.keys(), "na"].map(a => likelihood(q, a, part.cands[ti]))); heard[q.id] = i === q.opts.length ? "na" : i; }
+    for (const row of rows) {
+      let p = p0, asked = {}, q;
+      while ((q = habits[row.name](p, asked))) {
+        p = update(p, part, q, heard[q.id]).p; asked[q.id] = heard[q.id]; row.cost += askCost(q, D); row.min += q.min;
+      }
+      const b = bestOrder(p, part, D);
+      row.cost += costIfTrue(part, b.ci, part.cands[b.ci].offers[b.oi], ti, D); row.wrong += b.ci !== ti;
+    }
+  }
+  return rows.map(r => ({name:r.name, cost:r.cost / n, wrong:r.wrong / n * 100, min:r.min / n}));
+}
+function resetSim(){ $("simout").innerHTML = `<p class="hint">Plays this truck record, part and downtime cost over and over with three habits: never ask, always ask everything, or ask only when it pays.</p>`; }
+$("sim").onclick = () => {
+  const rows = simulate(2000), low = Math.min(...rows.map(r => Math.round(r.cost)));
+  $("simout").innerHTML = `<div class="scroll"><table><thead><tr><th scope="col">Habit</th><th scope="col">Average bill</th><th scope="col">Wrong parts</th><th scope="col">Tech time</th></tr></thead><tbody>${
+    rows.map(r => `<tr class="${Math.round(r.cost) === low ? "win" : ""}"><td>${r.name}</td><td>${usd(r.cost)}</td><td>${r.wrong.toFixed(1)}%</td><td>${r.min.toFixed(1)} min</td></tr>`).join("")}</tbody></table></div>
+    <p class="hint">Fair warning: these trucks are drawn from the same made-up odds the agent believes, which is the kindest test it could get.</p>`;
+};
+
+/* ---------- Events ---------- */
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const x = b.dataset, part = PARTS[S.part], byId = id => part.asks.find(q => q.id === id);
+  if (x.truck) { S.vin = $("vin").value = TRUCKS[+x.truck].vin; restart(); }
+  else if (x.part) { S.part = x.part; $("req").value = PARTS[x.part].chip; $("reqmsg").textContent = ""; restart(); }
+  else if (x.cand) { S.pick = {ci:+x.cand}; S.pickAsk = null; render(); }
+  else if (x.offer) { S.pick = {ci:chosen(plan(S.p, part, S.asked, S.D)).ci, oi:+x.offer}; S.pickAsk = null; render(); }
+  else if (x.ask) { S.pickAsk = x.ask; S.pick = null; render(); }
+  else if (x.noask) { S.pickAsk = "none"; S.pick = null; render(); }
+  else if (x.back) { S.pickAsk = S.pick = null; render(); }
+  else if (x.look) look(byId(x.look));
+  else if (x.ans) answer(byId(x.q), x.ans === "na" ? "na" : +x.ans);
+  else if (x.order) placeOrder();
+  else if (x.again) restart();
+});
+$("vin").addEventListener("input", e => { S.vin = e.target.value.trim().toUpperCase(); restart(); });
+$("req").addEventListener("input", e => {
+  const text = e.target.value.toLowerCase(), hit = Object.values(PARTS).find(p => p.match.test(text));
+  if (!hit) { $("reqmsg").textContent = text.trim() ? `This toy only knows three parts, so it is still showing: ${PARTS[S.part].name}.` : ""; return; }
+  $("reqmsg").textContent = hit.key !== "filter" && /\b(front|steer|trailer)\b/.test(text)
+    ? `This toy only knows drive axle versions. Showing: ${hit.name}.` : `Read as: ${hit.name}.`;
+  if (hit.key !== S.part) { S.part = hit.key; restart(); }
+});
+$("down").addEventListener("input", e => {
+  S.D = +e.target.value; S.pickAsk = null; resetSim();
+  if (S.done || S.spent) restart(); else render();   // a new downtime cost is a new job
+});
+$("vin").value = S.vin; $("req").value = "rear brake shoes";
+restart();
+</script>
+</body>
+</html>
