@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drift - a dog's blood panel, read against that dog</title>
+<style>
+  :root{
+    color-scheme:light;
+    --ground:#e9eef3; --sheet:#fff; --ink:#14202e; --soft:#4d5c6d; --line:#cdd6df;
+    --lab:#dfe5eb; --lab-edge:#8795a4; --own:#2563c9; --own-fill:#bcd3f5; --flag:#c2360f; --flag-fill:#fbe6de;
+    --sans:"Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 20px 40px}
+  h1,h2,h3,p{margin:0}
+  button{font:inherit;color:inherit;cursor:pointer}
+  :focus-visible{outline:3px solid var(--own);outline-offset:2px}
+  header{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}
+  h1{font-size:25px;font-weight:800;letter-spacing:-.02em}
+  header p{color:var(--soft)}
+
+  .dogs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:18px 0 0}
+  .dogs button{text-align:left;background:transparent;border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;padding:9px 14px 11px;min-width:0}
+  .dogs button:hover{background:#f5f8fa}
+  .dogs button[aria-pressed=true]{background:var(--sheet);border-color:var(--sheet)}
+  .dogs b{display:block;font-size:17px}
+  .dogs span{display:block;font-size:13.5px;color:var(--soft);line-height:1.35}
+
+  .sheet{background:var(--sheet);padding:24px 26px 26px;border-radius:0 0 12px 12px}
+  .verdict{font-size:clamp(23px,3.1vw,34px);line-height:1.18;font-weight:700;letter-spacing:-.022em;max-width:25em;text-wrap:balance;min-height:2.36em}
+  .verdict em{font-style:normal;color:var(--flag)}
+  .verdict i{font-style:normal;color:var(--own)}
+
+  .bar{display:flex;flex-wrap:wrap;gap:14px 30px;margin:20px 0 18px;padding:14px 0 0;border-top:1px solid var(--line);align-items:end}
+  fieldset{border:0;margin:0;padding:0;min-width:0}
+  legend{padding:0;font-size:13.5px;color:var(--soft);margin-bottom:5px}
+  .seg{display:flex;border:1px solid var(--lab-edge);border-radius:8px;overflow:hidden;width:max-content}
+  .seg label{position:relative;padding:6px 13px;font-size:14.5px;cursor:pointer;border-left:1px solid var(--line)}
+  .seg label:first-child{border-left:0}
+  .seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+  .seg label:hover{background:#f0f4f8}
+  .seg label:has(:checked){background:var(--ink);color:#fff}
+  .seg label:has(:focus-visible){outline:3px solid var(--own);outline-offset:-3px}
+  .ghost{background:none;border:1px solid var(--lab-edge);border-radius:8px;padding:6px 13px;font-size:14.5px}
+  .ghost:hover{background:#f0f4f8}
+  [hidden]{display:none!important}
+
+  .main{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:30px}
+  .chead{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+  .chead h2{font-size:20px;letter-spacing:-.01em}
+  .chead p{font-size:14px;color:var(--soft)}
+  #chart{position:relative;margin-top:6px}
+  #chart svg{display:block;width:100%;height:330px;overflow:visible;user-select:none;-webkit-user-select:none}
+  #chart text{font:12.5px var(--sans);fill:var(--soft)}
+  #chart .val{font-weight:700;font-size:14px;fill:var(--ink)}
+  .hit{fill:transparent;cursor:ns-resize;touch-action:none;outline:none}
+  .hit:focus-visible+.ring{stroke:var(--own);stroke-width:3}
+  .ring{fill:none;pointer-events:none}
+  .tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;border-radius:7px;padding:7px 10px;font-size:13px;line-height:1.4;white-space:nowrap;transform:translate(-50%,calc(-100% - 16px));z-index:3}
+  .key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13.5px;color:var(--soft);margin-top:2px}
+  .key span::before{content:"";display:inline-block;width:18px;height:10px;border-radius:2px;margin-right:6px;background:var(--lab);border:1px solid var(--lab-edge)}
+  .key span+span::before{background:var(--own-fill);border-color:var(--own)}
+  .reading{margin-top:12px;font-size:15.5px;min-height:4.6em}
+
+  .rows{list-style:none;margin:0;padding:0}
+  .rows button{display:grid;grid-template-columns:112px 84px minmax(60px,1fr) 124px;gap:10px;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:left;padding:0 8px;height:38px;font-size:14.5px}
+  .rows li:last-child button{border-bottom:1px solid var(--line)}
+  .rows button:hover{background:#f3f6f9}
+  .rows button[aria-pressed=true]{background:#e6eef9}
+  .rows .n{font-weight:600}
+  .rows .u{color:var(--soft);font-size:12px}
+  .rows .s{font-size:13px;color:var(--soft);line-height:1.15}
+  .rows .s.bad{color:var(--flag);font-weight:700}
+  .rows .s.fine{color:var(--own);font-weight:600}
+  .rows svg{width:100%;height:22px;display:block}
+  .rowhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:9px}
+  .rowhead h2{font-size:20px;letter-spacing:-.01em}
+  .rowhead p{font-size:13.5px;color:var(--soft)}
+
+  .first{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;border-top:1px solid var(--line)}
+  .first div{padding:10px 12px 0 0}
+  .first dt{font-size:13.5px;color:var(--soft);line-height:1.3}
+  .first dd{margin:2px 0 0;font-weight:700;font-size:17px}
+  dl{margin:0}
+
+  section.low{margin-top:34px}
+  .low>h2{font-size:24px;letter-spacing:-.02em;margin-bottom:4px}
+  .low>p{color:var(--soft);max-width:68ch}
+  .plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:14px}
+  .card{background:var(--sheet);border-radius:12px;padding:17px 20px 18px}
+  .card.act{background:var(--flag-fill)}
+  .card h3{font-size:17.5px;line-height:1.3}
+  .card p{font-size:15px;margin-top:5px;color:var(--soft)}
+  .card.act p{color:#5b3a2e}
+  .card ul{margin:9px 0 0;padding-left:18px;font-size:15px}
+  .card li+li{margin-top:4px}
+
+  .sim{display:grid;grid-template-columns:1fr 1fr;gap:34px;background:var(--sheet);border-radius:12px;padding:20px 24px 22px;margin-top:14px}
+  .sim h3{font-size:16px;margin-bottom:8px}
+  .meter{display:grid;grid-template-columns:148px 1fr;gap:10px;align-items:center;font-size:14.5px;margin-top:7px}
+  .track{display:flex;align-items:center;gap:8px;height:22px}
+  .fill{height:16px;background:var(--own);border-radius:0 4px 4px 0;flex:none;transition:width .25s}
+  .sim .alarm .fill{background:var(--flag)}
+  .track b{font-size:14.5px}
+  .simnote{grid-column:1/-1;font-size:15px;border-top:1px solid var(--line);padding-top:13px;max-width:none}
+
+  footer{margin-top:36px;padding-top:16px;border-top:1px solid #b9c4cf;font-size:14px;color:var(--soft)}
+  footer p+p{margin-top:4px}
+  @media (max-width:900px){
+    .main{grid-template-columns:minmax(0,1fr)}
+    .dogs{grid-template-columns:1fr 1fr;gap:8px}
+    .dogs button{border-bottom:1px solid var(--line);border-radius:10px}
+    .sheet{border-radius:12px;margin-top:8px;padding:20px 16px}
+    .sim{grid-template-columns:minmax(0,1fr);gap:22px;padding:18px 16px}
+    #chart svg{height:280px}
+  }
+  @media (max-width:480px){
+    .rows button{grid-template-columns:92px 66px minmax(40px,1fr) 92px;gap:7px;padding:0 4px;height:44px;font-size:13.5px}
+    .rows .u{display:none}
+    .meter{grid-template-columns:118px 1fr}
+  }
+  @media (prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Drift</h1>
+    <p>A yearly blood panel for dogs, read against the dog's own past results.</p>
+  </header>
+
+  <nav class="dogs" id="dogs" aria-label="Choose a dog"></nav>
+
+  <main>
+    <div class="sheet">
+      <h2 class="verdict" id="verdict" aria-live="polite"></h2>
+
+      <div class="bar">
+        <fieldset><legend>Yearly visit</legend><div class="seg" id="visit"></div></fieldset>
+        <fieldset><legend>Blood draws in year one</legend><div class="seg" id="draws"></div></fieldset>
+        <fieldset><legend>How sure before flagging</legend><div class="seg" id="sure"></div></fieldset>
+        <button class="ghost" id="undo" hidden>Undo my changes</button>
+        <button class="ghost" id="reveal" hidden>What was planted?</button>
+      </div>
+
+      <div class="main">
+        <div id="chartcol">
+          <div class="chead"><h2 id="cname"></h2><p>Drag any dot, or focus it and use the arrow keys.</p></div>
+          <div id="chart"></div>
+          <div class="key"><span>Lab range, all dogs</span><span id="ownkey"></span></div>
+          <p class="reading" id="reading"></p>
+        </div>
+        <div>
+          <div class="rowhead"><h2>The panel</h2><p>Pick a marker to open its history</p></div>
+          <ul class="rows" id="rows"></ul>
+          <dl class="first" id="first"></dl>
+        </div>
+      </div>
+    </div>
+
+    <section class="low">
+      <h2 id="plantitle"></h2>
+      <p>Rebuilt from the flags above every time a number changes.</p>
+      <div class="plan" id="plan"></div>
+    </section>
+
+    <section class="low">
+      <h2>Same rules, 2,000 invented dogs</h2>
+      <p>Half stay healthy for five years. Half start sliding at visit 3 in one linked pair of markers. The draws and certainty settings above apply here too.</p>
+      <div class="sim" id="sim"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Independent demo built by Aarush Kandukoori, inspired by Omi Health. Not affiliated with Omi Health.</p>
+    <p>Every dog, result and range here is invented, and the variation figures are rough. This is a toy model and not veterinary advice.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- 1. Markers. mu = typical dog, w = how much one healthy dog wobbles
+   between draws, g = how much healthy dogs differ from each other (both on a log scale). ---------- */
+const M = [
+  {id:"creat", name:"Creatinine",  unit:"mg/dL",  mu:.90, w:.11, g:.20, d:2},
+  {id:"sdma",  name:"SDMA",        unit:"µg/dL",  mu:9.2, w:.12, g:.16, d:1},
+  {id:"alt",   name:"ALT",         unit:"U/L",    mu:44,  w:.18, g:.30, d:0},
+  {id:"alp",   name:"ALP",         unit:"U/L",    mu:60,  w:.17, g:.42, d:0},
+  {id:"t4",    name:"Total T4",    unit:"µg/dL",  mu:2.1, w:.15, g:.24, d:2},
+  {id:"chol",  name:"Cholesterol", unit:"mg/dL",  mu:205, w:.08, g:.19, d:0},
+  {id:"crp",   name:"CRP",         unit:"mg/L",   mu:3.0, w:.45, g:.35, d:1},
+  {id:"glob",  name:"Globulin",    unit:"g/dL",   mu:2.9, w:.06, g:.11, d:2},
+  {id:"bnp",   name:"NT-proBNP",   unit:"pmol/L", mu:480, w:.17, g:.32, d:0},
+  {id:"ctni",  name:"Troponin I",  unit:"ng/mL",  mu:.04, w:.30, g:.35, d:3},
+  {id:"alb",   name:"Albumin",     unit:"g/dL",   mu:3.3, w:.035,g:.07, d:2},
+  {id:"hct",   name:"Hematocrit",  unit:"%",      mu:49,  w:.06, g:.09, d:1}
+];
+const IX = Object.fromEntries(M.map((m,i)=>[m.id,i]));
+// The lab range is built the usual way: the middle 95% of all healthy dogs.
+for(const m of M){ const s=1.96*Math.hypot(m.w,m.g); m.lo=m.mu*Math.exp(-s); m.hi=m.mu*Math.exp(s); }
+
+/* Linked pairs: two markers that tend to move together when one organ is in trouble. */
+const PAIRS = [
+  {id:"kidney", a:"creat",da:1, b:"sdma",db:1, label:"the kidneys", title:"Check the kidneys",
+   steps:["Ask the vet for a urine test and a blood pressure reading.","Ask before giving any anti-inflammatory painkiller or switching food.","Repeat both markers in 4 to 6 weeks."]},
+  {id:"liver", a:"alt",da:1, b:"alp",db:1, label:"the liver", title:"Check the liver",
+   steps:["List every medicine, chew and supplement for the vet.","Ask whether a bile acids test makes sense.","Repeat both markers in 4 weeks."]},
+  {id:"thyroid", a:"t4",da:-1, b:"chol",db:1, label:"the thyroid", title:"Check the thyroid",
+   steps:["Ask the vet to add free T4 and TSH, since total T4 alone can mislead.","Weigh monthly, and note low energy or a thinning coat.","Repeat both markers in 6 weeks."]},
+  {id:"inflam", a:"crp",da:1, b:"glob",db:1, label:"ongoing inflammation", title:"Find the inflammation",
+   steps:["Start with teeth, ears and skin, the common hiding places.","Mention any recent vaccine, injury or infection.","Repeat both markers in 3 weeks."]},
+  {id:"heart", a:"bnp",da:1, b:"ctni",db:1, label:"the heart", title:"Check the heart",
+   steps:["Ask the vet to listen for a murmur and discuss a heart ultrasound.","Count breaths while asleep. Regularly over 30 a minute means call the vet.","Repeat both markers in 4 weeks."]},
+  {id:"loss", a:"alb",da:-1, b:"hct",db:-1, label:"slow blood or protein loss", title:"Look for blood or protein loss",
+   steps:["Bring a stool sample to check for parasites and hidden blood.","Ask the vet for a urine protein test.","Repeat both markers in 2 weeks."]}
+];
+for(const p of PAIRS){ p.ia=IX[p.a]; p.ib=IX[p.b]; }
+
+/* ---------- 2. The reader. Walks the visits in order. For each marker it predicts the next
+   result from earlier unflagged ones (normal model on the log scale, starting from the breed
+   average), then asks how surprising the real one is. Used by the dogs and the simulation. ---------- */
+function read(visits, extra, prior, z){
+  const n=M.map(()=>0), sum=M.map(()=>0), out=[];
+  visits.forEach((row,v)=>{
+    const cells=M.map((m,i)=>{
+      const pw=1/(m.g*m.g), dw=1/(m.w*m.w), prec=pw+n[i]*dw;
+      const mean=(prior[i]*pw+sum[i]*dw)/prec, sd=Math.sqrt(1/prec+m.w*m.w);
+      const score=(Math.log(row[i])-mean)/sd;
+      return {v:row[i], score, lo:Math.exp(mean-z*sd), hi:Math.exp(mean+z*sd),
+              own:Math.abs(score)>z, lab:row[i]<m.lo||row[i]>m.hi, pair:null};
+    });
+    const pairs=PAIRS.filter(p=>{
+      const a=cells[p.ia].score*p.da, b=cells[p.ib].score*p.db;
+      return a>1 && b>1 && (a+b)/Math.SQRT2>z;          // both lean the same way, and together they are surprising
+    });
+    for(const p of pairs){ cells[p.ia].pair=p; cells[p.ib].pair=p; }
+    cells.forEach((c,i)=>{                                // flagged results never become the new normal
+      if(c.own||c.pair) return;
+      n[i]++; sum[i]+=Math.log(c.v);
+      if(v===0) for(const e of extra){ n[i]++; sum[i]+=Math.log(e[i]); }
+    });
+    out.push({cells,pairs});
+  });
+  return out;
+}
+
+/* ---------- 3. Invented dogs ---------- */
+function rng(seed){ return ()=>{ seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return((t^t>>>14)>>>0)/4294967296; }; }
+const gauss=r=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(6.283185307*r());
+const steady=(seed,mult={})=>{ const r=rng(seed);          // a quiet dog: small wobble around a personal set point
+  const set=M.map(m=>m.mu*(mult[m.id]||1)*Math.exp(gauss(r)*m.g*.45));
+  return [0,1,2,3,4].map(()=>M.map((m,i)=>set[i]*Math.exp(gauss(r)*m.w*.5))); };
+function withValues(rows,map){ for(const k in map) map[k].forEach((x,v)=>rows[v][IX[k]]=x); return rows; }
+const GREY={creat:1.45,hct:1.2,t4:.6};
+const DOGS=[
+  {name:"Pepper", about:"Mixed breed, 14 kg", age:5, sel:"creat", mult:{},
+   rows:withValues(steady(11),{creat:[.75,.77,.85,1.07,1.31],sdma:[8.0,8.3,8.9,11.0,13.0]})},
+  {name:"Comet", about:"Greyhound, 31 kg", age:3, sel:"creat", mult:GREY,
+   rows:withValues(steady(23,GREY),{creat:[1.48,1.52,1.46,1.55,1.50],hct:[61.5,62.4,61.0,62.8,62.1],t4:[1.12,1.05,1.16,1.02,1.08]})},
+  {name:"Waffles", about:"Labrador mix, 29 kg", age:4, sel:"t4", mult:{},
+   rows:withValues(steady(37),{t4:[2.55,2.62,2.28,1.78,1.42],chol:[178,184,198,232,266],crp:[2.6,3.1,19.5,3.3,2.8]})}
+];
+function makeRandom(seed){
+  const r=rng(seed), set=M.map(m=>Math.log(m.mu)+gauss(r)*m.g);
+  const k=Math.floor(r()*(PAIRS.length+1)), p=PAIRS[k]||null;
+  const rows=[0,1,2,3,4].map(v=>M.map((m,i)=>Math.exp(set[i]+gauss(r)*m.w+slide(p,i,v)*m.w)));
+  return {name:"Mystery", about:"New dog on every click", age:4, sel:"creat", mult:{}, rows, planted:p, random:true};
+}
+// Planted illness: from visit 3 on, both linked markers slide by 1.3 wobbles a year.
+const slide=(p,i,v)=>!p||v<2?0:(i===p.ia?p.da:i===p.ib?p.db:0)*1.3*(v-1);
+let seed=Date.now()%1e6;
+DOGS.push(makeRandom(seed));
+for(const d of DOGS) d.orig=d.rows.map(r=>r.slice());
+
+/* ---------- 4. State and reading helpers ---------- */
+const CERT=[{z:1.96,t:"95%"},{z:2.576,t:"99%"},{z:3.291,t:"99.9%"}];
+const S={dog:0,visit:4,draws:1,cert:1,sel:IX.creat,frozen:null,revealed:false};
+const $=id=>document.getElementById(id);
+const fmt=(i,x)=>x.toFixed(M[i].d);
+const span=(i,c)=>fmt(i,c.lo)+" to "+fmt(i,c.hi);
+const list=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a.at(-1);
+const NUM=["No","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve"];
+const dog=()=>DOGS[S.dog];
+function readDog(d){
+  const prior=M.map(m=>Math.log(m.mu*(d.mult[m.id]||1)));
+  const extra=[.4,-.5].slice(0,S.draws-1).map(k=>M.map((m,i)=>d.orig[0][i]*Math.exp(k*m.w)));
+  return read(d.rows,extra,prior,CERT[S.cert].z);
+}
+function segment(id,items,get,set){
+  $(id).innerHTML=items.map((t,i)=>`<label><input type="radio" name="${id}" value="${i}" ${i===get()?"checked":""}>${t}</label>`).join("");
+  $(id).onchange=e=>{ set(+e.target.value); draw(); };
+}
+
+/* ---------- 5. Drawing ---------- */
+function drawDogs(){
+  $("dogs").innerHTML=DOGS.map((d,i)=>`<button data-i="${i}" aria-pressed="${i===S.dog}"><b>${d.random?"Mystery dog":d.name}</b><span>${d.about}</span></button>`).join("");
+}
+function verdict(d,now){
+  const labs=now.cells.filter(c=>c.lab).length, off=now.cells.filter(c=>c.own||c.pair).length;
+  const first=labs?`${NUM[labs]} result${labs>1?"s fall":" falls"} outside the lab range.`:"Every result is inside the lab range.";
+  let second;
+  if(now.pairs.length) second=`${d.name}'s own history <em>points at ${list(now.pairs.map(p=>p.label))}.</em>`;
+  else if(off) second=`Against ${d.name}'s own history, <em>${off===1?"one stands":NUM[off].toLowerCase()+" stand"} out.</em>`;
+  else second=labs?`For ${d.name}, <i>${labs===1?"that is":"those are"} normal.</i>`:`<i>Nothing has moved for ${d.name}, either.</i>`;
+  return first+" "+second;
+}
+function judge(d,c,i){
+  if(c.pair){ const o=c.pair.ia===i?c.pair.ib:c.pair.ia; return ["bad",(c.own?"Out, with ":"Leaning, with ")+M[o].name]; }
+  if(c.own) return ["bad","Out of own range"];
+  if(c.lab) return ["fine","Normal for "+d.name];
+  return ["","Steady"];
+}
+function strip(i,c){
+  const m=M[i], L=Math.log(m.lo), H=Math.log(m.hi);
+  const x=v=>Math.max(3,Math.min(97,22+56*(Math.log(v)-L)/(H-L)));
+  const bad=c.own||c.pair, a=x(c.lo), b=x(c.hi);
+  return `<svg viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">
+    <rect x="22" y="4" width="56" height="14" fill="var(--lab)"/><rect x="${a}" y="8" width="${b-a}" height="6" fill="var(--own-fill)"/>
+    <line x1="${x(c.v)}" x2="${x(c.v)}" y1="${bad?1:4}" y2="${bad?21:18}" stroke="var(${bad?"--flag":"--ink"})" stroke-width="${bad?4:3}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function drawRows(d,now){
+  const active=document.activeElement?.closest?.("#rows button")?.dataset.i;
+  $("rows").innerHTML=now.cells.map((c,i)=>{ const [k,t]=judge(d,c,i);
+    return `<li><button data-i="${i}" aria-pressed="${i===S.sel}"><span class="n">${M[i].name}</span><span>${fmt(i,c.v)} <span class="u">${M[i].unit}</span></span>${strip(i,c)}<span class="s ${k}">${t}</span></button></li>`; }).join("");
+  if(active!=null) $("rows").querySelector(`[data-i="${active}"]`)?.focus();
+}
+function domain(i,cells){
+  const m=M[i], lo=Math.min(m.lo,...cells.map(c=>Math.min(c.v,c.lo))), hi=Math.max(m.hi,...cells.map(c=>Math.max(c.v,c.hi)));
+  const pad=(hi-lo)*.1; return [Math.max(0,lo-pad),hi+pad];
+}
+let geo=null;
+function drawChart(d,res){
+  const i=S.sel, m=M[i], cells=res.slice(0,S.visit+1).map(r=>r.cells[i]);
+  const W=$("chart").clientWidth||560, H=innerWidth<=900?280:330, L=44, R=26, T=14, B=44;
+  const [y0,y1]=S.frozen||domain(i,cells);
+  const X=v=>L+34+(W-L-R-68)*v/4, Y=x=>T+(H-T-B)*(1-(x-y0)/(y1-y0));
+  geo={y0,y1,T,H,B,X,Y,W};
+  const step=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500].find(s=>(y1-y0)/s<=6)||1000;
+  let g="";
+  g+=`<rect x="${L}" width="${W-L-R}" y="${Y(m.hi)}" height="${Y(m.lo)-Y(m.hi)}" fill="var(--lab)" opacity=".75"/>`;
+  for(const e of [m.lo,m.hi]) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(e)}" y2="${Y(e)}" stroke="var(--lab-edge)" stroke-dasharray="5 4"/>`;
+  for(let t=Math.ceil(y0/step)*step;t<=y1;t+=step) g+=`<text x="${L-8}" y="${Y(t)+4}" text-anchor="end">${t.toFixed(step<.1?2:step<1?1:0)}</text>`;
+  for(let v=0;v<5;v++) g+=`<text x="${X(v)}" y="${H-B+20}" text-anchor="middle" ${v===S.visit?'style="font-weight:700;fill:var(--ink)"':""}>Visit ${v+1}</text><text x="${X(v)}" y="${H-B+36}" text-anchor="middle">age ${d.age+v}</text>`;
+  cells.forEach((c,v)=>{ const a=Y(c.hi), b=Y(c.lo), w=Math.min(54,(W-L-R)/7);
+    g+=`<rect x="${X(v)-w/2}" width="${w}" y="${a}" height="${b-a}" rx="4" fill="var(--own-fill)" fill-opacity=".8" stroke="var(--own)" stroke-opacity=".55"/>`; });
+  g+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${cells.map((c,v)=>X(v)+","+Y(c.v)).join(" ")}"/>`;
+  cells.forEach((c,v)=>{ const bad=c.own||c.pair, x=X(v), y=Y(c.v), last=v===S.visit;
+    g+=`<circle class="hit" data-v="${v}" cx="${x}" cy="${y}" r="20" tabindex="0" role="slider" aria-orientation="vertical" aria-label="${m.name}, visit ${v+1}" aria-valuemin="${fmt(i,y0)}" aria-valuemax="${fmt(i,y1)}" aria-valuenow="${fmt(i,c.v)}" aria-valuetext="${fmt(i,c.v)} ${m.unit}, ${judge(d,c,i)[1]}"/>
+      <circle class="ring" cx="${x}" cy="${y}" r="12"/>`;
+    g+=bad?`<path d="M${x} ${y-9}l9 9l-9 9l-9 -9z" fill="var(--flag)" stroke="#fff" stroke-width="2" pointer-events="none"/>`
+          :`<circle cx="${x}" cy="${y}" r="6.5" fill="var(--ink)" stroke="#fff" stroke-width="2" pointer-events="none"/>`;
+    if(last) g+=`<text class="val" x="${x}" y="${y-17}" text-anchor="middle" stroke="#fff" stroke-width="4" paint-order="stroke" pointer-events="none">${fmt(i,c.v)}</text>`; });
+  let svg=$("chart").querySelector("svg");
+  if(!svg){ $("chart").innerHTML=`<svg role="group"></svg><div class="tip" hidden></div>`; svg=$("chart").querySelector("svg"); wire(svg); }
+  const keep=document.activeElement?.dataset?.v;
+  const inChart=svg.contains(document.activeElement);
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.setAttribute("aria-label",`${m.name} over ${cells.length} yearly visits`); svg.innerHTML=g;
+  if(inChart&&keep!=null) svg.querySelector(`[data-v="${keep}"]`)?.focus();
+
+  const c=cells.at(-1), [k]=judge(d,c,i);
+  $("cname").textContent=`${d.name}'s ${/^[A-Z][a-z]/.test(m.name)?m.name.toLowerCase().replace(" t4"," T4").replace(" i"," I"):m.name}, ${m.unit}`;
+  $("ownkey").textContent=`Range predicted for ${d.name} from earlier visits`;
+  const why=S.visit===0&&!d.random&&Object.keys(d.mult).length?`With no history yet, the prediction starts from what is typical for ${d.about.split(",")[0].toLowerCase()}s.`
+    :S.visit===0?"With no history yet, the prediction is simply the spread of all healthy dogs.":"";
+  let txt=`The lab accepts ${fmt(i,m.lo)} to ${fmt(i,m.hi)}. From earlier results, ${d.name} was expected to land at ${span(i,c)}, and came in at ${fmt(i,c.v)}.`;
+  if(S.visit===0) txt=`The lab accepts ${fmt(i,m.lo)} to ${fmt(i,m.hi)}. ${d.name} was expected at ${span(i,c)}, and came in at ${fmt(i,c.v)}.`;
+  if(c.pair&&!c.own) txt+=` That is still inside the prediction, but ${M[c.pair.ia===i?c.pair.ib:c.pair.ia].name} is leaning too, and together they are hard to put down to chance.`;
+  else if(c.own) txt+=` Flagged, so this result is kept out of future predictions.`;
+  else if(k==="fine") txt+=` A lab report would mark this abnormal.`;
+  $("reading").textContent=txt+(why?" "+why:"");
+}
+function showTip(v){
+  const tip=$("chart").querySelector(".tip"); if(v==null){ tip.hidden=true; return; }
+  const c=readDog(dog())[v].cells[S.sel], i=S.sel;
+  tip.innerHTML=`<b>${fmt(i,c.v)} ${M[i].unit}</b><br>Predicted ${span(i,c)}`;
+  tip.style.left=Math.max(82,Math.min(geo.W-82,geo.X(v)))+"px"; tip.style.top=geo.Y(c.v)+"px"; tip.hidden=false;
+}
+function setValue(v,x){
+  const m=M[S.sel], unit=10**-m.d;
+  dog().rows[v][S.sel]=Math.max(unit,m.mu*.15,Math.min(m.mu*8,Math.round(x/unit)*unit)); draw(true);
+}
+function wire(svg){
+  let drag=null;
+  svg.addEventListener("pointerdown",e=>{ const h=e.target.closest(".hit"); if(!h) return;
+    const r=svg.getBoundingClientRect(); drag={v:+h.dataset.v, off:e.clientY-r.top-geo.Y(dog().rows[+h.dataset.v][S.sel])};
+    S.frozen=[geo.y0,geo.y1]; svg.setPointerCapture(e.pointerId); h.focus({focusVisible:false}); e.preventDefault(); });
+  svg.addEventListener("pointermove",e=>{
+    if(!drag){ showTip(e.target.closest(".hit")?.dataset.v??null); return; }
+    const y=e.clientY-svg.getBoundingClientRect().top-drag.off, p=1-(y-geo.T)/(geo.H-geo.T-geo.B);
+    setValue(drag.v,geo.y0+Math.max(0,Math.min(1,p))*(geo.y1-geo.y0)); showTip(drag.v); });
+  const end=()=>{ if(!drag) return; drag=null; S.frozen=null; showTip(null); draw(); };
+  svg.addEventListener("pointerup",end); svg.addEventListener("pointercancel",end);
+  svg.addEventListener("pointerleave",()=>{ if(!drag) showTip(null); });
+  svg.addEventListener("keydown",e=>{ const h=e.target.closest(".hit"), k={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key]; if(!h||!k) return;
+    e.preventDefault(); const v=+h.dataset.v, m=M[S.sel]; setValue(v,dog().rows[v][S.sel]+k*Math.max(10**-m.d,m.mu*.02)); });
+}
+function drawFirst(d,res){
+  const seen=res.slice(0,S.visit+1), f=t=>{ const v=seen.findIndex(t); return v<0?"Not so far":"Visit "+(v+1); };
+  $("first").innerHTML=[["Lab range first flagged",f(r=>r.cells.some(c=>c.lab))],["Own range first flagged",f(r=>r.cells.some(c=>c.own))],["Linked pair first flagged",f(r=>r.pairs.length)]]
+    .map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
+}
+function drawPlan(d,res){
+  const now=res[S.visit], cards=[], base=i=>fmt(i,Math.sqrt(now.cells[i].lo*now.cells[i].hi));
+  for(const p of now.pairs){
+    const say=i=>`${M[i].name} is ${fmt(i,now.cells[i].v)} where about ${base(i)} was expected`;
+    cards.push(`<div class="card act"><h3>${p.title}</h3><p>${say(p.ia)}, and ${say(p.ib)}.</p><ul>${p.steps.map(s=>`<li>${s}</li>`).join("")}</ul></div>`);
+  }
+  now.cells.forEach((c,i)=>{ if(c.own&&!c.pair) cards.push(`<div class="card"><h3>Recheck ${M[i].name} before worrying</h3><p>${fmt(i,c.v)} is outside the ${span(i,c)} predicted for ${d.name}, but its partner marker has not clearly moved with it. One odd result is often a one-off.</p><ul><li>Repeat this one marker in 3 to 4 weeks.</li><li>If it comes back out of range, book the vet.</li></ul></div>`); });
+  const fine=now.cells.map((c,i)=>c.lab&&!c.own&&!c.pair?M[i].name:null).filter(Boolean);
+  if(fine.length) cards.push(`<div class="card"><h3>Tell the vet: ${list(fine)} ${fine.length>1?"are":"is"} normal for ${d.name}</h3><p>Outside the lab range, inside the range predicted ${Object.keys(d.mult).length?"from this breed and these past results":"from past results"}.</p><ul><li>Keep a copy of this history for any new clinic.</li><li>No extra tests on the strength of this alone.</li></ul></div>`);
+  if(!now.pairs.length) cards.push(`<div class="card"><h3>Carry on as you are</h3><p>No linked pair of markers is moving together.</p><ul><li>Same food, same walks.</li><li>Next full panel in 12 months, so the prediction gets tighter.</li></ul></div>`);
+  $("plantitle").textContent=`What ${d.name}'s owner does next`; $("plan").innerHTML=cards.join("");
+}
+
+/* ---------- 6. Simulation: same read() on 2,000 dogs whose truth we know ---------- */
+const simCache={};
+function simulate(draws,z){
+  const key=draws+"/"+z; if(simCache[key]) return simCache[key];
+  const r=rng(2024), prior=M.map(m=>Math.log(m.mu)), hit=[0,0,0], alarm=[0,0,0], N=1000;
+  for(let k=0;k<2*N;k++){
+    const p=k<N?null:PAIRS[k%PAIRS.length], set=M.map(m=>Math.log(m.mu)+gauss(r)*m.g);
+    const take=v=>M.map((m,i)=>Math.exp(set[i]+(gauss(r)+slide(p,i,v))*m.w));
+    const rows=[0,1,2,3,4].map(take), more=[take(0),take(0)].slice(0,draws-1), res=read(rows,more,prior,z);
+    if(!p){ [x=>x.cells.some(c=>c.lab),x=>x.cells.some(c=>c.own),x=>x.pairs.length].forEach((t,j)=>{ if(res.some(t)) alarm[j]++; }); }
+    else{ const late=res.slice(2), on=f=>x=>x.cells[p.ia][f]||x.cells[p.ib][f];
+      [on("lab"),on("own"),x=>x.pairs.includes(p)].forEach((t,j)=>{ if(late.some(t)) hit[j]++; }); }
+  }
+  return simCache[key]={hit:hit.map(x=>x/N),alarm:alarm.map(x=>x/N)};
+}
+function drawSim(){
+  const c=CERT[S.cert], s=simulate(S.draws,c.z), names=["Lab range (95%)","Own range","Linked pairs"];
+  const bars=a=>a.map((x,j)=>`<div class="meter"><span>${names[j]}</span><div class="track"><div class="fill" style="width:${x*82}%"></div><b>${Math.round(x*100)}%</b></div></div>`).join("");
+  const miss=1-[.95,.99,.999][S.cert], exp=62*miss;
+  $("sim").innerHTML=`<div><h3>Sliding dogs caught by visit 5, on the right marker</h3>${bars(s.hit)}</div><div class="alarm"><h3>Healthy dogs flagged at least once in five years</h3>${bars(s.alarm)}</div>
+    <p class="simnote">A bigger panel makes false flags more common. At ${c.t} certainty, a healthy dog with 62 independent markers should still expect about ${exp<1?exp.toFixed(2):exp.toFixed(1)} false flags per panel. Asking for two linked markers to move together is what keeps the list short.</p>`;
+}
+
+/* ---------- 7. Wiring ---------- */
+function draw(quick){
+  const d=dog(), res=readDog(d), now=res[S.visit];
+  $("verdict").innerHTML=verdict(d,now);
+  drawChart(d,res); drawRows(d,now); drawFirst(d,res); drawPlan(d,res);
+  $("undo").hidden=!d.rows.some((r,v)=>r.some((x,i)=>x!==d.orig[v][i]));
+  $("reveal").hidden=!d.random;
+  $("reveal").textContent=!S.revealed?"What was planted?":d.planted?`Planted: ${d.planted.label}, from visit 3`:"Planted: nothing, a healthy dog";
+  if(quick!==true) drawSim();
+}
+$("dogs").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; const i=+b.dataset.i;
+  if(DOGS[i].random&&S.dog===i){ const d=DOGS[i]=makeRandom(++seed); d.orig=d.rows.map(r=>r.slice()); }
+  S.dog=i; S.revealed=false; S.sel=IX[DOGS[i].sel];
+  if(DOGS[i].random){ const c=readDog(DOGS[i])[S.visit].cells, worst=c.reduce((a,x,j)=>Math.abs(x.score)>Math.abs(c[a].score)?j:a,0); S.sel=worst; }
+  drawDogs(); $("dogs").children[i].focus(); draw(); };
+$("rows").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; S.sel=+b.dataset.i; draw(true);
+  if(innerWidth<=900) $("chartcol").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"}); };
+$("undo").onclick=()=>{ const d=dog(); d.rows=d.orig.map(r=>r.slice()); draw(); };
+$("reveal").onclick=()=>{ S.revealed=true; draw(true); };
+segment("visit",["1","2","3","4","5"],()=>S.visit,v=>S.visit=v);
+segment("draws",["1","2","3"],()=>S.draws-1,v=>S.draws=v+1);
+segment("sure",CERT.map(c=>c.t),()=>S.cert,v=>S.cert=v);
+addEventListener("resize",()=>draw(true));
+drawDogs(); draw();
+</script>
+</body>
+</html>

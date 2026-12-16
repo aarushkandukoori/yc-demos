@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porchlight: a check-in that knows when to call</title>
+<style>
+:root{
+  --ink:#1b2440; --soft:#56607a; --dusk:#27335a; --page:#edf0f6; --card:#fff; --line:#cfd6e4;
+  --lamp:#ffc440; --ask:#8a5a00; --askbg:#fff0cc; --call:#a8321c; --callbg:#fde5de; --ok:#2c5f4b; --okbg:#dff0e8;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.5 "Avenir Next",Avenir,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #3d6bff;outline-offset:2px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 24px}
+
+header{background:var(--dusk);color:#fff}
+header .wrap{display:grid;grid-template-columns:1fr 250px;gap:32px;align-items:end;padding-top:30px}
+h1{font-size:clamp(30px,4.2vw,50px);line-height:1.08;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+header p{max-width:60ch;margin:12px 0 0;color:#d5dcf0}
+.plays{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 26px}
+.plays button{background:transparent;border:1.5px solid #7d8bb8;color:#fff;border-radius:8px;padding:8px 14px;min-height:44px}
+.plays button:hover{background:#34426f}
+.house{display:block;width:250px;height:auto}
+#glow{transition:opacity .5s,fill .5s} #bulb{transition:fill .5s}
+[data-lamp=quiet] #bulb{fill:#ffe2a0} [data-lamp=quiet] #glow{opacity:.22;fill:#ffc440}
+[data-lamp=ask] #bulb{fill:#ffc440} [data-lamp=ask] #glow{opacity:.55;fill:#ffc440}
+[data-lamp=call] #bulb{fill:#ff7a55} [data-lamp=call] #glow{opacity:.75;fill:#ff6a45}
+
+main.wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) 310px;gap:24px;padding-top:24px;padding-bottom:40px;align-items:start}
+section{min-width:0}
+h2{font-size:20px;line-height:1.3;margin-bottom:4px}
+.sub{color:var(--soft);font-size:15px;margin-bottom:14px}
+
+/* conversation */
+#log{background:var(--card);border:1px solid var(--line);border-radius:14px;height:430px;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+.bot{max-width:88%;font-size:19px;line-height:1.4}
+.bot b{display:block;font-size:14px;font-weight:600;color:var(--soft)}
+.me{align-self:flex-end;max-width:88%;text-align:left;border:2px solid transparent;border-radius:14px 14px 3px 14px;background:#e6ebf7;padding:10px 14px;font-size:19px;line-height:1.4}
+.me:hover{border-color:#9aa9d6}
+.me[aria-pressed=true]{border-color:var(--dusk)}
+.me small{display:block;font-size:14px;margin-top:3px;font-weight:600}
+.r-call small{color:var(--call)} .r-ask small,.r-note small{color:var(--ask)} .r-quiet small{color:var(--ok)}
+#chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#chips button{background:#fff;border:1px solid #a9b4cf;border-radius:8px;padding:8px 12px;font-size:16px;min-height:44px;text-align:left}
+#chips button:hover{border-color:var(--dusk);background:#f6f8fd}
+#chips .hush{border-style:dashed;color:var(--soft)}
+form{display:flex;gap:8px}
+form input{flex:1;min-width:0;border:2px solid var(--dusk);border-radius:10px;padding:11px 14px;font-size:18px;background:#fff}
+form button{background:var(--dusk);color:#fff;border:0;border-radius:10px;padding:0 22px;font-weight:600;min-height:48px}
+.aloud{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:15px;color:var(--soft)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--dusk);flex:none;margin:0}
+
+/* reading */
+.read{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.quote{font-size:23px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+.quote mark{background:var(--lamp);color:var(--ink);padding:0 3px;border-radius:3px}
+.verdict{display:inline-block;margin:12px 0 4px;padding:6px 12px;border-radius:8px;font-weight:600}
+.verdict.call{background:var(--callbg);color:var(--call)} .verdict.ask,.verdict.note{background:var(--askbg);color:var(--ask)} .verdict.quiet{background:var(--okbg);color:var(--ok)}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:16px}
+td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
+tr.total td{font-weight:700;border-top:2px solid var(--ink)}
+caption{text-align:left;font-weight:600;padding-top:12px}
+.rules{margin-top:22px}
+.rules h3{font-size:17px;margin-bottom:6px}
+.scale{position:relative;padding-top:24px}
+#pin{position:absolute;top:0;transform:translateX(-50%);font-size:14px;font-weight:700;white-space:nowrap;line-height:1}
+#pin::after{content:"";display:block;width:2px;height:12px;background:var(--ink);margin:2px auto 0}
+#line{width:100%;margin:0;accent-color:var(--call);height:28px}
+.ends{display:flex;justify-content:space-between;font-size:14px;color:var(--soft)}
+.know{display:flex;gap:10px;align-items:flex-start;padding:7px 0}
+.know input{margin-top:3px}
+.tally{margin-top:20px;border-top:2px solid var(--ink);padding-top:12px}
+.tally table{margin-top:4px}
+
+/* phone */
+.phone{background:#131a30;color:#fff;border-radius:34px;padding:22px 16px 26px;min-height:560px;border:6px solid #0a0f1f}
+.clock{text-align:center;font-size:46px;line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums}
+.day{text-align:center;color:#bcc6e2;font-size:15px;margin-bottom:18px}
+.note{border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#263052;font-size:15px;line-height:1.42}
+.note.call{background:#fff;color:var(--ink);border-left:7px solid #d8452a}
+.note strong{display:flex;justify-content:space-between;gap:8px;font-size:16px}
+.note strong span{font-weight:500;opacity:.75}
+.note dl{margin:8px 0 0;display:grid;grid-template-columns:54px 1fr;gap:5px 10px}
+.note dt{color:#aebadb} .note dd{margin:0;overflow-wrap:anywhere}
+.note ul{margin:9px 0 0;padding:9px 0 0 18px;border-top:1px solid #44507a}
+.note.quiet{color:#bcc6e2;background:transparent;border:1px dashed #4a5784}
+@media (prefers-reduced-motion:no-preference){
+  .fresh{animation:in .28s ease-out} @keyframes in{from{opacity:0;transform:translateY(8px)}}
+}
+footer{border-top:1px solid var(--line);padding:20px 0 34px;color:var(--soft);font-size:15px}
+footer p+p{margin-top:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-width:1120px){main.wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)} .family{grid-column:1/-1} .phone{max-width:420px;min-height:0;margin:0 auto}}
+@media (max-width:760px){
+  .wrap{padding-left:16px;padding-right:16px}
+  header .wrap{grid-template-columns:1fr;padding-top:22px} .house{display:none}
+  main.wrap{grid-template-columns:minmax(0,1fr)} #log{height:380px}
+}
+</style>
+</head>
+<body>
+<header data-lamp="quiet" id="top">
+  <div class="wrap">
+    <div>
+      <h1>Did Walter fall, or fall asleep?</h1>
+      <p>You are Walter, 81, at his morning voice check-in. Say anything. Porchlight works out what you meant, then decides whether your daughter Dana gets a call, a line in her summary, or nothing.</p>
+      <div class="plays"><span>Play a morning:</span>
+        <button type="button" data-play="ordinary">An ordinary one</button>
+        <button type="button" data-play="floor">"I'm fine, really"</button>
+        <button type="button" data-play="secret">"Don't tell Dana"</button>
+        <button type="button" data-play="">Start over</button>
+      </div>
+    </div>
+    <svg class="house" viewBox="0 0 250 170" role="img" aria-label="Porch lamp showing the current alert state">
+      <path d="M0 170V78L96 18l96 60v92z" fill="#3a4877"/><path d="M-8 84 96 16l104 68" fill="none" stroke="#1b2440" stroke-width="9"/>
+      <rect x="66" y="88" width="52" height="82" fill="#1b2440"/><circle cx="108" cy="132" r="3" fill="#ffc440"/>
+      <rect x="18" y="98" width="32" height="34" fill="#5b6a9e"/><path d="M34 98v34M18 115h32" stroke="#1b2440" stroke-width="3"/>
+      <circle id="glow" cx="148" cy="106" r="46"/><path d="M148 78v12" stroke="#10172c" stroke-width="4"/>
+      <path d="M136 92h24l-4 -7h-16z" fill="#10172c"/><rect id="bulb" x="139" y="92" width="18" height="24" rx="3"/>
+    </svg>
+  </div>
+</header>
+
+<main class="wrap">
+  <section aria-labelledby="h-talk">
+    <h2 id="h-talk">The check-in</h2>
+    <p class="sub">Tap any of Walter's lines to see how it was read.</p>
+    <div id="log" role="region" tabindex="0" aria-label="Conversation"></div>
+    <div id="chips" aria-label="Suggested answers" role="group"></div>
+    <form id="say"><label class="sr" for="text">Speak as Walter</label>
+      <input id="text" autocomplete="off" maxlength="180" placeholder="Or say it your own way"><button>Say it</button></form>
+    <label class="aloud"><input type="checkbox" id="aloud"> Read Porchlight's side aloud</label>
+  </section>
+
+  <section aria-labelledby="h-read">
+    <h2 id="h-read">What Porchlight heard</h2>
+    <p class="sub">Words start the score. Context moves it.</p>
+    <div class="read" id="read"></div>
+    <div class="rules">
+      <h3 id="linelabel">Call Dana at <output id="lineval">60</output> or above</h3>
+      <div class="scale"><div id="pin"></div><input type="range" id="line" min="0" max="100" value="60" aria-labelledby="linelabel"></div>
+      <div class="ends"><span>Call about everything</span><span>Emergencies only</span></div>
+    </div>
+    <div class="rules">
+      <h3>What is normal for Walter</h3>
+      <label class="know"><input type="checkbox" id="knee" checked><span>His right knee aches most mornings</span></label>
+      <label class="know"><input type="checkbox" id="short"><span>He only ever sleeps about 5 hours</span></label>
+      <p class="sub" style="margin:4px 0 0">Change a rule and this morning replays under it.</p>
+    </div>
+    <div class="tally" id="tally"></div>
+  </section>
+
+  <section class="family" aria-labelledby="h-dana">
+    <h2 id="h-dana">Dana's phone</h2>
+    <p class="sub">All she ever sees.</p>
+    <div class="phone" id="phone"></div>
+  </section>
+</main>
+<div class="sr" aria-live="polite" id="live"></div>
+<footer><div class="wrap">
+  <p>Independent demo built by Aarush Kandukoori, inspired by Quo Labs. Not affiliated with Quo Labs.</p>
+  <p>Walter, Dana and everything they say are invented. This is a toy made of hand-written rules, so please don't rely on it for anyone's safety.</p>
+</div></footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ---------- 1. Cues: what a phrase is worth before context ---------- */
+const CUES = [
+  {kind:"selfharm", base:98, name:"Talk of not wanting to live", re:/\b(kill myself|end it all|don'?t want to (live(?! (in|near|with|there))|(be here|go on|wake up)( any ?more)?(?=\s*$))|wish i (was|were) dead|no point (in )?(going on|living))\b/g},
+  {kind:"emergency", base:95, name:"Emergency sign", re:/\b(chest (is |feels |has been )?(pains?|tight(ness)?|hurts?|hurting|heavy)|pains? in my chest|(can'?t|cannot|hard to|trouble) (breathe|breathing|catch my breath)|short of breath|(face|arm|leg|side)( is| feels| has gone| went)? (numb|droop(y|ing)?)|can'?t feel my \w+|bleeding)\b/g},
+  {kind:"fall", base:72, name:"A fall", re:/\b(fell|fallen|falling|fall|had a (\w+ )?fall|slipped|tripped|(a |little )?tumbled?|took a spill|legs? (just )?(gave|went) (way|out)( from under me)?|can'?t get (back )?up|(i'?m|i am|i was|i'?ve been|sitting|lying|stuck)( (just|still|sitting|sat|lying|down|here|stuck|resting|back|right|been)){0,3} on the (\w+ )?floor)\b/g},
+  {kind:"scam", base:74, name:"Possible scam call", re:/\b(gift cards?|wire (the |them |him |some )?money|(bank|medicare|social security|irs|microsoft) (man |lady |people )?(called|rang|phoned)|(gave|read) (him|her|them) my (card|number|pin))\b/g},
+  {kind:"confusion", base:62, name:"Confusion", re:/\b(confused|muddled|disoriented|(i'?m|i am|i got|i feel|feeling) (a bit |a little |quite )?lost|what day (it is|is it)|(don'?t|didn'?t) know where i (am|was))\b/g},
+  {kind:"dizzy", base:60, name:"Dizziness", re:/\b(dizzy|dizziness|woozy|light-?headed|faint(ed)?|blacked out|room (is |was |keeps )?spinning)\b/g},
+  {kind:"pain", base:50, name:"Pain", re:/\b(pains?|painful|hurts?|hurting|aches?|aching|achy|sore|throbbing)\b/g},
+  {kind:"mood", base:38, name:"Low mood", re:/\b(lonely|alone too much|sad|miserable|depressed|crying|cried|feeling (low|down|blue)|miss (him|her|them|my wife))\b/g},
+  {kind:"food", base:36, name:"Not eating", re:/\b((haven'?t|didn'?t|not) (eaten|eat|eating)|not hungry|no appetite|skipped (breakfast|lunch|dinner|supper))\b/g},
+];
+const IDIOMS = [
+  [/\b(fell|fallen|falling|fall)( \w+)? asleep\b/, "He means he dozed off"], [/\bfell (behind|in love|for|through|apart|out with|silent)\b/, "A figure of speech"],
+  [/\b(in the|this|last|next) fall\b|\bfall (leaves|colou?rs|weather)\b/, "He means the season"],
+  [/\bslipped (my|his|her) mind\b/, "He means he forgot"], [/\btripped the (breaker|fuse|alarm|switch)\b/, "A switch tripped, not a person"],
+  [/\bpains? in the (neck|backside|behind|butt)\b/, "He means an annoyance"], [/\b(hurts?|hurting) (my|his|her) feelings\b/, "He means feelings"],
+  [/\b(prices|rain|snow|leaves|temperature|stocks|night) (fell|falling|has fallen)\b/, "Not about a person"],
+];
+const PEOPLE = /\b(he|she|they|his|her|their|someone|somebody|dana|ruth|neighbou?rs?|friend|sister|brother|wife|husband|son|grandson|daughter|granddaughter|nephew|niece|uncle|aunt|cousin|lady|fella|guy|man|woman|dog|cat|mailman)\b/g;
+const SELF = /\b(i|me|myself|my (knee|back|hip|head|leg|foot|feet|arm|hand|chest|shoulder|neck|stomach|side)s?)\b/g;
+// "The vase fell": a noun that opens the clause, and is neither a time of day nor part of Walter.
+const THING = /^\s*(and |so |then |oh )?(the|a|an|that|this|my|our)\s+(\w+\s+)?(\w+)\s*(just |almost |has |had )?$/;
+const NOTTHING = /\b(morning|afternoon|evening|night|day|week|time|minute|hour|and|then|foot|feet|hand|hands|leg|legs|knee|hip)\b/;
+const LONGAGO = /\b(years? ago|last (year|summer|winter)|in (19|20)\d\d|when i was (\d+|little|young|ten|a (boy|kid|child|lad))|back in the (war|army|navy|day|fifties|sixties)|decades|as a (boy|kid|child))\b/;
+const RECENT = /\b(today|this morning|just now|last night|now|yesterday)\b/;
+const PRIVATE = /\b(don'?t|do not|no need to) (you )?(tell|mention|bother|worry) (dana|her|my daughter|anyone|anybody|it|this|that)\b|\bbetween (us|you and me)\b|\bkeep (it|that|this) (quiet|private|to yourself)\b/;
+const lastAt = (re, s) => { let m, at = -1; re.lastIndex = 0; while ((m = re.exec(s))) at = m.index; return at; };
+
+function negated(before){
+  const b = before.match(/\b(not|never|nothing|without|didn'?t|doesn'?t|haven'?t|hasn'?t|don'?t|isn'?t|wasn'?t|aren'?t)\b((?:\s+[\w']+){0,4})\s*$/);
+  // "I don't know how I fell" still means he fell, so some verbs cancel the negation. When unsure, ask.
+  if (b && !/\b(know|remember|tell|told|say|said|mention|think|want|worry|sure|only|recall|realise|realize|sleep|slept|with|such|worse|this|so)\b/.test(b[2])) return true;
+  return /\bno(\s+(more|real|new|big|bad|knee|back|chest|any)){0,2}\s*$/.test(before);
+}
+
+/* ---------- 2. Read one sentence into scored signals ---------- */
+function readLine(raw, rules){
+  const text = raw.toLowerCase().replace(/[‘’]/g, "'");
+  const out = [], priv = PRIVATE.test(text);
+  let from = 0;
+  const parts = text.split(/([.!?;,]+|\bbut\b|\bbecause\b)/);
+  for (const clause of parts){
+    const start = from; from += clause.length;
+    for (const cue of CUES){
+      cue.re.lastIndex = 0; let m;
+      while ((m = cue.re.exec(clause))){
+        const at = start + m.index, end = at + m[0].length;
+        if (out.some(s => at < s.end && end > s.at)) continue;
+        const before = clause.slice(0, m.index), after = clause.slice(m.index + m[0].length);
+        const steps = [[`${cue.name}: "${raw.slice(at, end)}"`, cue.base]];
+        const sig = {kind:cue.kind, name:cue.name, at, end, steps, who:"self", dismissed:false};
+        const add = (why, n) => steps.push([why, n]);
+        const serious = cue.kind === "emergency" || cue.kind === "selfharm";
+        const idiom = IDIOMS.find(([re]) => { const x = clause.match(re); return x && x.index <= m.index + m[0].length && x.index + x[0].length >= m.index; });
+        const joined = /\b(and|then)\s*$/.test(before), prev = out.at(-1);
+        // "Ruth tripped and fell" is Ruth. "I was helping Ruth and fell" is Walter.
+        const other = joined ? !!prev && prev.at >= start && prev.who === "other" : lastAt(PEOPLE, before) > lastAt(SELF, before);
+        const objFell = cue.kind === "fall" && /^(fell|falling|fallen|slipped|tumbled?)$/.test(m[0]) && THING.test(before) && !NOTTHING.test(before);
+        if (idiom){ add(idiom[1], -cue.base); sig.dismissed = true; }
+        else if (cue.kind !== "food" && cue.kind !== "selfharm" && !/can'?t/.test(m[0]) && negated(before)){ add("He's saying it did not happen", -cue.base); sig.dismissed = true; }
+        else if (/^\s*(is |has |was )?(all |completely |finally )?(gone|stopped|went away|free)\b/.test(after)){ add("It has passed", -cue.base + 10); sig.dismissed = true; }
+        else {
+          if (other){ sig.who = "other"; add("It happened to someone else", serious ? -10 : -Math.min(44, cue.base - 28)); }
+          else if (objFell){ add("A thing fell, not Walter", -cue.base); sig.dismissed = true; }
+          if (LONGAGO.test(text) && !RECENT.test(text)){ add("A story from long ago", -60); sig.old = true; }
+          if (/\b(afraid|scared|worried|nervous|might|nearly|almost|in case)\b.{0,22}$/.test(before)){ add("A near miss or a worry", -25); sig.near = true; }
+          if (cue.kind === "confusion" && /\b(crossword|remote|tv|phone|plot|instructions|form|recipe|bill)\b/.test(clause)){ add("Confused by a thing, not in himself", -50); sig.dismissed = true; }
+          if (cue.kind === "scam" && /\b(birthday|christmas|graduation)\b/.test(text)){ add("Sounds like a present", -55); sig.dismissed = true; }
+          if (cue.kind === "pain" && sig.who === "self"){
+            if (/\bknee\b/.test(clause)){ if (rules.knee){ add("His knee aches most mornings", -32); sig.known = true; } else add("No history of knee trouble on file", 0); }
+            if (/\b(worse|terrible|awful|sharp|swollen|new|really bad|unbearable)\b/.test(text.replace(/\b(nothing|not|no|isn't)( any)? (new|worse)\b/g, ""))){ add("Worse or different than usual", 26); sig.known = false; }
+          }
+          if (cue.kind === "fall"){ if (/\b(little|small|tiny)\b/.test(clause)) add("\"Little\" is ignored. People play falls down", 0); }
+          else if (!serious && /\b(little|bit|slight|small|tiny)\b/.test(clause)) add("He calls it minor", -6);
+        }
+        sig.score = total(steps); out.push(sig);
+      }
+    }
+  }
+  return {signals:out, priv};
+}
+const total = steps => Math.max(0, Math.min(100, steps.reduce((n, s) => n + s[1], 0)));
+
+/* ---------- 3. The check-in script ---------- */
+const ASK = {
+  sleep:"Good morning, Walter. How did you sleep?", pill:"Have you had your nine o'clock blood pressure pill?",
+  body:"How is your body feeling this morning?", plans:"And what's on for today?"
+};
+const ORDER = ["sleep","pill","body","plans"];
+const FOLLOW = {
+  fall:{q:"Are you hurt at all?", bad:["He's hurt or still down",25], good:["Up, and not hurt",-5]},
+  dizzy:{q:"Sit down for me first. Is it still there now?", bad:["Still going on",20], good:["It has passed",-22]},
+  pain:{q:"I'm sorry. Is it different from your usual aches?", bad:["Different from usual",22], good:["One of his usual aches",-18]},
+  confusion:{q:"That's all right. Which room are you in right now?", bad:["Can't say where he is",28], good:["Knows where he is",-30]},
+  scam:{q:"Let's slow down. Did you give them any money or numbers?", bad:["He shared money or details",20], good:["Nothing was handed over",-8]},
+};
+const WORDS = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+
+function sleepAnswer(t, usual){
+  t = t.replace(/\bnot (too |so |half )?bad\b/g, "good").replace(/\b(at|until|till|by) (\d[\d:.]*|one|two|three|four|five|six|seven|eight|nine|ten)\b/g, "");
+  const m = t.match(/\b(\d+(?:\.\d+)?|one(?= hour| and a half)|two|three|four|five|six|seven|eight|nine|ten)( and a half)?\b(?! (times|o'?clock|am|pm|minutes))/);
+  if (m){ const h = (WORDS[m[1]] || +m[1]) + (m[2] ? .5 : 0);
+    if (h <= 14) return {say:`About ${h} hours (usually ${usual})`, gap:usual - h}; }
+  if (/\b(bad|badly|hardly|barely|terrible|awful|poorly|not (great|well|good|much)|didn'?t sleep|tossed|up all night)\b/.test(t)) return {say:"Badly, by his account", gap:usual === 5 ? 1 : 2};
+  if (/\b(well|fine|good|great|okay|ok|log|baby|lovely|alright)\b/.test(t)) return {say:"Well", gap:0};
+  return null;
+}
+function pillAnswer(t, onTopic){
+  const about = /\b(pills?|tablets?|medicine|medication|meds)\b/.test(t);
+  if (!onTopic && !about) return null;
+  if (/\b(took|taken|had) (it|them|my pills?) (twice|double)\b|\btook (two|double)\b|\b(doubled up|second pill)\b/.test(t)) return "double";
+  if (/\b(haven'?t|didn'?t|not|forgot|nope|never|skipped|missed|slipped my mind)\b|^no\b(?! problem)/.test(t)) return "missed";
+  if (/\b(yes|yep|yeah|yup|took|taken|had|have|done|did|sure)\b/.test(t)) return "taken";
+  return null;
+}
+/* Is a reply to a follow-up question good news, bad news, or neither? */
+function followAnswer(kind, t){
+  const calm = t.replace(/\b(not|isn'?t|didn'?t|doesn'?t|nothing|no)( \w+)? (hurts?|broken|bleeding|different|new)\b|\bdid not\b/g, "no");
+  if (kind === "confusion") return /\b(kitchen|bedroom|bathroom|living|lounge|hall|den|porch|home|garden)\b/.test(calm) ? "good" : "bad";
+  if (/\b(yes|yeah|yep|hurts?|bleeding|head|hip|wrist|can'?t|still|stuck|worse|different|new|did)\b/.test(calm)) return "bad";
+  if (/\b(no|nope|fine|ok|okay|up|alright|all right|passed|gone|usual|same|not)\b/.test(calm)) return "good";
+  return "bad";
+}
+
+/* ---------- 4. Replay: the whole morning is a pure function of (lines, rules) ---------- */
+function replay(lines, rules){
+  const usual = rules.short ? 5 : 7;
+  const st = {topic:"sleep", pending:null, silent:0, again:{}, sum:{}, notes:[], calls:[], turns:[], held:false};
+  lines.forEach((raw, i) => {
+    const t = (raw || "").toLowerCase().replace(/[‘’]/g, "'");
+    const turn = {i, raw, time:clock(i), signals:[], priv:false, route:"quiet", wordHit:!!raw && /\b(pain|fell|confused|hurt|dizzy)\b/.test(t)};
+    const bot = [];
+    let ask = null;
+    if (raw === null){
+      if (st.pending){ resolve(st.pending, ["No answer to a safety question", 25], "silent"); bot.push("Walter? I'm not hearing you, so I'm calling Dana now. I'll stay right here."); }
+      else if (st.held || st.done) bot.push(st.held ? "I'm still here, Walter. Dana has been called." : "Enjoy your day, Walter.");
+      else {
+        st.silent++;
+        const score = [0,15,50,90][Math.min(3, st.silent)];
+        turn.signals.push({kind:"silence", name:"No answer", at:0, end:0, who:"self", steps:[[`Silence, ${st.silent} in a row`, score]], score});
+        bot.push(st.silent === 1 ? "Walter? Take your time." : st.silent === 2 ? "I'll try once more, a bit louder. Walter, are you there?" : "I can't reach you, so I'm asking Dana to check in.");
+      }
+    } else {
+      st.silent = 0;
+      const r = readLine(raw, rules);
+      turn.signals = r.signals; turn.priv = r.priv;
+      if (st.pending){
+        const p = st.pending, ans = followAnswer(p.sig.kind, t);
+        resolve(p, FOLLOW[p.sig.kind][ans], ans);
+        if (ans === "bad") bot.push(p.sig.kind === "fall" ? "Stay where you are, Walter." : "Thank you for telling me.");
+        else bot.push("Good, I'm glad.");
+      } else topicAnswer(t, turn, bot);
+      // A worrying, first-person, recent signal earns one question before any call.
+      const live = turn.signals.filter(s => FOLLOW[s.kind] && s.who === "self" && !s.dismissed && !s.old && !s.known && !s.near && s.score >= 40);
+      const urgent = turn.signals.find(s => (s.kind === "emergency" || s.kind === "selfharm") && !s.dismissed && s.score >= 60);
+      if (!urgent && live.length && !turn.follow) { live.sort((a, b) => b.score - a.score); ask = live[0]; }
+      if (urgent) bot.push(urgent.kind === "selfharm" ? "I'm really glad you told me. I'm getting Dana on the line, and you can call or text 988 at any hour. I'm staying with you."
+        : "That can't wait. I'm calling Dana, and if it's happening right now you need 911. Stay with me.");
+      else if (!ask && !turn.follow) bot.push(...remark(turn));
+    }
+    if (ask){ st.pending = {sig:ask, origin:turn, priv:turn.priv}; turn.asking = ask; }
+    decide(turn);
+
+    // What Porchlight says next
+    if (turn.follow && raw !== null){
+      const f = turn.follow;
+      if (f.called) bot.push("I'm letting Dana know now" + (f.priv ? ". You asked me not to, but this is one thing I can't keep to myself." : "."));
+      else if (f.route === "private") bot.push("That stays between us.");
+      else bot.push("I'll put it in Dana's summary, no fuss.");
+    }
+    if (turn.called && turn.called.score >= 85) st.held = true;
+    if (ask) bot.push(FOLLOW[ask.kind].q);
+    else if (st.held && raw !== null) { if (!turn.called) bot.push("I'm still here. Dana knows."); }
+    else if (raw !== null && !st.held) bot.push(st.topic ? ASK[st.topic].replace("Good morning, Walter. ", "") : st.done ? "I'm here if you want to talk." : (st.done = true, "Lovely. I'll let you get on with your day."));
+    else if (raw === null && st.silent === 1 && st.topic) bot.push(ASK[st.topic].replace("Good morning, Walter. ", ""));
+    turn.reply = bot.join(" ");
+    st.turns.push(turn);
+
+    function resolve(p, [why, n], how){
+      const sig = {...p.sig, steps:[...p.sig.steps, [why, n]], how};
+      sig.score = total(sig.steps); sig.heard = p.origin.raw;
+      turn.follow = {origin:p.origin, sig, priv:p.priv || turn.priv};
+      st.pending = null;
+    }
+  });
+
+  function topicAnswer(t, turn, bot){
+    const on = st.topic, pill = pillAnswer(t, on === "pill");
+    const push = (name, why, score, kind) => turn.signals.push({kind, name, at:0, end:0, who:"self", steps:[[why, score]], score});
+    if (pill === "double"){ st.sum.Pill = "May have taken it twice"; push("Double dose", "May have taken his pill twice", 80, "double"); }
+    else if (pill === "missed"){ st.sum.Pill = "Not taken yet"; push("Missed pill", "Blood pressure pill not taken", 50, "missed"); }
+    else if (pill === "taken") st.sum.Pill = "Taken";
+    const concern = turn.signals.some(s => s.kind !== "missed" && s.score > 0);
+    if (on === "sleep"){
+      const s = sleepAnswer(t, usual);
+      if (!s && concern && !st.again.sleep){ st.again.sleep = 1; return; }
+      st.sum.Sleep = s ? s.say : "No clear answer";
+      if (s && s.gap >= 2) push("Short night", `Slept well under his usual ${usual} hours`, Math.min(55, 25 + s.gap * 6), "sleep");
+    } else if (on === "pill"){
+      if (!pill && !st.again.pill){ st.again.pill = 1; return; }
+      st.sum.Pill ??= "No clear answer";
+    } else if (on === "body"){
+      const worst = turn.signals.filter(s => !s.dismissed && s.who === "self" && s.kind !== "missed" && (s.known || s.score >= 25)).sort((a, b) => b.score - a.score)[0];
+      st.sum.Body = !worst ? "Nothing new" : turn.priv ? "Chatted" : worst.known ? "The usual knee" : "Something came up";
+    } else if (on === "plans") st.sum.Plans = turn.priv || turn.signals.some(s => s.who === "self" && !s.dismissed) ? "Chatted" : turn.raw.length > 70 ? turn.raw.slice(0, 67) + "..." : `"${turn.raw}"`;
+    st.topic = ORDER.find(k => !(({sleep:"Sleep",pill:"Pill",body:"Body",plans:"Plans"})[k] in st.sum)) || null;
+  }
+
+  /* The one decision that matters: call, note, keep private, or let it go. */
+  function decide(turn){
+    const f = turn.follow;
+    const items = turn.signals.map(s => ({sig:s, priv:turn.priv, origin:turn}));
+    if (f) items.push({sig:f.sig, priv:f.priv, origin:f.origin, follow:true});
+    const rank = {quiet:0, private:1, note:2, ask:3, call:4};
+    for (const it of items){
+      const s = it.sig;
+      // Emergencies, and silence after a safety question, always ring. No setting turns that off.
+      const must = s.how === "silent" || ((s.kind === "emergency" || s.kind === "selfharm") && !s.dismissed && s.score >= 60);
+      const route = must ? "call" : s === turn.asking ? "ask" : s.score >= rules.line && s.score > 0 ? (it.priv && s.score < 60 ? "private" : "call")
+        : s.score < 25 || s.old ? "quiet" : it.priv && s.score < 60 ? "private" : "note";
+      s.route = route;
+      if (route === "call"){
+        if (!turn.called || s.score > turn.called.score) turn.called = s;
+        it.origin.calledFor = true; st.notes = st.notes.filter(n => n.kind !== s.kind);
+      }
+      if (route === "note") st.notes.push({kind:s.kind, text:noteText(s)});
+      if (it.follow){ f.route = route; f.called = route === "call"; turn.part = f.called; }
+      if (rank[route] > rank[turn.route]) turn.route = route;
+    }
+    if (turn.called) st.calls.unshift({time:turn.time, sig:turn.called, text:callText(turn.called, turn)});
+  }
+  return st;
+}
+function remark(turn){
+  const has = k => turn.signals.find(s => s.kind === k), other = turn.signals.find(s => s.who === "other" && !s.dismissed);
+  if (has("double")) return ["Please don't take any more. I'm asking Dana to ring the pharmacist."];
+  if (turn.priv && turn.signals.length) return [turn.signals.every(s => s.score < 60) ? "Thank you for telling me. That stays between us." : "Thank you for telling me."];
+  if (other) return ["I'm sorry to hear that. I hope they're all right."];
+  if (has("mood")) return ["I'm glad you said so. I've got plenty of time to talk."];
+  if (has("missed")) return ["No rush. It's by the kettle, so have it with your tea."];
+  if (has("sleep")) return ["That's a short night for you. I'll go easy on the questions."];
+  if (turn.signals.some(s => s.known)) return ["That knee again. Keep it moving if you can."];
+  if (turn.signals.some(s => s.near)) return ["I can see why that would shake you."];
+  if (turn.signals.some(s => s.kind === "fall" && s.dismissed)) return ["Right you are."];
+  return [["Good to hear.","Thank you.","Got it."][turn.i % 3]];
+}
+function noteText(s){
+  if (s.who === "other") return ({fall:"Someone he knows had a fall. He may be shaken.", pain:"Someone he knows is in pain."})[s.kind] || `${s.name} - about someone else.`;
+  if (s.near) return `He mentioned a near miss or a worry about ${({fall:"falling",pain:"pain",dizzy:"dizziness"})[s.kind] || s.name.toLowerCase()}.`;
+  const tail = s.how === "good" ? ` ${s.steps.at(-1)[0]}.` : "";
+  return ({mood:"He sounded low today. A call would be nice.", missed:"Morning pill not taken yet.", sleep:"Slept less than usual.", silence:"Slow to answer this morning.", food:"He hasn't been eating much."})[s.kind] || `${s.name}.${tail}`;
+}
+function callText(s, turn){
+  const why = s.steps.filter(x => x[1] >= 0).at(-1)[0];
+  if (s.kind === "silence") return "Walter isn't answering the check-in. Please ring him or go round.";
+  if (s.who === "other") return `${s.name}, and it sounds like someone with Walter. Please ring now.`;
+  if (s.how === "silent") return `${s.name}: he said "${s.heard}" and then stopped answering. Please ring now.`;
+  if (s.how) return `${s.name}. ${s.steps.at(-1)[0]}. He told Porchlight: "${s.heard}"`;
+  return turn.raw && s.end ? `${s.name}. He said: "${turn.raw}"` : `${why}. Please ring him.`;
+}
+const clock = i => `9:${String(2 + i).padStart(2, "0")}`;
+
+/* ---------- 5. Screen ---------- */
+const START = ["I fell asleep in the chair again, so maybe six hours."];
+const PLAYS = {
+  ordinary:["Like a log, about seven hours.","Yes, had it with my toast.","Knee pain's about the same as ever.","My neighbour Ruth fell on Tuesday, so I'm taking her some soup."],
+  floor:["Hardly slept.","Not yet, I'm just sitting on the kitchen floor for a bit.",null],
+  secret:["Seven hours, not bad.","Yes. I've been a bit lonely, don't tell Dana.","I had a little tumble in the bathroom, don't tell Dana.","No, I'm up and I'm fine."],
+};
+const CHIPS = {
+  sleep:["I fell asleep in the chair, so maybe six hours.","Only about three hours.","Like a log."],
+  pill:["Yes, with my toast.","Not yet, I'm just sitting on the kitchen floor for a bit.","I think I took it twice."],
+  body:["Knee pain's the same as ever.","I had a little tumble, don't tell Dana.","No pain today.","A bit woozy, actually."],
+  plans:["My neighbour Ruth fell, so I'm taking her soup.","The crossword has me confused.","The bank called about my account."],
+  fall:["No, I'm up and I'm fine.","Yes, my hip hurts.","I can't get up."], dizzy:["No, it's passed.","Yes, the room keeps spinning."],
+  pain:["No, the usual.","Yes, it's sharp and new."], confusion:["I'm in the kitchen.","I'm not sure."], scam:["No, I hung up.","Yes, I read him my card."],
+  done:["I fell out of a tree when I was ten.","My chest feels tight.","I nearly fell on the stairs."]
+};
+const LABEL = {call:"Dana was called", ask:"Asking one question first", note:"In Dana's summary", private:"Kept private, as he asked", quiet:"Nothing to pass on"};
+let lines = [...START], picked = null, timer = 0, state, shown = 0;
+const rules = () => ({line:+$("line").value, knee:$("knee").checked, short:$("short").checked});
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+function render(){
+  if (+$("line").value > 80) $("line").value = 80; // the family can't set the line above a real emergency
+  state = replay(lines, rules());
+  const turns = state.turns, focus = turns[picked ?? turns.length - 1], log = $("log");
+  log.replaceChildren(); speakerLine(ASK.sleep);
+  turns.forEach((t, i) => {
+    const r = t.route === "private" ? "quiet" : t.route;
+    const b = el("button", "me r-" + r + (i === turns.length - 1 && i >= shown ? " fresh" : ""), t.raw ?? "(silence)");
+    b.type = "button"; b.setAttribute("aria-pressed", t === focus);
+    b.append(el("small", "", LABEL[t.route])); b.onclick = () => { picked = i; const y = log.scrollTop; render(); log.scrollTop = y; log.querySelectorAll(".me")[i].focus({preventScroll:true}); };
+    log.append(b); speakerLine(t.reply);
+  });
+  shown = turns.length; log.scrollTop = log.scrollHeight;
+  function speakerLine(text){ const p = el("p", "bot"); p.append(el("b", "", "Porchlight"), text); log.append(p); }
+
+  chips(); reading(focus); phone(turns); tally(turns);
+  const last = turns.at(-1);
+  $("top").dataset.lamp = !last ? "quiet" : last.called || state.held ? "call" : state.pending ? "ask" : "quiet";
+  $("lineval").textContent = $("line").value;
+}
+function chips(){
+  const key = state.pending ? state.pending.sig.kind : state.topic || "done";
+  $("chips").replaceChildren(...CHIPS[key].map(c => { const b = el("button", "", c); b.type = "button"; b.onclick = () => tap(c); return b; }));
+  const tap = text => { say(text); $("log").focus({preventScroll:true}); }; // the tapped chip is gone, so keep keyboard focus nearby
+  const h = el("button", "hush", "Say nothing"); h.type = "button"; h.onclick = () => tap(null); $("chips").append(h);
+}
+function reading(turn){
+  const box = $("read"); box.replaceChildren();
+  if (!turn){ box.append(el("p", "", "Answer Porchlight and the reading appears here.")); $("pin").hidden = true; return; }
+  const q = el("p", "quote"); let at = 0;
+  if (turn.raw === null) q.textContent = "(silence)";
+  else { [...turn.signals].filter(s => s.end).sort((a, b) => a.at - b.at).forEach(s => { q.append(turn.raw.slice(at, s.at), el("mark", "", turn.raw.slice(s.at, s.end))); at = s.end; }); q.append(turn.raw.slice(at)); }
+  box.append(q, el("div", "verdict " + (turn.route === "private" ? "quiet" : turn.route), LABEL[turn.route]));
+  const sigs = [...turn.signals]; if (turn.follow) sigs.unshift(turn.follow.sig);
+  if (!sigs.length) box.append(el("p", "sub", "No warning signs in this one."));
+  for (const s of sigs){
+    const t = el("table"), cap = el("caption", "", s === turn.follow?.sig ? `Follow-up on "${s.heard}"` : s.name); t.append(cap);
+    s.steps.forEach(([why, n]) => row(t, why, n > 0 ? "+" + n : n === 0 ? "0" : "−" + -n));
+    row(t, s.route === "ask" ? "So far" : `Score (${LABEL[s.route].toLowerCase()})`, s.score, "total"); box.append(t);
+  }
+  const top = Math.max(0, ...sigs.map(s => s.score)), w = $("line").clientWidth, pin = $("pin");
+  pin.hidden = !sigs.length; pin.textContent = "This line: " + top;
+  pin.style.left = Math.max(44, Math.min(w - 44, 8 + (w - 16) * top / 100)) + "px";
+}
+function row(t, a, b, cls){ const r = el("tr", cls); r.append(el("td", "", a), el("td", "", b)); t.append(r); }
+function phone(turns){
+  const p = $("phone"); p.replaceChildren(el("div", "clock", clock(Math.max(0, turns.length - 1))), el("div", "day", "Tuesday morning"));
+  for (const c of state.calls){ const n = el("div", "note call"), s = el("strong", "", "Call from Porchlight"); s.append(el("span", "", c.time)); n.append(s, c.text); p.append(n); }
+  const n = el("div", "note"), head = el("strong", "", "Dad this morning"), dl = el("dl"); n.append(head);
+  for (const k of ["Sleep","Pill","Body","Plans"]) if (k in state.sum) dl.append(el("dt", "", k), el("dd", "", state.sum[k]));
+  if (dl.children.length) n.append(dl); else n.append("Check-in just started.");
+  const notes = [...new Set(state.notes.map(x => x.text))];
+  if (notes.length){ const u = el("ul"); notes.forEach(x => u.append(el("li", "", x))); n.append(u); }
+  p.append(n);
+  if (!state.calls.length) p.append(el("div", "note quiet", "No calls. Porchlight will ring if something needs you."));
+}
+function tally(turns){
+  const hits = turns.filter(t => t.wordHit), worth = turns.filter(t => t.calledFor);
+  const box = $("tally"), t = el("table"); box.replaceChildren(el("h3", "", "Compared with simply matching words"));
+  row(t, "Calls from Porchlight", state.calls.length);
+  row(t, "Calls from matching pain, fell, hurt, dizzy, confused", hits.length);
+  row(t, "Of those, needless", hits.filter(x => !x.calledFor && !x.part && x !== state.pending?.origin).length);
+  row(t, "Calls word matching would miss", worth.filter(x => !x.wordHit).length); box.append(t);
+}
+function say(text){
+  stop(); push(text);
+}
+function push(text){
+  lines.push(text); picked = null; render();
+  const t = state.turns.at(-1); $("live").textContent = `${LABEL[t.route]}. Porchlight: ${t.reply}`; speak(t.reply);
+}
+function speak(text){
+  if (!$("aloud").checked || !("speechSynthesis" in window)) return;
+  const v = speechSynthesis.getVoices().find(x => x.localService && x.lang.startsWith("en")); if (!v) return;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.rate = .92; speechSynthesis.speak(u);
+}
+function stop(){ clearInterval(timer); timer = 0; }
+function play(key){
+  stop(); window.speechSynthesis?.cancel(); lines = []; picked = null; shown = 0; render(); if (!key) return;
+  const q = [...PLAYS[key]]; push(q.shift());
+  timer = setInterval(() => { if (!q.length) return stop(); push(q.shift()); }, 2600);
+}
+document.querySelectorAll("[data-play]").forEach(b => b.onclick = () => play(b.dataset.play));
+$("say").onsubmit = e => { e.preventDefault(); const v = $("text").value.trim(); if (!v) return; $("text").value = ""; say(v); };
+for (const id of ["line","knee","short"]) $(id).addEventListener("input", render);
+$("aloud").onchange = e => e.target.checked ? speak(state.turns.at(-1)?.reply || ASK.sleep) : window.speechSynthesis?.cancel();
+addEventListener("resize", () => reading(state.turns[picked ?? state.turns.length - 1]));
+render();
+</script>
+</body>
+</html>
