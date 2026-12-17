@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standing Order: plain English in, patrol decisions out</title>
+<style>
+  :root {
+    color-scheme: light;
+    --sheet: #f3f5ef; --panel: #fbfcf8; --ink: #17232f; --soft: #52606b; --line: #c9d1c8;
+    --mag: #a3125f; --blue: #1c5795; --amber: #8a5300; --haze: #56657a;
+    --head: "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--sheet); color: var(--ink);
+         font: 15px/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1320px; margin: 0 auto; padding: 20px 20px 8px; }
+  h1 { font: 700 30px/1.1 var(--head); margin: 0; }
+  h2 { font: 700 18px/1.2 var(--head); margin: 0 0 8px; }
+  p { margin: 0; }
+  .lede { color: var(--soft); margin: 4px 0 14px; max-width: 70ch; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 11px; min-height: 34px; }
+  button:hover { border-color: var(--ink); }
+  button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .order { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+  .order textarea { width: 100%; min-height: 62px; resize: vertical; padding: 10px 12px; font-size: 17px; line-height: 1.4;
+                    border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
+  .order button { background: var(--mag); border-color: var(--mag); color: #fff; font-weight: 600; padding: 0 24px; }
+  .order button:hover { background: #7f0c49; }
+  .tries { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 18px; align-items: center; color: var(--soft); font-size: 14px; }
+  .tries button { font-size: 14px; padding: 4px 10px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 20px; align-items: start; }
+  .map { border: 1px solid var(--ink); background: #e4ecdc; }
+  canvas { display: block; width: 100%; aspect-ratio: 960 / 600; cursor: crosshair; touch-action: manipulation; }
+  .now { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 9px 12px; border-top: 1px solid var(--ink); background: var(--panel); font-variant-numeric: tabular-nums; }
+  .now b { color: var(--mag); flex: 1 1 260px; }
+  .ctl { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 12px 0; align-items: center; }
+  .ctl > div { display: flex; gap: 6px; align-items: center; }
+  .ctl label, .hint { color: var(--soft); font-size: 14px; }
+  .ctl select { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; min-height: 34px; padding: 0 6px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 14px; margin-bottom: 16px; }
+  .rb { list-style: none; margin: 0; padding: 0; }
+  .rb li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .rb li:first-child { border-top: 0; padding-top: 0; }
+  .rb small { color: var(--soft); grid-column: 1; font-size: 13px; }
+  .rb button { grid-row: 1 / 3; grid-column: 2; align-self: start; padding: 0; width: 28px; min-height: 28px; border-color: transparent; background: none; color: var(--soft); }
+  .rb button:hover { color: var(--mag); border-color: var(--mag); }
+  .rb .warn { color: var(--amber); display: block; }
+  .rb .guess { color: var(--soft); display: block; }
+  .sub { font-weight: 600; font-size: 14px; margin: 12px 0 4px; }
+  .bar { display: grid; grid-template-columns: 128px 1fr 54px; gap: 8px; align-items: center; padding: 3px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .bar i { display: block; height: 12px; background: #dfe5dc; position: relative; }
+  .bar i span { position: absolute; inset: 0 auto 0 0; background: var(--haze); }
+  .bar i em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--mag); }
+  .bar.pick { font-weight: 700; } .bar.pick i span { background: var(--mag); }
+  .bar span:last-child { text-align: right; }
+  input[type=range] { accent-color: var(--mag); width: 100%; }
+  .dial { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 14px; }
+  .log { list-style: none; margin: 0; padding: 0; height: 300px; overflow-y: auto; font-size: 14px; }
+  .log li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+  .log li:first-child { border-top: 0; }
+  .log time { color: var(--soft); font-variant-numeric: tabular-nums; }
+  .log .text { color: var(--blue); font-weight: 600; } .log .break { color: var(--mag); font-weight: 600; }
+  .under { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; margin: 10px 0; }
+  th, td { text-align: right; padding: 6px 4px; border-top: 1px solid var(--line); } thead th { border-top: 0; font-weight: 600; color: var(--soft); vertical-align: bottom; }
+  th:first-child, td:first-child { text-align: left; }
+  footer { max-width: 1320px; margin: 0 auto; padding: 12px 20px 28px; color: var(--soft); font-size: 14px; }
+  @media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 720px) { main { padding: 14px 12px; } .under, .order { grid-template-columns: minmax(0, 1fr); } .order button { min-height: 44px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Standing Order</h1>
+  <p class="lede">Tell a patrol drone what you want in plain English. It reads the order back, flies it, and decides for itself when something turns up. The site, the drone and everyone on it are simulated.</p>
+
+  <form class="order" id="form">
+    <textarea id="say" aria-label="Order for the drone" spellcheck="false"></textarea>
+    <button type="submit">Give order</button>
+  </form>
+  <div class="tries" id="tries"><span>Add mid-flight:</span></div>
+
+  <div class="cols">
+    <section>
+      <div class="map">
+        <canvas id="map" role="img" aria-label="Map of a simulated freight yard with the drone, its route, and the areas it has not seen recently"></canvas>
+        <div class="now"><b id="doing"></b><span id="batt"></span><span id="clock"></span></div>
+      </div>
+      <div class="ctl">
+        <div id="kinds" role="group" aria-label="What to drop on the map"><span class="hint">Click the map to drop a</span></div>
+        <div><button id="rand" type="button">Drop one anywhere</button></div>
+        <div><button id="play" type="button">Pause</button>
+          <label for="speed">Speed</label><select id="speed"><option value="2">2x</option><option value="8" selected>8x</option><option value="20">20x</option></select></div>
+        <div><label for="wind">Wind from</label><select id="wdir"  aria-label="Wind direction"><option>west</option><option>east</option><option>north</option><option>south</option></select>
+          <input id="wind" type="range" min="0" max="11" value="3" style="width:90px"><span id="windv"></span></div>
+      </div>
+      <div class="under">
+        <div class="panel"><h2>What it decided, and why</h2><ol class="log" id="log" tabindex="0" aria-label="Decision log"></ol></div>
+        <div class="panel"><h2>Same order, four tempers</h2>
+          <p class="hint">How late may the patrol run while the drone follows someone? Fly your order for 20 simulated minutes at four answers, with the same four visitors each time.</p>
+          <table><thead><tr><th>Breaks off at</th><th>Eyes on visitors</th><th>Longest an area went unseen</th><th>Break-offs</th></tr></thead><tbody id="cmp"></tbody></table>
+          <button id="run" type="button">Fly all four</button> <span class="hint" id="cmpnote" role="status"></span>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="panel"><h2>Read-back</h2><ul class="rb" id="rb"></ul></div>
+      <div class="panel"><h2>What it is weighing now</h2>
+        <p class="hint">1.0x means an area is exactly due for another look.</p>
+        <div id="weigh" style="margin-top:8px"></div>
+        <div class="dial"><label for="brk">Break off a follow when an area is</label><b id="brkv"></b></div>
+        <input id="brk" type="range" min="1" max="5" step="0.1">
+      </div>
+    </aside>
+  </div>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Dispatcher. Not affiliated with Dispatcher. All data is synthetic and nothing leaves this page.</footer>
+
+<script>
+'use strict';
+/* ---------- the site ---------- */
+const W = 960, H = 600, C = 20, NX = W / C, NY = H / C, DOCK = { x: 430, y: 430 };
+const V = 14, ENDURANCE = 1200, SWAP = 60;              // m/s, seconds per battery, seconds to swap one
+const ZONES = [
+  { id: 'north', name: 'North fence', re: /north(ern)?( and south(ern)?)? (fence|side|perimeter|edge)/, r: [20, 20, 920, 50] },
+  { id: 'south', name: 'South fence', re: /south(ern)?( and north(ern)?)? (fence|side|perimeter|edge)/, r: [20, 530, 920, 50] },
+  { id: 'rail', name: 'Rail spur', re: /\brail|\btracks\b/, r: [30, 100, 190, 400] },
+  { id: 'stacks', name: 'Container stacks', re: /containers?( stacks?| yard)?|stacks\b/, r: [270, 110, 260, 210] },
+  { id: 'shop', name: 'Workshop', re: /work ?shop|\bshop\b/, r: [590, 110, 150, 130] },
+  { id: 'fuel', name: 'Fuel depot', re: /fuel( depot| tanks?| farm)?|\bdepot\b|\btanks\b/, r: [790, 110, 140, 160] },
+  { id: 'lot', name: 'Parking lot', re: /parking|car park|\bthe lot\b/, r: [590, 300, 220, 170] },
+  { id: 'gate', name: 'East gate', re: /\bgate\b|entrance/, r: [850, 320, 90, 180] }
+];
+const Z = Object.fromEntries(ZONES.map(z => [z.id, z]));
+const KIND = { person: { one: 'Person', many: 'people', v: 1.5, life: 300 }, vehicle: { one: 'Vehicle', many: 'vehicles', v: 5, life: 240 }, smoke: { one: 'Smoke', many: 'smoke', v: 0, life: 600 } };
+const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const toRect = (p, r) => Math.hypot(Math.max(r[0] - p.x, 0, p.x - r[0] - r[2]), Math.max(r[1] - p.y, 0, p.y - r[1] - r[3]));
+const whereIs = p => ZONES.map(z => [toRect(p, z.r), z.name]).sort((a, b) => a[0] - b[0])[0];
+const place = p => { const [d, n] = whereIs(p); return (d < 1 ? 'in ' : 'near ') + n; };
+
+/* ---------- plain English -> mission ---------- */
+const DEF = { every: 240, reserve: 20, alt: 50, brk: 1.2 };
+const blank = () => ({ zones: {}, avoid: {}, rules: [], reserve: null, alt: null, brk: null });
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, sixty: 60, half: .5, couple: 1 };
+const N = '(\\d+(?:\\.\\d+)?|' + Object.keys(NUM).join('|') + ')';
+const num = s => s in NUM ? NUM[s] : parseFloat(s);
+function seconds(s) {
+  const m = s.match(new RegExp('\\b' + N + '(?: an?| couple)?(?: of)?[ -]*(seconds?|secs?|s|minutes?|mins?|hours?)\\b'));
+  if (m) return num(m[1]) * (/^s/.test(m[2]) ? 1 : /^h/.test(m[2]) ? 3600 : 60) * (/couple/.test(m[0]) ? 2 : 1);
+  if (/every (minute|min)\b/.test(s)) return 60;
+  const bare = s.match(new RegExp('every ' + N + '\\b'));
+  return bare ? num(bare[1]) * 60 : null;
+}
+function zonesIn(s) {
+  if (/\b(everything|everywhere|whole (site|yard|place)|entire (site|yard|place)|all areas|the site|the yard)\b/.test(s)) return ZONES.map(z => z.id);
+  const ids = ZONES.filter(z => z.re.test(s)).map(z => z.id);
+  if (/\bfences?\b|perimeter|fence ?line/.test(s) && !ids.includes('north') && !ids.includes('south')) ids.unshift('north', 'south');
+  return ids;
+}
+function kindsIn(s) {
+  const k = [];
+  if (/\b(person|people|someone|somebody|anyone|anybody|intruders?|trespassers?|man|woman|walkers?|pedestrians?)\b/.test(s)) k.push('person');
+  if (/\b(vehicles?|cars?|trucks?|vans?)\b/.test(s)) k.push('vehicle');
+  if (/\b(smoke|fire|heat|hot ?spots?|flames?)\b/.test(s)) k.push('smoke');
+  return k.length ? k : /\banything\b/.test(s) ? ['person', 'vehicle', 'smoke'] : [];
+}
+const VERBS = "if|when|whenever|never|avoid|stay|don't|do not|keep|ignore|come|return|land|be back|patrol|sweep|watch|check|monitor|fly|focus|prioriti[sz]e|coverage|go|skip|guard|break";
+function clauses(text) {
+  const parts = text.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ')
+    .split(new RegExp("\\.(?!\\d)|[;!?]|,\\s*(?=(?:and |then |but |also )*(?:" + VERBS + ")\\b)|\\b(?:and|then|but)\\s+(?=(?:also )?(?:" + VERBS + ")\\b)"))
+    .map(s => s.replace(/^[\s,]*(and|then|but|also|please)?\s+|[\s,]+$/g, '').trim()).filter(Boolean);
+  const out = [];                                        // "if you see smoke, go circle it" is one thought
+  for (const p of parts) {
+    const prev = out[out.length - 1];
+    if (prev && /^(if|when)/.test(prev) && !action(prev).any) out[out.length - 1] = prev + ', ' + p; else out.push(p);
+  }
+  return out;
+}
+function action(s) {
+  const no = s.match(/(?:don't|do not|never) (follow|track|chase|circle|text|alert|tell)/);
+  const t = no ? s.replace(no[0], '') : s;
+  const act = /\b(follow|track|tail|shadow|chase|stay (on|with))\b/.test(t) ? 'follow' : /\b(circle|orbit|hover|inspect|hold|look closer|closer look|watch|check|go look)\b/.test(t) ? 'circle' : null;
+  const alert = /\b(alert|text|tell|notify|ping|report|warn|message|let me know|call)\b/.test(t);
+  const ignore = /\b(ignore|leave (them|it) alone)\b/.test(t) || (!!no && !act && !alert);
+  return { act, alert, ignore, any: !!(act || alert || ignore) };
+}
+function parse(text, spec) {
+  const s = structuredClone(spec), notes = [], now = {}; let fresh = true, hit = false;
+  const bad = (src, why) => notes.push({ src, why });
+  for (const c of clauses(text)) {
+    const zs = zonesIn(c), ks = kindsIn(c), secs = seconds(c), pct = c.match(/(\d+) ?(%|percent)/);
+    let ok = true;
+    if (/\b(night|tonight|sunset|sunrise|noon|o'clock|[ap]m)\b/.test(c)) bad(c, 'There is no time of day in this sandbox, so that part is ignored.');
+    if (/\b(plates?|faces?|who they are|identify)\b/.test(c)) bad(c, 'It cannot read plates or recognise people.');
+    const a = action(c), patrolling = /^(patrol|sweep|monitor|guard|scan|survey|cover|go|fly|check|look|keep an eye)\b/.test(c) || (secs && /\bevery\b/.test(c));
+    if (pct && /batter|charge|back|home|return|land|reserve/.test(c)) {
+      s.reserve = { v: clamp(+pct[1], 5, 60), src: c };
+      if (s.reserve.v !== +pct[1]) bad(c, `Battery reserve has to sit between 5% and 60%. Using ${s.reserve.v}%.`);
+    } else if (/^(if|when|whenever)\b|\byou (see|spot|find)\b/.test(c) || (ks.length && a.any && !patrolling)) {
+      if (!ks.length) { bad(c, 'I can spot people, vehicles and smoke. This names none of them.'); continue; }
+      if (!a.any) { bad(c, 'You said what to look for, but not what to do about it.'); continue; }
+      const till = /until|as long as|no matter what|at all costs/.test(c);
+      if (/no matter what|at all costs/.test(c)) s.brk = { v: 5, src: c };
+      for (const k of ks) for (const zone of zs.length && zs.length < ZONES.length ? zs : [null]) {
+        s.rules = s.rules.filter(r => r.kind !== k || r.zone !== zone);
+        s.rules.push({ kind: k, zone, act: a.ignore ? 'ignore' : a.act, alert: a.alert, secs: till ? null : secs || 60, src: c, guess: !secs && !till && !a.ignore && !!a.act });
+      }
+    } else if (/\b(resume|carry on|(go|get|head) back to (the |your )?(patrol|sweep|route|work)|return to (the |your )?(patrol|sweep|route|work))/.test(c)) { /* that is what it does anyway */ }
+    else if (/\b(come|head|return|go|get) (back|home|to base|to the dock)\b|^land\b/.test(c)) { now.home = true; }
+    else if (/\b(avoid|no[- ]fly|off limits|(stay|keep) (away|out|clear|off)|(don't|do not|never) (fly|go|cross|enter))\b/.test(c)) {
+      if (zs.length) for (const z of zs) s.avoid[z] = c; else { bad(c, 'I do not know that area, so nothing is off limits yet. Use a name from the map.'); continue; }
+    } else if (/\b(coverage|patrols?) (comes |always |goes )*first\b/.test(c)) s.brk = { v: 1, src: c };
+    else if (/no matter what|at all costs/.test(c)) s.brk = { v: 5, src: c };
+    else if (/break off/.test(c) && /(\d+(\.\d+)?) ?(x|times)/.test(c)) s.brk = { v: clamp(parseFloat(c.match(/(\d+(\.\d+)?) ?(x|times)/)[1]), 1, 5), src: c };
+    else if (/\b(\d+) ?(m|meters?|metres?|ft|feet)\b/.test(c) && /\b(fly|stay|keep|altitude|height|below|above|under)\b/.test(c) && !/every/.test(c)) {
+      const m = c.match(/(\d+) ?(m|meters?|metres?|ft|feet)\b/), v = Math.round(m[1] * (/^f/.test(m[2]) ? .3048 : 1));
+      s.alt = { v: clamp(v, 30, 110), src: c };
+      if (s.alt.v !== v) bad(c, `It can fly between 30 and 110 m. Using ${s.alt.v} m.`);
+    } else if (/\bskip\b|\b(stop|don't|do not|never) (patrol|sweep|watch|check|monitor)/.test(c) && zs.length) { for (const z of zs) delete s.zones[z]; }
+    else if (/\b(focus|prioriti[sz]e|priority|twice as often|extra attention)\b/.test(c) && zs.length) {
+      for (const z of zs) s.zones[z] = { every: (s.zones[z]?.every || DEF.every) / 2, src: c };
+    } else if (/^(go|check|look|inspect|head|show me)\b/.test(c) && zs.length && !secs) { now.look = zs[0]; if (zs.length > 1) bad(c, `One place at a time: looking at ${Z[zs[0]].name} first.`); }
+    else if (/\b(patrol|sweep|watch|cover|monitor|scan|survey|search|loop|guard|check|eye on)\b/.test(c)) {
+      const cut = c.split(/\b(?:except|but not|apart from|other than|without)\b/), skip = cut[1] ? zonesIn(cut[1]) : [];
+      const want = zonesIn(cut[0]).filter(z => !skip.includes(z));
+      if (!want.length) { bad(c, 'I do not know that area. Use a name from the map.'); continue; }
+      if (fresh && !/\balso\b/.test(text.toLowerCase())) s.zones = {};
+      fresh = false;
+      for (const z of want) s.zones[z] = { every: clamp(secs || DEF.every, 30, 3600), src: c, guess: !secs };
+      if (ks.length) bad(c, `The patrol part is set. To react to ${KIND[ks[0]].many}, add a sentence like "if you see ${ks[0] === 'smoke' ? 'smoke' : 'a ' + ks[0]}, circle and text me".`);
+    } else { ok = false; bad(c, 'I did not understand this, so it changes nothing.'); }
+    hit = hit || ok;
+  }
+  return { spec: s, notes, now, hit };
+}
+
+/* ---------- the drone ---------- */
+class Sim {
+  constructor(spec, wind, seed = 7) {
+    this.t = 0; this.spec = spec; this.wind = wind; this.seed = seed; this.contacts = []; this.log = []; this.ids = 0;
+    this.last = new Float64Array(NX * NY); this.seen = new Uint8Array(NX * NY);
+    this.d = { x: DOCK.x, y: DOCK.y, batt: 100, mode: 'docked', swap: 0, path: [], trail: [] };
+    this.look = null; this.grounded = false; this.low = false; this.pass = null; this.due = 0;
+    this.eyes = 0; this.breaks = 0; this.maxAge = 0; this.maxName = ''; this.rebuild();
+  }
+  rnd() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+  say(text, cls = '') { this.log.unshift({ t: this.t, text, cls }); this.log.length = Math.min(this.log.length, 80); }
+  get reserve() { return this.spec.reserve?.v ?? DEF.reserve; }
+  get alt() { return this.spec.alt?.v ?? DEF.alt; }
+  get brk() { return this.spec.brk?.v ?? DEF.brk; }
+  get radius() { return this.alt * .9; }                 // higher sees wider
+  rebuild() {
+    const was = this.block; this.block = new Uint8Array(NX * NY); this.cells = {};
+    for (const z of ZONES) { this.cells[z.id] = []; }
+    for (let i = 0; i < NX * NY; i++) {
+      const p = this.at(i), inZ = ZONES.filter(z => toRect(p, z.r) === 0);
+      if (inZ.some(z => this.spec.avoid[z.id])) this.block[i] = 1; else for (const z of inZ) this.cells[z.id].push(i);
+      if (was && was[i] && !this.block[i]) this.last[i] = this.t;   // newly allowed ground: its clock starts now
+    }
+    // Routes bend only at the corners of off-limits areas, so those are the only waypoints worth knowing.
+    this.corners = ZONES.filter(z => this.spec.avoid[z.id]).flatMap(({ r: [x, y, w, h] }) => [[x - 16, y - 16], [x + w + 16, y - 16], [x + w + 16, y + h + 16], [x - 16, y + h + 16]])
+      .map(([x, y]) => ({ x, y })).filter(p => p.x > 2 && p.y > 2 && p.x < W - 2 && p.y < H - 2 && !this.block[this.idx(p)]);
+    this.links = this.corners.map(a => this.corners.map(b => this.clear(a, b)));
+  }
+  at(i) { return { x: (i % NX) * C + C / 2, y: Math.floor(i / NX) * C + C / 2 }; }
+  idx(p) { return clamp(Math.floor(p.y / C), 0, NY - 1) * NX + clamp(Math.floor(p.x / C), 0, NX - 1); }
+  order(spec, now) {                                     // swap the mission without landing
+    const old = this.spec; this.spec = spec; this.rebuild();
+    for (const id in spec.zones) if (!old.zones[id]) for (const i of this.cells[id]) this.last[i] = this.t;
+    for (const c of this.contacts) if (c.state !== 'gone') {
+      if (c.state === 'ignored' || c.state === 'new') { c.state = 'new'; continue; }
+      const r = this.rule({ kind: c.kind, x: c.lx, y: c.ly }), chase = r && r.act && r.act !== 'ignore';
+      if (c.state === 'done') { if (r && r.src !== c.rule?.src) { c.state = 'new'; c.held = 0; } }
+      else if (chase) c.rule = r; else c.state = 'done';
+    }
+    if (now.home) { this.grounded = true; this.look = null; this.say('Coming home on your order.'); } else if (!now.keep) this.grounded = false;
+    if (now.look) {
+      if (this.cells[now.look].length) { this.look = { z: now.look, since: this.t }; this.say(`Breaking pattern to look at ${Z[now.look].name} now.`); }
+      else this.say(`${Z[now.look].name} is off limits, so I will not fly there.`, 'break');
+    }
+    this.pass = null; this.due = 0;
+  }
+  clear(a, b) {
+    const n = Math.max(1, Math.ceil(dist(a, b) / 6));
+    for (let k = 0; k <= n; k++) if (this.block[this.idx({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n })]) return false;
+    return true;
+  }
+  legal(p) {                                             // the closest point we may occupy
+    if (!this.block[this.idx(p)]) return p;
+    let best = Infinity, q = p;
+    for (let i = 0; i < NX * NY; i++) if (!this.block[i]) { const c = this.at(i), v = dist(c, p); if (v < best) { best = v; q = c; } }
+    return q;
+  }
+  route(a, b) {                                          // straight if legal, otherwise shortest path via corners
+    const s = this.legal(a), g = this.legal(b), pre = s === a ? [] : [s];
+    if (this.clear(s, g)) return [...pre, g];
+    const n = this.corners, cost = n.map(c => this.clear(s, c) ? dist(s, c) : Infinity), from = n.map(() => -1), done = new Set();
+    let best = Infinity, end = -1;
+    for (;;) {
+      let u = -1;
+      for (let i = 0; i < n.length; i++) if (!done.has(i) && cost[i] < (u < 0 ? Infinity : cost[u])) u = i;
+      if (u < 0 || cost[u] >= best) break;
+      done.add(u);
+      const total = cost[u] + dist(n[u], g);
+      if (total < best && this.clear(n[u], g)) { best = total; end = u; }
+      for (let i = 0; i < n.length; i++) { const v = cost[u] + dist(n[u], n[i]); if (this.links[u][i] && v < cost[i]) { cost[i] = v; from[i] = u; } }
+    }
+    if (end < 0) return [...pre, { x: s.x, y: s.y }];    // no legal way there: hold position
+    const out = [g]; for (let u = end; u >= 0; u = from[u]) out.unshift(n[u]);
+    return [...pre, ...out];
+  }
+  ground(a, b) {                                         // ground speed on this heading in this wind
+    const L = dist(a, b) || 1, ux = (b.x - a.x) / L, uy = (b.y - a.y) / L, w = this.wind;
+    const along = w.x * ux + w.y * uy, across = w.x * uy - w.y * ux;
+    return Math.max(2, along + Math.sqrt(V * V - across * across));
+  }
+  timeFor(path) { let p = this.d, s = 0; for (const q of path) { s += dist(p, q) / this.ground(p, q); p = q; } return s; }
+  age(id) {                                              // how long the stalest tenth of an area has gone unseen
+    const a = this.cells[id].map(i => this.t - this.last[i]).sort((x, y) => x - y);
+    return a.length ? a[Math.floor((a.length - 1) * .9)] : 0;
+  }
+  worst() { let w = { r: 0, id: null }; for (const id in this.spec.zones) { const r = this.age(id) / this.spec.zones[id].every; if (r > w.r) w = { r, id }; } return w; }
+  rule(c) { const m = this.spec.rules.filter(r => r.kind === c.kind); return m.find(r => r.zone && toRect(c, Z[r.zone].r) < 60) || m.find(r => !r.zone); }
+  drop(kind, x, y) {
+    const c = { id: ++this.ids, kind, x, y, h: this.rnd() * 6.28, born: this.t, state: 'new', held: 0, vis: false };
+    this.contacts.push(c); return c;
+  }
+  name(c) { return `${KIND[c.kind].one} ${c.id}`; }
+  spot(c) {
+    const r = this.rule(c), first = c.state === 'new';
+    if (!r || r.act === 'ignore') { if (first) this.say(`${this.name(c)} seen ${place(c)}. ${r ? 'You said to ignore those' : 'Your order says nothing about ' + KIND[c.kind].many + ' here'}, so the patrol continues.`); c.state = 'ignored'; return; }
+    c.rule = r; c.state = r.act ? 'active' : 'done'; this.due = 0;
+    if (r.alert) this.say(`Text to you: ${this.name(c)} ${place(c)}.${r.act ? ' Going to ' + r.act + '.' : ''}`, 'text');
+    else this.say(`${this.name(c)} seen ${place(c)}. Your order says ${r.act}.`);
+  }
+  decide() {
+    const d = this.d, w = this.worst(), act = this.contacts.filter(c => c.state === 'active' || c.state === 'parked');
+    for (const id in this.spec.zones) { const a = this.age(id); if (a > this.maxAge) { this.maxAge = a; this.maxName = Z[id].name; } }
+    const work = Object.keys(this.spec.zones).some(z => this.cells[z].length) || this.look || act.some(c => c.state === 'active');
+    this.home = this.route(d, DOCK); this.homePct = this.timeFor(this.home) / ENDURANCE * 100;
+    if (d.mode === 'docked') { if (d.swap > 0 || this.grounded || !work) return; d.mode = 'sweep'; this.say('Taking off.'); }
+    if (!this.low && d.batt <= this.homePct + this.reserve + .8) {
+      this.low = true;
+      this.say(`Heading back for a battery at ${d.batt.toFixed(0)}%: the trip home costs ${this.homePct.toFixed(0)}% in this wind and ${this.reserve}% is reserved.`);
+    }
+    if (this.low || this.grounded || !work) { this.go('home', this.home); d.who = null; return; }
+    if (this.look) {
+      const left = this.cells[this.look.z].filter(i => this.last[i] < this.look.since);
+      if (left.length) { d.who = null; return this.go('look', this.route(d, this.nearest(left))); }
+      this.say(`${Z[this.look.z].name} looked over. Back to the standing order.`); this.look = null; this.due = 0; return;
+    }
+    for (const c of act) {                               // the trade: this visitor against the latest area
+      if (c.state === 'active' && w.r > this.brk) {
+        c.state = 'parked'; if (d.who === c) this.breaks++;
+        this.say(`${d.who === c ? 'Broke off ' : 'Not chasing '}${this.name(c)}: ${Z[w.id].name} is ${w.r.toFixed(2)}x due, past the ${this.brk.toFixed(1)}x limit.`, 'break');
+      } else if (c.state === 'parked' && this.t - c.ls > 150) {
+        c.state = 'new'; this.say(`Letting ${this.name(c)} go: last seen ${mmss(this.t - c.ls)} ago. The order applies again if they turn up.`);
+      } else if (c.state === 'parked' && w.r < this.brk * .6) {
+        c.state = 'active'; this.say(`Areas are fresh again, going back to where ${this.name(c)} was last seen.`);
+      }
+    }
+    const c = act.filter(c => c.state === 'active').sort((a, b) => dist(d, { x: a.lx, y: a.ly }) - dist(d, { x: b.lx, y: b.ly }))[0];
+    if (c) {
+      const r = c.rule, k = { x: c.lx, y: c.ly }, orbit = this.radius * .6;
+      if (!c.vis && (dist(d, k) < 25 || this.t - c.ls > 150)) { c.state = 'new'; this.say(`Lost ${this.name(c)}. Resuming patrol.`); this.due = 0; return; }
+      d.who = c;
+      if (this.block[this.idx(k)] && !c.edge) { c.edge = true; this.say(`${this.name(c)} is in ${whereIs(k)[1]}, which is off limits. Watching from the edge.`); }
+      if (r.act === 'circle') { const a = Math.atan2(d.y - k.y, d.x - k.x) + .5; k.x = clamp(k.x + orbit * Math.cos(a), 5, W - 5); k.y = clamp(k.y + orbit * Math.sin(a), 5, H - 5); }
+      return this.go('contact', this.route(d, k));
+    }
+    d.who = null;
+    let p = this.pass;
+    const left = p && this.spec.zones[p.z] ? this.cells[p.z].filter(i => this.last[i] < p.since) : [];
+    if (!left.length) {                                  // area finished: pick the next by lateness, discounted by distance
+      let best = -1, z = null;
+      for (const id in this.spec.zones) { if (!this.cells[id].length) continue; const v = (this.age(id) / this.spec.zones[id].every + .02) / (1 + toRect(d, Z[id].r) / 400); if (v > best) { best = v; z = id; } }
+      if (!z) return this.go('home', this.home);
+      this.pass = p = { z, since: this.t, cell: null };
+      this.say(`Next: ${Z[z].name}, unseen for ${mmss(this.age(z))} and due every ${mmss(this.spec.zones[z].every)}.`);
+      left.push(...this.cells[z]);
+    }
+    if (p.cell === null || this.last[p.cell] >= p.since) p.cell = this.idx(this.nearest(left));
+    this.go('sweep', this.route(d, this.at(p.cell)));
+  }
+  nearest(list) { let b = 1e9, q = null; for (const i of list) { const p = this.at(i), v = dist(p, this.d); if (v < b) { b = v; q = p; } } return q; }
+  go(mode, path) { this.d.mode = mode; this.d.path = path; }
+  step(dt) {
+    const d = this.d; this.t += dt;
+    for (const c of this.contacts) {
+      if (c.state === 'gone') continue;
+      const k = KIND[c.kind], old = this.t - c.born > k.life;
+      if (k.v) {
+        c.h += (this.rnd() - .5) * .9 * dt;
+        if (old) c.h = Math.min(c.y, H - c.y) < Math.min(c.x, W - c.x) ? (c.y < H / 2 ? -1.57 : 1.57) : (c.x < W / 2 ? 3.14 : 0);
+        else if (c.x < 25 || c.x > W - 25 || c.y < 25 || c.y > H - 25) c.h = Math.atan2(H / 2 - c.y, W / 2 - c.x);
+        c.x += Math.cos(c.h) * k.v * dt; c.y += Math.sin(c.h) * k.v * dt;
+      }
+      if (old && (!k.v || c.x < 2 || c.y < 2 || c.x > W - 2 || c.y > H - 2)) {
+        if (c.state === 'active' && c.vis) this.say(`${this.name(c)} ${k.v ? 'left the site' : 'burned out'}. Resuming patrol.`);
+        c.state = 'gone'; c.vis = false; this.due = 0; if (d.who === c) d.who = null;
+      }
+    }
+    if (d.mode === 'docked') { if (d.swap > 0 && (d.swap -= dt) <= 0) { d.batt = 100; this.say('Fresh battery fitted.'); } }
+    else {
+      d.batt = Math.max(0, d.batt - dt / ENDURANCE * 100);
+      let left = dt;
+      while (left > 1e-6 && d.path.length) {
+        const q = d.path[0], g = this.ground(d, q), L = dist(d, q);
+        if (L <= g * left) { left -= L / g; d.x = q.x; d.y = q.y; d.path.shift(); } else { d.x += (q.x - d.x) / L * g * left; d.y += (q.y - d.y) / L * g * left; left = 0; }
+      }
+      d.trail.push({ x: d.x, y: d.y }); if (d.trail.length > 160) d.trail.shift();
+      if (d.mode === 'home' && dist(d, DOCK) < 2) { d.mode = 'docked'; this.say(`Landed with ${d.batt.toFixed(0)}% left.`); d.swap = SWAP; d.path = []; this.low = false; this.pass = null; }
+      const R = this.radius;
+      for (let y = Math.max(0, Math.floor((d.y - R) / C)); y <= Math.min(NY - 1, (d.y + R) / C); y++) for (let x = Math.max(0, Math.floor((d.x - R) / C)); x <= Math.min(NX - 1, (d.x + R) / C); x++) {
+        const i = y * NX + x; if (dist(this.at(i), d) <= R) { this.last[i] = this.t; this.seen[i] = 1; }
+      }
+    }
+    for (const c of this.contacts) if (c.state !== 'gone') {
+      c.vis = d.mode !== 'docked' && dist(c, d) <= this.radius && !(c.kind === 'person' && this.alt > 80);
+      if (!c.vis) continue;
+      c.lx = c.x; c.ly = c.y; c.ls = this.t;
+      if (c.state === 'new' || c.state === 'ignored') this.spot(c);
+      if (c.state === 'active' && d.who === c) {
+        c.held += dt; this.eyes += dt; const r = c.rule;
+        if (r.secs && c.held >= r.secs) { c.state = 'done'; this.due = 0; this.say(`${mmss(r.secs)} on ${this.name(c)} done. Resuming patrol.`); }
+      }
+    }
+    if (this.t >= this.due) { this.due = this.t + 1; this.decide(); }
+  }
+  load() {                                               // can one drone even keep this promise? (rough estimate)
+    let sum = 0; const ids = Object.keys(this.spec.zones).filter(z => this.cells[z].length);
+    for (const id of ids) {
+      const [, , w, h] = Z[id].r, passes = Math.ceil(Math.min(w, h) / (2 * this.radius));
+      sum += (passes * Math.max(w, h) / V + (ids.length > 1 ? 18 : 0)) / this.spec.zones[id].every;
+    }
+    return sum * (1 + SWAP / ENDURANCE);
+  }
+}
+
+/* ---------- page ---------- */
+const $ = id => document.getElementById(id), mk = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
+const FIRST = 'Patrol the fuel depot, the east gate and the container stacks every 3 minutes. If you see a person, follow them until they leave and text me. Stay out of the workshop. Be back with 25% battery.';
+const TRIES = ['Go look at the rail spur now', 'If you see smoke, circle it for 90 seconds and alert me', 'Coverage comes first', 'Ignore people near the east gate', 'Patrol the whole site except the parking lot every 2 minutes'];
+let notes = [], kind = 'person', playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, acc = 0, prev = 0, lastUi = 0, logKey = '';
+const windVec = () => { const v = +$('wind').value, k = { west: [1, 0], east: [-1, 0], north: [0, 1], south: [0, -1] }[$('wdir').value]; return { x: k[0] * v, y: k[1] * v }; };
+const sim = new Sim(blank(), windVec());
+
+function give(text) {
+  const r = parse(text, sim.spec); notes = r.notes;
+  if (r.hit) { sim.say(`Order: "${text.trim()}"`); sim.order(r.spec, r.now); }
+  readback(); $('cmp').replaceChildren(); $('cmpnote').textContent = '';
+}
+function edit(fn) { const s = structuredClone(sim.spec); fn(s); notes = []; sim.order(s, { keep: true }); readback(); $('cmp').replaceChildren(); $('cmpnote').textContent = ''; }
+function readback() {
+  const s = sim.spec, ul = $('rb'); ul.replaceChildren();
+  const row = (main, src, undo) => ul.append(mk('li', {}, mk('span', {}, main), mk('small', {}, src), ...(undo ? [mk('button', { type: 'button', textContent: '×', ariaLabel: 'Remove: ' + main, onclick: () => edit(undo) })] : [])));
+  const quote = t => `from "${t}"`;
+  for (const n of notes) ul.append(mk('li', {}, mk('span', { className: 'warn' }, n.why), mk('small', {}, quote(n.src))));
+  const groups = {};
+  for (const id in s.zones) (groups[s.zones[id].src + s.zones[id].every] ||= []).push(id);
+  for (const ids of Object.values(groups)) { const z = s.zones[ids[0]]; row(`Look over ${ids.length === 8 ? 'the whole site' : ids.map(i => Z[i].name).join(', ')} every ${mmss(z.every)}`, quote(z.src), x => ids.forEach(i => delete x.zones[i])); }
+  for (const r of s.rules) row(`${KIND[r.kind].one}${r.zone ? ' near ' + Z[r.zone].name : ''}: ${[r.act === 'ignore' ? 'ignore' : r.act ? r.act + (r.secs ? ' for ' + mmss(r.secs) : ' until gone') : '', r.alert ? 'text you' : ''].filter(Boolean).join(', ')}`, quote(r.src), x => { x.rules = x.rules.filter(q => q.kind !== r.kind || q.zone !== r.zone); });
+  for (const id in s.avoid) row(`Never fly over ${Z[id].name}` + (s.zones[id] ? '. You also asked to patrol it; off limits wins' : ''), quote(s.avoid[id]), x => { delete x.avoid[id]; });
+  if (s.reserve) row(`Land with ${s.reserve.v}% battery or more`, quote(s.reserve.src), x => { x.reserve = null; });
+  if (s.alt) row(`Fly at ${s.alt.v} m${s.alt.v > 80 ? '. People are too small to spot above 80 m' : ''}`, quote(s.alt.src), x => { x.alt = null; });
+  if (s.brk) row(`Break off a follow at ${s.brk.v.toFixed(1)}x due`, s.brk.src === 'slider' ? 'from the slider' : quote(s.brk.src), x => { x.brk = null; });
+  const load = sim.load(), said = [];
+  if (load > 1.05) ul.append(mk('li', {}, mk('span', { className: 'warn' }, `One drone cannot keep this up. The patrol needs about ${load.toFixed(1)} drones' worth of flying, so areas will run late.`)));
+  if (Object.values(s.zones).some(z => z.guess)) said.push(`how often to look, so every ${mmss(DEF.every)}`);
+  if (s.rules.some(r => r.guess)) said.push('how long to stay with a visitor, so 1:00');
+  if (!s.brk && s.rules.some(r => r.act && r.act !== 'ignore')) said.push(`how late a patrol may run during a follow, so ${DEF.brk}x`);
+  if (!s.reserve) said.push(`what battery to keep back, so ${DEF.reserve}%`);
+  if (!s.alt) said.push(`how high to fly, so ${DEF.alt} m`);
+  if (said.length) ul.append(mk('li', {}, mk('span', { className: 'sub' }, 'You did not say, so I assumed'), ...said.map(t => mk('small', { className: 'guess' }, t))));
+  $('brk').value = sim.brk; $('brkv').textContent = sim.brk.toFixed(1) + 'x due';
+}
+function panels() {
+  const d = sim.d, w = sim.worst(), top = Math.max(sim.brk * 1.25, w.r, 1.2), rows = [];
+  const bar = (label, v, txt, pick, mark) => { const b = mk('div', { className: 'bar' + (pick ? ' pick' : '') }, mk('span', {}, label), mk('i', {}, mk('span', { style: `width:${clamp(v * 100, 0, 100)}%` })), mk('span', {}, txt)); if (mark) b.children[1].append(mk('em', { style: `left:${mark * 100}%` })); rows.push(b); };
+  for (const c of sim.contacts) if (c.state === 'active' || c.state === 'parked') bar(sim.name(c) + (c.state === 'parked' ? ' (left)' : ''), c.state === 'active' ? sim.brk / top : 0, c.state === 'active' ? sim.brk.toFixed(1) + 'x' : 'later', d.who === c && d.mode === 'contact');
+  for (const id of Object.keys(sim.spec.zones).sort((a, b) => ZONES.indexOf(Z[a]) - ZONES.indexOf(Z[b]))) { if (!sim.cells[id].length) continue; const r = sim.age(id) / sim.spec.zones[id].every; bar(Z[id].name, r / top, r.toFixed(1) + 'x', d.mode === 'sweep' && sim.pass?.z === id, sim.brk / top); }
+  if (d.mode !== 'docked' && sim.homePct != null) { const need = sim.homePct + sim.reserve; bar('Battery to spare', (d.batt - need) / 100, Math.max(0, d.batt - need).toFixed(0) + '%', d.mode === 'home'); }
+  if (!rows.length) rows.push(mk('p', { className: 'hint' }, 'Nothing to weigh. Give it an order.'));
+  $('weigh').replaceChildren(...rows);
+  const r = d.who?.rule;
+  $('doing').textContent = (playing ? '' : 'Paused. ') + { docked: d.swap > 0 ? `Swapping battery, ${Math.ceil(d.swap)} s` : 'On the dock, waiting for an order', home: 'Flying home', look: sim.look ? `Looking at ${Z[sim.look.z].name}` : 'Looking', sweep: sim.pass ? `Sweeping ${Z[sim.pass.z].name}` : 'Taking off', contact: d.who ? `${r?.act === 'circle' ? 'Circling' : 'Following'} ${sim.name(d.who)}` : 'Resuming patrol' }[d.mode];
+  $('batt').textContent = `Battery ${d.batt.toFixed(0)}%`; $('clock').textContent = `Flight clock ${mmss(sim.t)}`;
+  const key = sim.log.length + '|' + (sim.log[0]?.t ?? '') + (sim.log[0]?.text ?? '');
+  if (key !== logKey) { logKey = key; $('log').replaceChildren(...sim.log.map(l => mk('li', {}, mk('time', {}, mmss(l.t)), mk('span', { className: l.cls }, l.text)))); }
+}
+
+/* ---------- map ---------- */
+const cv = $('map'), g = cv.getContext('2d');
+function draw() {
+  const cssW = cv.clientWidth || W, k = cssW * devicePixelRatio / W, f = clamp(W / cssW, 1, 2.1), d = sim.d;
+  const pw = Math.round(W * k), ph = Math.round(H * k); if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = '#e4ecdc'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#f6f1dd'; g.fillRect(240, 70, 22, 460); g.fillRect(240, 480, 720, 26); g.fillRect(550, 70, 24, 420); g.fillRect(820, 290, 22, 200);
+  g.strokeStyle = '#98a39a'; g.lineWidth = 1.5;
+  for (const x of [80, 130, 180]) { g.strokeRect(x, 100, 9, 400); g.beginPath(); for (let y = 106; y < 500; y += 12) { g.moveTo(x - 4, y); g.lineTo(x + 13, y); } g.stroke(); }
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) { g.fillStyle = ['#c98f6b', '#7f9bb0', '#b9b48a', '#93a98e'][(x * 3 + y) % 4]; g.fillRect(282 + x * 62, 122 + y * 39, 52, 22); }
+  g.fillStyle = '#b8bdb4'; g.fillRect(610, 130, 110, 88); g.fillStyle = '#cdd2c9'; g.fillRect(610, 130, 110, 44);
+  for (const [x, y] of [[828, 150], [892, 150], [828, 225], [892, 225]]) { g.beginPath(); g.arc(x, y, 24, 0, 7); g.fillStyle = '#d5d9d0'; g.fill(); g.stroke(); }
+  g.beginPath(); for (let x = 606; x < 805; x += 24) { g.moveTo(x, 312); g.lineTo(x, 352); g.moveTo(x, 412); g.lineTo(x, 452); } g.stroke();
+  g.strokeStyle = '#6d7a70'; g.setLineDash([2, 5]); g.strokeRect(14, 14, W - 28, H - 28); g.setLineDash([]);
+  for (const id in sim.spec.zones) for (const i of sim.cells[id]) {  // haze = time since the drone last looked
+    const p = sim.at(i), a = sim.seen[i] ? Math.min(1, (sim.t - sim.last[i]) / sim.spec.zones[id].every / 1.5) : .75;
+    g.fillStyle = `rgba(56,70,92,${a * .62})`; g.fillRect(p.x - C / 2, p.y - C / 2, C, C);
+  }
+  for (const z of ZONES) {
+    const [x, y, w, h] = z.r, no = sim.spec.avoid[z.id], on = sim.spec.zones[z.id];
+    if (no) { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.strokeStyle = 'rgba(163,18,95,.55)'; g.lineWidth = 3; g.beginPath(); for (let q = -h; q < w; q += 14) { g.moveTo(x + q, y + h); g.lineTo(x + q + h, y); } g.stroke(); g.restore(); }
+    g.strokeStyle = no ? '#a3125f' : '#1c5795'; g.lineWidth = on || no ? 2.5 : 1; g.setLineDash(on || no ? [] : [5, 5]); g.strokeRect(x, y, w, h); g.setLineDash([]);
+    g.font = `700 ${13 * f}px "Avenir Next Condensed","Arial Narrow",sans-serif`; const tw = g.measureText(z.name).width, tx = clamp(x, 4, W - tw - 12);
+    g.fillStyle = no ? '#a3125f' : on ? '#1c5795' : '#f3f5ef'; g.fillRect(tx, y, tw + 10, 17 * f); g.fillStyle = on || no ? '#fff' : '#1c5795'; g.textBaseline = 'middle'; g.fillText(z.name, tx + 5, y + 9 * f);
+  }
+  g.fillStyle = '#17232f'; g.fillRect(DOCK.x - 13, DOCK.y - 13, 26, 26); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '700 15px sans-serif'; g.fillText('D', DOCK.x, DOCK.y + 1); g.textAlign = 'left';
+  g.strokeStyle = 'rgba(163,18,95,.35)'; g.lineWidth = 2; g.beginPath(); d.trail.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.stroke();
+  for (const c of sim.contacts) {
+    if (c.state === 'gone') continue;
+    if (c.ls != null && !c.vis && (c.state === 'active' || c.state === 'parked')) { g.strokeStyle = '#8a5300'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.arc(c.lx, c.ly, Math.min(160, 8 + (sim.t - c.ls) * KIND[c.kind].v), 0, 7); g.stroke(); g.setLineDash([]); }
+    const s = 7 * Math.sqrt(f); g.lineWidth = 2; g.strokeStyle = '#17232f'; g.fillStyle = c.vis ? '#ffcf33' : '#fff'; g.globalAlpha = c.vis ? 1 : .75; g.beginPath();
+    if (c.kind === 'person') g.arc(c.x, c.y, s, 0, 7); else if (c.kind === 'vehicle') g.rect(c.x - s * 1.4, c.y - s * .8, s * 2.8, s * 1.6); else { g.moveTo(c.x, c.y - s * 1.3); g.lineTo(c.x + s * 1.2, c.y + s); g.lineTo(c.x - s * 1.2, c.y + s); g.closePath(); }
+    g.fill(); g.stroke(); g.globalAlpha = 1;
+    const label = sim.name(c) + (c.vis ? '' : c.ls == null ? ', not seen yet' : ', out of view'); g.font = `600 ${12 * f}px "Avenir Next","Segoe UI",sans-serif`;
+    const lw = g.measureText(label).width, lx = c.x + 12 * f + lw > W - 4 ? c.x - 12 * f - lw : c.x + 12 * f;
+    g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(label, lx, c.y); g.fillStyle = '#17232f'; g.fillText(label, lx, c.y);
+  }
+  if (d.mode !== 'docked') {
+    g.beginPath(); g.arc(d.x, d.y, sim.radius, 0, 7); g.fillStyle = 'rgba(255,255,255,.28)'; g.fill(); g.strokeStyle = '#a3125f'; g.lineWidth = 1.5; g.stroke();
+    g.setLineDash([8, 5]); g.lineWidth = 2.5; g.beginPath(); g.moveTo(d.x, d.y); for (const p of d.path) g.lineTo(p.x, p.y); g.stroke(); g.setLineDash([]);
+  }
+  g.strokeStyle = '#a3125f'; g.lineWidth = 3; g.beginPath(); g.moveTo(d.x - 9, d.y - 9); g.lineTo(d.x + 9, d.y + 9); g.moveTo(d.x + 9, d.y - 9); g.lineTo(d.x - 9, d.y + 9); g.stroke();
+  for (const [a, b] of [[-9, -9], [9, 9], [9, -9], [-9, 9]]) { g.beginPath(); g.arc(d.x + a, d.y + b, 5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.stroke(); }
+}
+function frame(now) {
+  const dt = Math.min(.1, (now - prev) / 1000 || 0); prev = now;
+  if (playing) { acc += dt * $('speed').value; while (acc >= .25) { sim.step(.25); acc -= .25; } }
+  draw(); if (now - lastUi > 160) { lastUi = now; panels(); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- same order, four tempers ---------- */
+const VISITS = [[60, 'person', 400, 220], [400, 'person', 870, 420], [640, 'vehicle', 880, 200], [860, 'person', 300, 160]];
+function trial(brk, spec = sim.spec, wind = sim.wind) {
+  const s = new Sim({ ...structuredClone(spec), brk: { v: brk, src: '' } }, { ...wind }), q = [...VISITS];
+  while (s.t < 1200) { while (q.length && q[0][0] <= s.t) s.drop(...q.shift().slice(1)); s.step(.5); }
+  return { brk, eyes: s.eyes, late: s.maxAge, where: s.maxName, breaks: s.breaks };
+}
+$('run').onclick = () => {
+  if (!Object.keys(sim.spec.zones).length) { $('cmpnote').textContent = 'Give it something to patrol first.'; return; }
+  $('cmp').replaceChildren(...[1, 1.5, 2.5, 5].map(b => trial(b)).map(r => mk('tr', {}, mk('td', {}, r.brk.toFixed(1) + 'x due'), mk('td', {}, mmss(r.eyes)), mk('td', {}, `${mmss(r.late)} (${r.where})`), mk('td', {}, String(r.breaks)))));
+  $('cmpnote').textContent = sim.spec.rules.some(r => r.act && r.act !== 'ignore') ? '' : 'No follow rule in this order, so every row matches.';
+};
+
+/* ---------- controls ---------- */
+for (const k in KIND) $('kinds').append(mk('button', { type: 'button', textContent: KIND[k].one, ariaPressed: String(k === kind), onclick: e => { kind = k; for (const b of $('kinds').querySelectorAll('button')) b.ariaPressed = String(b === e.target); } }));
+for (const t of TRIES) $('tries').append(mk('button', { type: 'button', textContent: t, onclick: () => { $('say').value = t; give(t); } }));
+const drop = (x, y) => { if (sim.contacts.filter(c => c.state !== 'gone').length < 8) sim.drop(kind, x, y); else sim.say('Eight visitors is the limit here. Wait for one to leave.'); };
+cv.onclick = e => { const r = cv.getBoundingClientRect(); drop((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); };
+$('rand').onclick = () => drop(60 + Math.random() * (W - 120), 60 + Math.random() * (H - 120));
+const setPlay = () => { $('play').textContent = playing ? 'Pause' : 'Play'; };
+$('play').onclick = () => { playing = !playing; setPlay(); };
+$('wind').oninput = $('wdir').onchange = () => { sim.wind = windVec(); $('windv').textContent = $('wind').value + ' m/s'; };
+$('brk').oninput = e => { sim.spec.brk = { v: +e.target.value, src: 'slider' }; readback(); };
+$('form').onsubmit = e => { e.preventDefault(); if ($('say').value.trim()) give($('say').value); };
+$('say').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); } };
+$('say').value = FIRST; $('wind').oninput(); setPlay(); give(FIRST); sim.drop('person', 350, 180); panels(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greenbar: ask a question of every file</title>
+<style>
+:root{
+  --page:#f3f5ee; --sheet:#fffffb; --bar:#e2eedd; --rule:#bccdb9; --ink:#1c2925; --soft:#53635c;
+  --green:#1d5c43; --green-deep:#12402e; --red:#b0281c; --red-wash:#fbe6e1; --mark:#ffe17d; --hole:#d3dccd;
+  --head:"Avenir Next Condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  --body:"Avenir Next","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --type:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 var(--body)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.wrap{max-width:1360px;margin:0 auto;padding:22px 24px 40px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:24px;flex-wrap:wrap}
+h1{font:600 30px/1.1 var(--head);margin:0;letter-spacing:-.2px}
+header p{margin:6px 0 0;color:var(--soft);max-width:74ch}
+.linkish{background:none;border:0;padding:4px 0;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+
+form.ask{display:flex;gap:8px;margin:18px 0 10px}
+.ask input{flex:1;min-width:0;padding:11px 14px;font-size:17px;border:1.5px solid var(--green);background:var(--sheet);border-radius:3px}
+.solid{background:var(--green);color:#fff;border:0;border-radius:3px;padding:8px 18px;font-weight:600}
+.solid:hover{background:var(--green-deep)}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button{border:1px solid var(--rule);background:transparent;border-radius:3px;padding:4px 10px;font-size:13.5px}
+.presets button:hover{border-color:var(--green);background:var(--sheet)}
+.presets button[aria-pressed=true]{background:var(--bar);border-color:var(--green)}
+
+.answers{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);margin:16px 0 14px;border:1px solid var(--rule);background:var(--sheet);min-height:176px}
+.answers>section{padding:14px 18px 15px}
+.answers>section+section{border-left:1px solid var(--rule);color:var(--soft)}
+.answers h2{font:600 14px/1.3 var(--head);margin:0 0 4px;color:var(--soft)}
+.big{font:600 33px/1.12 var(--head);margin:0;font-variant-numeric:tabular-nums}
+.answers>section+section .big{font-size:24px;line-height:1.3;color:var(--ink)}
+.answers p{margin:5px 0 0}
+.basis span{white-space:nowrap}
+.plan{font:12.5px/1.6 var(--type);color:var(--soft)}
+.other{border-left:3px solid var(--mark);padding-left:10px}
+.bars{display:grid;grid-template-columns:max-content 1fr max-content;gap:3px 10px;margin-top:8px;align-items:center;font-size:13.5px;max-width:620px}
+.bars i{height:12px;background:var(--green);display:block;min-width:2px}
+.bars b{font-weight:600;font-variant-numeric:tabular-nums}
+
+.tools{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:10px;font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--green);border-radius:3px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:5px 12px}
+.seg button[aria-pressed=true]{background:var(--green);color:#fff}
+.seg button:focus-visible{outline-offset:-3px}
+#status{color:var(--soft);flex:1;min-width:220px}
+.pending{background:var(--mark);padding:4px 6px 4px 12px;border-radius:3px;display:inline-flex;gap:10px;align-items:center}
+.pending button{padding:3px 10px}
+.ghost{border:1px solid var(--green);background:transparent;border-radius:3px;padding:5px 12px}
+.ghost:hover{background:var(--bar)}
+.ghost:disabled{opacity:.5;cursor:default;background:transparent}
+
+.desk{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start}
+/* continuous-feed printer paper: pin holes down both edges, green bars on alternate rows */
+.paper{border:1px solid var(--rule);background-color:var(--sheet);padding:0 22px;
+  background-image:radial-gradient(circle at 11px 12px,var(--hole) 4px,transparent 4.6px),radial-gradient(circle at calc(100% - 11px) 12px,var(--hole) 4px,transparent 4.6px);
+  background-size:100% 24px}
+.scroll{overflow:auto;max-height:620px;background:var(--sheet);border-inline:1px dashed var(--rule)}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px}
+th{position:sticky;top:0;background:var(--sheet);text-align:left;font:600 13.5px/1.25 var(--head);padding:9px 10px;border-bottom:1.5px solid var(--green);z-index:1;vertical-align:bottom}
+th.now{background:var(--green);color:#fff}
+td{padding:0;border-bottom:1px solid transparent;vertical-align:top}
+td.t{padding:6px 10px;white-space:nowrap}
+tbody tr:nth-child(odd) td{background:var(--bar)}
+tbody tr.out td{color:#586860}
+tbody tr.sel td{box-shadow:inset 0 1.5px var(--green),inset 0 -1.5px var(--green)}
+tbody tr.reading td{background:var(--mark)}
+td button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px;font-variant-numeric:tabular-nums}
+td button:hover{text-decoration:underline;text-underline-offset:3px}
+td button:focus-visible{outline-offset:-2px}
+tr.hit td.v{font-weight:700}
+.blank{color:var(--soft);font-style:italic;font-weight:400}
+.flag{color:var(--red);font-weight:600}
+td small{display:block;font-size:11.5px;line-height:1.3;color:var(--soft);font-weight:400}
+td .flag small,td small.flag{color:var(--red)}
+
+.reader{border:1px solid var(--rule);background:var(--sheet);position:sticky;top:12px;max-height:620px;display:flex;flex-direction:column}
+.reader .top{padding:12px 16px 10px;border-bottom:1px solid var(--rule)}
+.reader h2{font:600 19px/1.2 var(--head);margin:0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tabs button{border:1px solid var(--rule);background:none;border-radius:3px;font-size:13px;padding:2px 9px}
+.tabs button[aria-pressed=true]{background:var(--bar);border-color:var(--green)}
+.found{margin:8px 0 0;font-size:14px}
+.ruling{background:var(--red-wash);padding:8px 10px;margin-top:8px;font-size:14px}
+.ruling div{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.letter{overflow:auto;padding:14px 18px;font:13px/1.62 var(--type);white-space:pre-wrap;flex:1;min-height:120px}
+.letter p{margin:0 0 12px}
+mark{background:var(--mark);color:inherit;padding:1px 0}
+.reader textarea{flex:1;min-height:330px;border:0;padding:14px 18px;font:13px/1.62 var(--type);resize:vertical;background:#fffdf0}
+.foot{padding:10px 16px;border-top:1px solid var(--rule);display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--soft);flex-wrap:wrap}
+footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--rule);color:var(--soft);font-size:14px}
+footer p{margin:0 0 4px;max-width:100ch}
+@media (max-width:960px){
+  .wrap{padding:16px 14px 32px}
+  .answers,.desk{grid-template-columns:minmax(0,1fr)}
+  .answers>section+section{border-left:0;border-top:1px solid var(--rule)}
+  .reader{position:static;max-height:none}
+  .letter{max-height:460px}
+  .scroll{max-height:440px}
+  .big{font-size:28px}
+  .basis span{white-space:normal}
+}
+@media (max-width:560px){form.ask{flex-direction:column}.paper{padding:0 4px;background-image:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Ask a question of every file</h1>
+      <p>Harrow &amp; Pike is a made-up consulting firm with a drawer of engagement letters. Ask something, and each letter that could matter is opened, its answer goes in a table, and the math runs on the table.</p>
+    </div>
+    <button class="linkish" id="reset" type="button">Start over</button>
+  </header>
+
+  <form class="ask" id="ask">
+    <input id="q" aria-label="Question about the letters" autocomplete="off" spellcheck="false">
+    <button class="solid">Read and answer</button>
+  </form>
+  <div class="presets" id="presets"></div>
+
+  <div class="answers">
+    <section aria-live="polite" id="full"></section>
+    <section id="search"></section>
+  </div>
+
+  <div class="tools">
+    <span>One row per</span>
+    <span class="seg" id="mode">
+      <button type="button" data-m="doc">Document</button>
+      <button type="button" data-m="eng">Engagement</button>
+    </span>
+    <span id="status"></span>
+    <span id="pending"></span>
+    <button class="ghost" id="late" type="button">File a late amendment</button>
+  </div>
+
+  <div class="desk">
+    <div class="paper"><div class="scroll" id="scroll" tabindex="0" role="region" aria-label="Answers by file"><table id="table"></table></div></div>
+    <section class="reader" id="reader" aria-label="Open file"></section>
+  </div>
+
+  <footer>
+    <p>Every letter, client and number here is invented. The reading is done by small text rules in this page, standing in for a language model. Edit a letter and the rules read your words.</p>
+    <p>Independent demo built by Aarush Kandukoori, inspired by Verra. Not affiliated with Verra.</p>
+  </footer>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const usd = n => (n < 0 ? '-$' : '$') + Math.round(Math.abs(n)).toLocaleString('en-US');
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+
+/* ---------- 1. The drawer. Specs become plain text, and only the text is kept. ---------- */
+const FEE = {
+  fixed: a => `We will carry out this work for a fixed fee of ${usd(a)}, invoiced in equal monthly parts.`,
+  cap: a => `Our professional fees will not exceed ${usd(a)} without your written approval.`,
+  month: (a, n) => `Our fee is ${usd(a)} per month for ${n} months.`,
+  mil: a => `The total fee for the work is $${a} million.`,
+  later: () => `Fees will be agreed in a separate schedule before the work starts.`,
+};
+const PAY = { 30: 'Invoices are payable within thirty (30) days.', 45: 'Payment terms are net 45 from the invoice date.', 60: 'You will pay each invoice within sixty days of receiving it.', 90: 'Invoices are payable within ninety (90) days.', 0: 'Each invoice is due on receipt.', x: '' };
+const LIAB = {
+  a: 'Our total liability under this letter is limited to the fees paid to us for this work.',
+  b: 'In no event will our aggregate liability exceed the amount of the fees actually paid in the twelve months before the claim.',
+  two: 'Our total liability is limited to two times the fees paid under this letter.',
+  fix: 'Our liability to you will not exceed $2,000,000 in total.',
+  open: 'Nothing in this letter limits our liability to you.', x: '' };
+const COC = {
+  ok: "Neither party may transfer this letter, including through a change of control, without the other's prior written consent.",
+  note: "If you are acquired during the work, you will give us thirty days' notice.",
+  end: 'You may end this letter if a controlling interest in our firm is sold.', x: '' };
+const STAFF = { 12: "For twelve months after the work ends, neither party will solicit the other's staff.", 6: "Neither of us will recruit the other's staff for six months after the work ends.", 24: "Neither of us will hire the other's employees for two years after this letter ends.", x: '' };
+const SCOPE = {
+  Pricing: 'We will review list prices, discounts and contract terms, and recommend a new price structure.',
+  Operations: 'We will map the current process, find the delays, and set a plan to remove them.',
+  Diligence: 'We will test the target company\'s plan, customers and cost base ahead of your bid.',
+  'Org design': 'We will review reporting lines, team sizes and decision rights, and propose a new structure.',
+  'Supply chain': 'We will review suppliers, stock levels and freight lanes, and recommend changes.' };
+
+function letter(n, client, matter, date, fee, pay, liab, coc, length, staff, extra) {
+  const parts = [['Scope', SCOPE[matter]], ['Timing', length], ['Fees', fee + ' Travel is billed at cost and capped at $25,000.'], ['Payment', PAY[pay]], ['Liability', LIAB[liab]], ['Assignment', COC[coc]], ['Staff', STAFF[staff]]]
+    .filter(p => p[1]).map((p, i) => `${i + 1}. ${p[0]}\n${p[1]}`);
+  return file(`HP-${n}`, `HARROW & PIKE\nEngagement letter HP-${n}\nClient: ${client}\nMatter: ${matter}\nDate: ${date}\n\n${parts.join('\n\n')}${extra ? '\n\n' + extra : ''}\n\nSigned for both parties.`);
+}
+function amendment(n, k, client, matter, date, changes) {
+  return file(`HP-${n}-A${k}`, `HARROW & PIKE\nAmendment No. ${k} to engagement letter HP-${n}\nClient: ${client}\nMatter: ${matter}\nDate: ${date}\n\n${changes.map((c, i) => `${i + 1}. Change\n${c}`).join('\n\n')}\n\nAll other terms of the letter stay as they were.\n\nSigned for both parties.`);
+}
+function file(id, text) { return { id, text, ver: 1 }; }
+const wk = w => `We expect the work to run for ${w} weeks.`, mo = m => `The engagement lasts ${m} months.`;
+
+const docs = [
+  letter(101, 'Calder Freight', 'Pricing', '14 March 2021', FEE.fixed(420000), 30, 'a', 'x', wk('twelve'), 12),
+  letter(102, 'Norwick Dental', 'Operations', '2 June 2021', FEE.cap(185000), 30, 'b', 'ok', wk('ten'), 12),
+  letter(103, 'Ostler Rail', 'Supply chain', '20 September 2021', FEE.fixed(640000), 45, 'a', 'x', mo('five'), 'x'),
+  letter(104, 'Vantry Hotels', 'Pricing', '11 January 2022', FEE.cap(310000), 60, 'b', 'note', wk('fourteen'), 12),
+  letter(105, 'Brackwater Utilities', 'Org design', '3 March 2022', FEE.month(60000, 'four'), 45, 'fix', 'ok', mo('four'), 6),
+  letter(106, 'Orrin Devices', 'Diligence', '9 May 2022', FEE.fixed(275000), 0, 'two', 'x', wk('five'), 'x'),
+  letter(107, 'Tessaly Foods', 'Operations', '27 July 2022', FEE.mil('1.1'), 90, 'two', 'ok', wk('thirty'), 24),
+  letter(108, 'Tessaly Foods', 'Pricing', '5 October 2022', FEE.month(45000, 'six'), 90, 'a', 'ok', mo('six'), 24),
+  letter(109, 'Norwick Dental', 'Org design', '16 January 2023', FEE.cap(140000), 30, 'a', 'x', wk('eight'), 12),
+  letter(110, 'Pell Street Bank', 'Diligence', '21 February 2023', FEE.fixed(395000), 30, 'fix', 'end', wk('six'), 12),
+  letter(111, 'Mirabeau Cosmetics', 'Pricing', '18 April 2023', FEE.later(), 45, 'a', 'x', wk('twelve'), 'x'),
+  letter(112, 'Calder Freight', 'Supply chain', '30 June 2023', FEE.cap(520000), 30, 'b', 'ok', wk('twenty'), 12),
+  letter(113, 'Dunmore Insurance', 'Operations', '8 August 2023', FEE.fixed(460000), 'x', 'two', 'end', wk('sixteen'), 6),
+  letter(114, 'Stavely Paper', 'Pricing', '12 October 2023', 'The total fee for the work is $380,000.', 45, 'b', 'x', wk('eleven'), 12, 'Appendix\nThe phases above add up to a total fee of $350,000.'),
+  letter(115, 'Orrin Devices', 'Supply chain', '15 January 2024', FEE.month(52000, 'five'), 0, 'two', 'x', mo('five'), 'x'),
+  letter(116, 'Vantry Hotels', 'Operations', '4 March 2024', FEE.fixed(330000), 60, 'x', 'note', wk('thirteen'), 12),
+  letter(117, 'Kestrel Tooling', 'Pricing', '22 April 2024', FEE.mil('1.2'), 60, 'two', 'ok', wk('twenty-six'), 24),
+  letter(118, 'Pell Street Bank', 'Org design', '1 July 2024', FEE.cap(290000), 30, 'fix', 'end', wk('twelve'), 12),
+  letter(119, 'Brackwater Utilities', 'Diligence', '19 August 2024', FEE.later(), 45, 'a', 'x', wk('four'), 'x'),
+  letter(120, 'Dunmore Insurance', 'Pricing', '7 November 2024', FEE.fixed(265000), 30, 'open', 'end', wk('nine'), 6),
+  letter(121, 'Stavely Paper', 'Supply chain', '3 February 2025', FEE.fixed(415000), 45, 'two', 'ok', wk('fifteen'), 12),
+  letter(122, 'Pell Street Bank', 'Pricing', '26 May 2025', FEE.cap(510000), 30, 'two', 'ok', wk('eighteen'), 12),
+  amendment(101, 1, 'Calder Freight', 'Pricing', '10 May 2021', ['The fixed fee in the letter is replaced with a fixed fee of $560,000.', 'The work is extended by four weeks.']),
+  amendment(103, 1, 'Ostler Rail', 'Supply chain', '12 January 2022', ['The liability section is replaced. Our total liability is limited to two times the fees paid under this letter.']),
+  amendment(109, 1, 'Norwick Dental', 'Org design', '6 March 2023', ['The fees in the letter are increased by $35,000.', LIAB.two]),
+  amendment(117, 1, 'Kestrel Tooling', 'Pricing', '30 July 2024', ['The fees in the letter are reduced by $150,000.', 'Payment terms are net 30 from the invoice date.']),
+  file('scan_0417', ''),
+];
+const lateFile = () => amendment(104, 1, 'Vantry Hotels', 'Pricing', '2 May 2022', ['The fee cap is replaced: our professional fees will not exceed $640,000.', LIAB.two, COC.ok]);
+
+/* ---------- 2. Readers. Each takes raw text and returns one cell, with the sentence it used. ---------- */
+const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90 };
+const num = w => /^\d/.test(w) ? parseFloat(w.replace(/,/g, '')) : w.toLowerCase().split('-').reduce((t, x) => t + (WORDS[x] ?? NaN), 0);
+const N = '(\\d[\\d,.]*|[a-z]+(?:-[a-z]+)?)';
+const sentences = text => text.split(/\n+|(?<=[.;])\s+(?=[A-Z])/).map(s => s.trim()).filter(s => s.length > 18 && !/^(Engagement letter|Amendment No|Client:|Matter:|Date:)/.test(s));
+const money = s => [...s.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)(?:\s?(million|m|k)\b)?/gi)].map(m => parseFloat(m[1].replace(/,/g, '')) * ({ million: 1e6, m: 1e6, k: 1e3 }[(m[2] || '').toLowerCase()] || 1));
+const ok = (value, s, note) => ({ status: 'ok', value, quotes: [s], note });
+const change = (value, s) => ({ status: 'change', value, quotes: [s], note: 'Changes another letter' });
+const gap = s => ({ status: 'missing', quotes: s ? [s] : [] });
+const sign = s => /reduc|decreas|shorten|lower/i.test(s) ? -1 : 1;
+// several sentences can state the same thing; disagreement is handed to a person
+function settle(found, fallback) {
+  if (!found.length) return gap(fallback);
+  const vals = [...new Set(found.map(f => f.value))];
+  if (vals.length === 1) return found[0];
+  return { status: 'review', options: vals, quotes: found.flatMap(f => f.quotes), note: 'The file gives two answers' };
+}
+const COLS = {
+  fee: { name: 'Total fee', noun: 'fee', fmt: usd, read(ss) {
+    const about = ss.filter(s => /\bfees?\b/i.test(s) && !/expens|liab/i.test(s)), found = [];
+    for (const s of about) {
+      const amt = money(s), per = s.match(new RegExp('per month for ' + N + ' months', 'i'));
+      if (!amt.length) continue;
+      if (/(increas|reduc|decreas|rais|lower)\w* by/i.test(s)) return change(sign(s) * amt[0], s);
+      if (per && num(per[1])) found.push(ok(amt[0] * num(per[1]), s, `Worked out: ${usd(amt[0])} x ${num(per[1])} months`));
+      else found.push(ok(amt[amt.length - 1], s));
+    }
+    return settle(found, about[0]);
+  } },
+  liability: { name: 'Liability cap', noun: 'liability cap', cat: true, read(ss) {
+    const found = [];
+    for (const s of ss.filter(s => /liab/i.test(s) && !/section is replaced/i.test(s))) {
+      const x = s.match(/\b(two|three|four|five|\d+)\s?(?:times|x)\b|\btwice\b/i), m = money(s);
+      if (/nothing .*limits|unlimited|not (be )?limited|no (limit|cap)|uncapped/i.test(s)) found.push(ok('No cap', s));
+      else if (x) found.push(ok((x[1] ? num(x[1]) : 2) + 'x fees', s));
+      else if (m.length) found.push(ok(usd(m[0]), s));
+      else if (/\bfees?\b/i.test(s)) found.push(ok('1x fees', s));
+      else return { status: 'review', options: [], quotes: [s], note: 'Mentions liability, cap unclear' };
+    }
+    return settle(found);
+  } },
+  pay: { name: 'Days to pay', noun: 'payment term', fmt: v => Math.round(v * 10) / 10 === 1 ? '1 day' : Math.round(v * 10) / 10 + ' days', read(ss) {
+    const found = [];
+    for (const s of ss.filter(s => /invoice|payment|payable/i.test(s) && !/\bfees?\b/i.test(s))) {
+      const m = s.match(new RegExp('(?:within|net)\\s+' + N, 'i'));
+      if (/(due|payable) (up)?on receipt/i.test(s)) found.push(ok(0, s, 'A real zero: due on receipt'));
+      else if (m && !isNaN(num(m[1]))) found.push(ok(num(m[1]), s));
+    }
+    return settle(found);
+  } },
+  control: { name: 'Change of control', noun: 'change-of-control clause', cat: true, read(ss) {
+    const s = ss.find(s => /change (of|in) control|controlling interest|\bacquired\b/i.test(s));
+    if (!s) return gap();
+    return ok(/consent|approval/i.test(s) ? 'Consent needed' : /\bend\b|terminat/i.test(s) ? 'Right to end' : /notice|notify|tell/i.test(s) ? 'Notice only' : 'Mentioned', s);
+  } },
+  weeks: { name: 'Length', noun: 'length', fmt: v => (v < 0 ? '-' : '') + Math.round(Math.abs(v)) + ' weeks', read(ss) {
+    const found = [];
+    for (const s of ss.filter(s => /\b(run|runs|last|lasts|takes?|complete|extended|shortened)\b/i.test(s) && !/solicit|hire|recruit|liab|\$/i.test(s))) {
+      const m = s.match(new RegExp(N + '\\s+(week|month)s?\\b', 'i'));
+      if (!m || isNaN(num(m[1]))) continue;
+      const v = /month/i.test(m[2]) ? num(m[1]) * 52 / 12 : num(m[1]);
+      if (/(extended|shortened) by/i.test(s)) return change(sign(s) * v, s);
+      found.push(ok(v, s, /month/i.test(m[2]) ? `Worked out from ${num(m[1])} months` : ''));
+    }
+    return settle(found);
+  } },
+  staff: { name: 'No-hire period', noun: 'no-hire period', fmt: v => Math.round(v * 10) / 10 + ' months', read(ss) {
+    const found = [];
+    for (const s of ss.filter(s => /solicit|\bhire\b|recruit/i.test(s))) {
+      const m = s.match(new RegExp(N + '\\s+(month|year)s?\\b', 'i'));
+      if (m && !isNaN(num(m[1]))) found.push(ok(num(m[1]) * (/year/i.test(m[2]) ? 12 : 1), s));
+    }
+    return settle(found);
+  } },
+};
+const show = (col, v) => COLS[col].cat ? v : COLS[col].fmt(v);
+const readCell = (text, col) => text.trim() ? COLS[col].read(sentences(text)) : { status: 'unreadable', quotes: [], note: 'Scan with no text in it' };
+const grab = (t, re) => (t.match(re) || [])[1]?.trim();
+function meta(d) {
+  if (!d.text.trim()) return null;
+  const date = grab(d.text, /^Date:(.*)$/m) || '';
+  return { client: grab(d.text, /^Client:(.*)$/m) || 'Unknown', matter: grab(d.text, /^Matter:(.*)$/m) || 'Unknown', year: +(date.match(/\d{4}/) || [0])[0], when: Date.parse(date) || 0, amends: grab(d.text, /^Amendment No\. \d+ to engagement letter (HP-\d+)/m) };
+}
+
+/* ---------- 3. The question becomes a plan: one column, a filter, then a calculation. ---------- */
+const MATTERS = { Pricing: /\bpricing\b/i, Operations: /\boperations?\b|\bops\b/i, Diligence: /\bdiligence\b/i, 'Org design': /\borg(ani[sz]ation)?\b/i, 'Supply chain': /\bsupply/i };
+function parse(q) {
+  const col = /solicit|poach|hire|hiring|recruit/i.test(q) ? 'staff' : /change.(of|in).control|acqui/i.test(q) ? 'control' : /liab/i.test(q) ? 'liability'
+    : /\bpay(ment|able|ing)?\b|invoice|net \d/i.test(q) ? 'pay' : /\bweeks?\b|how long|duration|length|longest|shortest/i.test(q) ? 'weeks' : /\bfees?\b|\bcharged?\b|\bbill(ed)?\b|\bcosts?\b|revenue|\$/i.test(q) ? 'fee' : null;
+  if (!col) return null;
+  const p = { q, col, matter: Object.keys(MATTERS).find(m => MATTERS[m].test(q)), by: grab(q, /\b(?:by|per|each) (year|client|matter|practice)\b/i)?.toLowerCase().replace('practice', 'matter') };
+  p.client = [...new Set(docs.map(d => meta(d)?.client).filter(Boolean))].find(c => q.toLowerCase().includes(c.toLowerCase()) || q.toLowerCase().includes(c.split(' ')[0].toLowerCase()));
+  const y = q.match(/\b(since|from|after|before|in)?\s*(20[12]\d)\b/i);
+  if (y) { const w = (y[1] || 'in').toLowerCase(), n = +y[2]; p.from = w === 'before' ? 0 : w === 'after' ? n + 1 : n; p.to = w === 'before' ? n - 1 : w === 'in' ? n : 9999; }
+  const cmp = q.replace(/\b20[12]\d\b/g, '').match(/\b(over|above|more than|longer than|at least|under|below|less than|shorter than)\s+\$?\s?(\d[\d,.]*)\s?(k|m|million)?\b/i);
+  const cat = !COLS[col].cat ? null : col === 'liability' ? (/two times|2x|twice/i.test(q) ? '2x fees' : /uncapped|unlimited|no (cap|limit)/i.test(q) ? 'No cap' : /fees paid|one times|1x|at fees/i.test(q) ? '1x fees' : null) : (/consent/i.test(q) ? 'Consent needed' : /notice/i.test(q) ? 'Notice only' : null);
+  if (cat) p.test = { type: 'is', val: cat };
+  else if (/\b(missing|without|lack|lacks|no|not|don't|never)\b/i.test(q.replace(/\bno-(hire|poach)/gi, ''))) p.test = { type: 'missing' };
+  else if (cmp && !COLS[col].cat) p.test = { type: /over|above|more|longer|least/i.test(cmp[1]) ? (/least/i.test(cmp[1]) ? '>=' : '>') : '<', val: parseFloat(cmp[2].replace(/,/g, '')) * ({ k: 1e3, m: 1e6, million: 1e6 }[(cmp[3] || '').toLowerCase()] || 1) };
+  p.op = p.test ? 'list' : /\b(total|sum|altogether)\b/i.test(q) && !COLS[col].cat ? 'sum' : /longest|largest|biggest|highest|most|max/i.test(q) && !COLS[col].cat ? 'max' : /shortest|smallest|lowest|least|min/i.test(q) && !COLS[col].cat ? 'min' : COLS[col].cat ? (/\b(which|have|has|with)\b/i.test(q) && !p.by ? 'list' : 'split') : 'avg';
+  if (p.op === 'list' && !p.test) p.test = { type: 'present' };
+  return p;
+}
+const fits = (p, m) => !!m && (!p.matter || m.matter === p.matter) && (!p.client || m.client === p.client) && (!p.from && !p.to || m.year >= p.from && m.year <= p.to);
+function planText(p) {
+  const only = [p.matter, p.client, p.to && (p.to === 9999 ? `${p.from} on` : p.from === p.to ? p.from : `up to ${p.to}`)].filter(Boolean).join(', ') || 'all files';
+  const t = p.test, then = t ? 'list where ' + ({ missing: 'not stated', present: 'stated' }[t.type] || (t.type === 'is' ? 'it is ' + t.val : t.type + ' ' + show(p.col, t.val))) : { avg: 'average', sum: 'total', max: 'largest', min: 'smallest', split: 'count each answer' }[p.op];
+  return `column: ${COLS[p.col].name.toLowerCase()} | files: ${only} | then: ${then}${p.by ? ' by ' + p.by : ''}`;
+}
+
+/* ---------- 4. Stored cells, rows, and the arithmetic. ---------- */
+const store = new Map(), rulings = new Map();        // key: file id | column
+const key = (d, c) => d.id + '|' + c;
+let plan, mode = 'doc', shown = [], sel = null, editing = false, run = 0, last = { read: 0, reused: 0 }, readingId = null;
+const stale = (d, c) => store.get(key(d, c))?.ver !== d.ver;
+function cellOf(d, col) {
+  const s = store.get(key(d, col)); if (!s) return null;
+  const r = rulings.get(key(d, col));
+  return { ...s.cell, ...(r && r.ver === s.ver ? { status: 'ok', value: r.value, note: 'Settled by you' } : {}), from: d };
+}
+function rowsFor(m) {
+  const all = docs.map(d => ({ d, m: meta(d) }));
+  if (m === 'doc') return all.map(x => ({ id: x.d.id, files: [x.d], meta: x.m }));
+  const amendsKnown = x => x.m?.amends && all.some(y => y.d.id === x.m.amends);
+  return all.filter(x => !amendsKnown(x)).map(x => ({ id: x.d.id, meta: x.m, files: [x, ...all.filter(y => y.m?.amends === x.d.id && y.d !== x.d).sort((a, b) => a.m.when - b.m.when)].map(y => y.d) }));
+}
+// An engagement's answer is the letter's answer with each later amendment applied in date order.
+function rowCell(row, col) {
+  let cur = cellOf(row.files[0], col);
+  for (const d of row.files.slice(1)) {
+    const c = cellOf(d, col);
+    if (!c || c.status === 'missing') continue;
+    if (c.status === 'change') cur = cur?.status === 'ok' ? { ...c, status: 'ok', value: cur.value + c.value, note: `${show(col, cur.value)} in the letter, ${c.value < 0 ? 'less' : 'plus'} ${show(col, Math.abs(c.value))}` } : { ...c, status: 'review', options: [], note: 'Changes an amount the letter does not settle' };
+    else cur = { ...c, note: c.status === 'ok' ? 'From ' + d.id : c.note };
+  }
+  return cur;
+}
+const passes = (t, c) => t.type === 'missing' ? c.status === 'missing' : c.status === 'ok' && (t.type === 'present' || (t.type === 'is' ? c.value === t.val : t.type === '>' ? c.value > t.val : t.type === '>=' ? c.value >= t.val : c.value < t.val));
+function compute(p, rows) {
+  const scope = rows.filter(r => r.cell && r.cell.status !== 'unreadable' && fits(p, r.meta));
+  const pick = s => scope.filter(r => r.cell.status === s), good = pick('ok');
+  const out = { scope, good, missing: pick('missing'), review: pick('review'), change: pick('change'), unreadable: rows.filter(r => r.cell?.status === 'unreadable'), hits: good };
+  const calc = g => { const v = g.map(r => r.cell.value); return p.op === 'sum' ? v.reduce((a, b) => a + b, 0) : p.op === 'max' ? Math.max(...v) : p.op === 'min' ? Math.min(...v) : v.reduce((a, b) => a + b, 0) / v.length; };
+  const label = { avg: 'average', sum: 'in total', max: 'at most', min: 'at least' }[p.op];
+  if (p.op === 'list') { out.hits = scope.filter(r => passes(p.test, r.cell)); out.n = out.hits.length; out.big = String(out.n); }
+  else if (!good.length) out.big = 'No answer';
+  else if (p.op === 'split') { out.groups = tally(good, r => r.cell.value); out.big = plural(good.length, 'answer'); }
+  else { out.v = calc(good); out.big = `${show(p.col, out.v)} ${label}`; if (p.op === 'max' || p.op === 'min') { out.hits = good.filter(r => r.cell.value === out.v); out.big = show(p.col, out.v); } }
+  if (p.by && p.op !== 'split') {
+    const set = p.op === 'list' ? out.hits : good, g = new Map();
+    set.forEach(r => { const k = r.meta[p.by]; g.set(k, [...(g.get(k) || []), r]); });
+    out.groups = [...g].map(([k, rs]) => p.op === 'list' ? [k, rs.length, rs.length] : [k, calc(rs), show(p.col, calc(rs))]).sort((a, b) => p.by === 'year' ? a[0] - b[0] : b[1] - a[1]);
+  }
+  return out;
+}
+function tally(rows, f) { const m = new Map(); rows.forEach(r => m.set(f(r), (m.get(f(r)) || 0) + 1)); return [...m].map(([k, n]) => [k, n, n]).sort((a, b) => b[1] - a[1]); }
+const result = m => compute(plan, rowsFor(m).map(r => ({ ...r, cell: rowCell(r, plan.col) })));
+
+/* The comparison: ordinary ranked search (BM25) over paragraphs, best five only. */
+const STOP = new Set('a an the of to in on our we what which is was are were by at for do does did have has how many and or with still letter that'.split(' '));
+const terms = s => (s.toLowerCase().match(/[a-z]+|\d+/g) || []).filter(t => !STOP.has(t)).map(t => t.length > 3 ? t.replace(/s$/, '') : t);
+function searchTop(q) {
+  const ps = docs.flatMap(d => { const m = meta(d); return m ? d.text.split(/\n\n+/).slice(1).map(t => ({ d, m, t, w: terms(`${m.client} ${m.matter} ${m.year} ${t}`) })) : []; });
+  const avg = ps.reduce((n, p) => n + p.w.length, 0) / ps.length;
+  for (const p of ps) p.score = [...new Set(terms(q))].reduce((sum, t) => {
+    const tf = p.w.filter(w => w === t).length, df = ps.filter(x => x.w.includes(t)).length;
+    return tf ? sum + Math.log(1 + (ps.length - df + .5) / (df + .5)) * tf * 2.2 / (tf + 1.2 * (.25 + .75 * p.w.length / avg)) : sum;
+  }, 0);
+  return ps.filter(p => p.score > 0).sort((a, b) => b.score - a.score).slice(0, 5);
+}
+
+/* ---------- 5. Running a question: open only what is new or changed. ---------- */
+const candidates = () => { const keep = new Set(); for (const m of ['doc', 'eng']) rowsFor(m).forEach(r => { if (!r.meta || fits(plan, r.meta)) r.files.forEach(d => keep.add(d)); }); return docs.filter(d => keep.has(d)); };
+async function go(keepSel) {
+  const id = ++run, col = plan.col, todo = candidates(), need = todo.filter(d => stale(d, col));
+  shown = [col, ...shown.filter(c => c !== col)];
+  editing = false;
+  if (need.length) { $('full').innerHTML = `<h2>Working</h2><p class="big">Reading ${plural(need.length, 'file')}</p>`; $('search').innerHTML = ''; }
+  last = { read: 0, reused: todo.length - need.length, skipped: docs.length - todo.length };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const d of need) {
+    readingId = d.id; last.read++;
+    store.set(key(d, col), { ver: d.ver, cell: readCell(d.text, col) });
+    if (!calm) { renderTable(); renderStatus(); $('scroll').scrollTop = ($('table').querySelector('.reading')?.offsetTop || 0) - 240; await new Promise(r => setTimeout(r, 55)); if (id !== run) return; }
+  }
+  readingId = null;
+  const r = result(mode), best = r.hits[0] || r.scope[0];
+  if (!keepSel || !sel) sel = best ? { row: best.id, file: best.cell.from.id, col } : null;
+  else sel.col = col;
+  render(); if (!calm || need.length) $('scroll').scrollTop = 0;
+}
+function ask(q) {
+  const p = parse(q); $('q').value = q; paintPresets();
+  if (!p) {
+    run++; readingId = null; plan = plan || parse(PRESETS[0]);
+    $('full').innerHTML = `<h2>Not a question these rules can read</h2><p class="big">No column for that</p><p>Try asking about ${Object.values(COLS).map(c => c.noun).join(', ')}. You can narrow by matter, client or year, and add "by year".</p>`;
+    $('search').innerHTML = ''; renderTable(); renderStatus(); return;
+  }
+  plan = p; go();
+}
+
+/* ---------- 6. Drawing it. ---------- */
+const PRESETS = ['What is our average fee on pricing work?', 'Which letters still cap liability at fees paid?', 'Which letters have no change of control clause?', 'Average days to pay an invoice by client', 'Total fees by year', 'Which fees were over $400k since 2023?'];
+$('presets').innerHTML = PRESETS.map(q => `<button type="button">${esc(q)}</button>`).join('');
+function paintPresets() { document.querySelectorAll('#presets button').forEach(b => b.setAttribute('aria-pressed', b.textContent === $('q').value)); }
+const unit = (n, m = mode) => plural(n, m === 'doc' ? 'document' : 'engagement');
+function headline(r, m) { return plan.op === 'list' ? unit(r.n, m) : r.big; }
+function render() { renderAnswer(); renderTable(); renderStatus(); renderReader(); }
+function bars(g) { const top = Math.max(...g.map(x => x[1])) || 1; return `<div class="bars">${g.map(x => `<span>${esc(x[0])}</span><i style="width:${Math.max(0, x[1] / top * 100)}%"></i><b>${esc(x[2])}</b>`).join('')}</div>`; }
+function renderAnswer() {
+  const r = result(mode), alt = mode === 'doc' ? 'eng' : 'doc', o = result(alt), money0 = COLS[plan.col].cat ? '' : ', left out and never counted as zero';
+  const bits = [plan.op === 'list' ? `${unit(r.scope.length)} checked` : `Uses ${r.good.length} of ${unit(r.scope.length)}`];
+  const wait = candidates().filter(d => stale(d, plan.col)).length;
+  if (r.missing.length && plan.test?.type !== 'missing') bits.push(`${r.missing.length} not stated${money0}`);
+  if (r.change.length) bits.push(`${r.change.length} only ${r.change.length === 1 ? 'changes' : 'change'} another letter`);
+  if (r.review.length) bits.push(`<b class="flag">${r.review.length} held for you to settle</b>`);
+  if (r.unreadable.length) bits.push(`${plural(r.unreadable.length, 'file')} could not be read`);
+  const why = plan.test?.type === 'missing' ? 'An amendment that leaves a clause alone looks like a letter that lacks it.' : 'Amendments replace or adjust what the first letter said.';
+  const differs = headline(r, mode).replace(/ \D*$/, '') !== headline(o, alt).replace(/ \D*$/, '');
+  $('full').innerHTML = `<h2>${wait ? `Out of date: ${plural(wait, 'file')} still to read` : 'Every file that could matter, read'}</h2><p class="big">${esc(headline(r, mode))}</p>${r.groups?.length ? bars(r.groups) : ''}
+    <p class="basis">${bits.map(b => `<span>${b}.</span>`).join(' ')}</p>
+    ${differs ? `<p class="other">Counted by ${alt === 'eng' ? 'engagement' : 'document'}, it is <b>${esc(headline(o, alt))}</b>. ${why} <button type="button" class="linkish" data-flip="${alt}">Switch</button></p>` : ''}
+    <p class="plan">${esc(planText(plan))}</p>`;
+  const top = searchTop(plan.q), ids = [...new Set(top.map(p => p.d.id))];
+  let head, text;
+  if (plan.test?.type === 'missing') {
+    const has = top.filter(p => readCell(p.t, plan.col).status === 'ok').length;
+    head = 'Cannot tell';
+    text = `${has} of the ${top.length} paragraphs it found contain the clause. Search returns text that exists, so a gap never shows up.`;
+  } else {
+    const seen = new Map();
+    top.forEach(p => { const c = readCell(p.t, plan.col); if (c.status !== 'missing' && !seen.has(p.d.id)) seen.set(p.d.id, { id: p.d.id, meta: p.m, cell: c }); });
+    const s = compute(plan, [...seen.values()]), full = result('doc');
+    head = headline(s, 'doc');
+    text = `From ${ids.join(', ') || 'nothing'}. ${s.big === full.big && !plan.by ? 'Same as reading everything, this time.' : `${unit(full.scope.length, 'doc')} could matter, and nothing here says the rest were skipped.`}`;
+  }
+  $('search').innerHTML = `<h2>Search alone, best 5 paragraphs</h2><p class="big">${esc(head)}</p><p>${esc(text)}</p>`;
+}
+function cellHtml(c, col, old) {
+  if (!c) return '<span class="blank">not read</span>';
+  const note = old ? '<small class="flag">file changed since</small>' : c.note ? `<small>${esc(c.note)}</small>` : '';
+  if (c.status === 'missing') return `<span class="blank">not stated</span>${old ? note : ''}`;
+  if (c.status === 'unreadable') return `<span class="flag">could not read</span>${note}`;
+  if (c.status === 'review') return `<span class="flag">${c.options.length ? c.options.map(v => esc(show(col, v))).join(' or ') : 'needs a look'}${note}</span>`;
+  if (c.status === 'change') return `${c.value > 0 ? '+' : ''}${esc(show(col, c.value))}${note}`;
+  return esc(show(col, c.value)) + note;
+}
+function renderTable() {
+  const r = result(mode), hits = new Set(r.hits.map(x => x.id)), scope = new Set(r.scope.map(x => x.id)), cat = COLS[plan.col].cat;
+  const rows = rowsFor(mode).map((x, i) => ({ ...x, i, cell: rowCell(x, plan.col) }));
+  const rank = x => hits.has(x.id) ? 0 : scope.has(x.id) ? 1 : !x.meta ? 2 : fits(plan, x.meta) ? 1 : 3;
+  const size = x => !cat && x.cell?.status === 'ok' ? x.cell.value : -1e15;
+  if (!readingId) rows.sort((a, b) => rank(a) - rank(b) || size(b) - size(a) || a.i - b.i);
+  $('table').innerHTML = `<thead><tr><th scope="col">File</th><th scope="col">Client</th><th scope="col">Matter</th><th scope="col">Year</th>${shown.map(c => `<th scope="col" class="${c === plan.col ? 'now' : ''}">${COLS[c].name}</th>`).join('')}</tr></thead><tbody>${rows.map(x => {
+    const cls = [readingId && x.files.some(d => d.id === readingId) ? 'reading' : '', rank(x) === 3 ? 'out' : '', !readingId && hits.has(x.id) ? 'hit' : '', sel?.row === x.id ? 'sel' : ''].join(' ');
+    const extra = mode === 'eng' && x.files.length > 1 ? `<small>with ${plural(x.files.length - 1, 'amendment')}</small>` : '';
+    return `<tr class="${cls}"><td><button type="button" data-row="${esc(x.id)}" data-col="${plan.col}">${esc(x.id)}${extra}</button></td><td class="t">${esc(x.meta?.client || 'Unknown')}</td><td class="t">${esc(x.meta?.matter || 'Unknown')}</td><td class="t">${x.meta?.year || ''}</td>${shown.map(c => `<td class="${c === plan.col ? 'v' : ''}"><button type="button" data-row="${esc(x.id)}" data-col="${c}">${cellHtml(rowCell(x, c), c, x.files.some(d => store.has(key(d, c)) && stale(d, c)))}</button></td>`).join('')}</tr>`;
+  }).join('')}</tbody>`;
+}
+function renderStatus() {
+  $('status').textContent = `Opened ${plural(last.read, 'file')}, reused ${last.reused} stored, skipped ${last.skipped} that cannot match.`;
+  document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  const wait = readingId ? [] : candidates().filter(d => stale(d, plan.col));
+  $('pending').innerHTML = wait.length ? `<span class="pending">${plural(wait.length, 'file')} new or changed <button class="solid" type="button" data-again>Read ${wait.length === 1 ? 'it' : 'them'}</button></span>` : '';
+}
+function renderReader() {
+  const row = sel && rowsFor(mode).find(r => r.files.some(d => d.id === sel.file)), d = docs.find(x => x.id === sel?.file);
+  if (!row || !d) { $('reader').innerHTML = '<div class="top"><h2>No file open</h2><p class="found">Pick a row to see the sentence behind its answer.</p></div>'; return; }
+  const c = cellOf(d, sel.col), col = COLS[sel.col], old = c && stale(d, sel.col), m = meta(d);
+  const said = !c ? `Not read for ${col.noun} yet.` : old ? 'This file changed after it was read.' : c.status === 'missing' ? `${col.name}: not stated${c.quotes.length ? ', though the file mentions it' : ' anywhere in this file'}.` : c.status === 'unreadable' ? 'There is no text in this scan. Type some in and it can be read.' : c.status === 'review' ? '' : `${col.name}: <b>${c.status === 'change' && c.value > 0 ? '+' : ''}${esc(show(sel.col, c.value))}</b>${c.note ? ` <span>(${esc(c.note)})</span>` : ''}`;
+  const rule = c?.status === 'review' && !old ? `<div class="ruling">${esc(c.note)}. It stays out of the math until you ${c.options.length ? 'choose' : 'edit the file to settle it'}.<div>${c.options.map((v, i) => `<button type="button" class="ghost" data-rule="${i}">Use ${esc(show(sel.col, v))}</button>`).join('')}</div></div>` : '';
+  const tabs = row.files.length > 1 ? `<div class="tabs">${row.files.map(f => `<button type="button" data-file="${esc(f.id)}" aria-pressed="${f === d}">${esc(f.id)}</button>`).join('')}</div>` : '';
+  const body = editing ? `<textarea id="edit" aria-label="Text of ${esc(d.id)}" spellcheck="false">${esc(d.text)}</textarea>`
+    : `<div class="letter" tabindex="0" role="region" aria-label="Text of ${esc(d.id)}">${d.text.trim() ? d.text.split(/\n\n+/).map(p => { let h = esc(p); if (c && !old) new Set(c.quotes).forEach(q => { h = h.replace(esc(q), () => `<mark>${esc(q)}</mark>`); }); return `<p>${h}</p>`; }).join('') : '<p class="blank">(blank scan)</p>'}</div>`;
+  $('reader').innerHTML = `<div class="top"><h2>${esc(d.id)}${m ? ', ' + esc(m.client) : ''}</h2>${tabs}${said ? `<p class="found">${said}</p>` : ''}${rule}</div>${body}<div class="foot">${editing ? '<button type="button" class="solid" data-save>Save file</button><button type="button" class="ghost" data-cancel>Cancel</button>' : '<button type="button" class="ghost" data-edit>Edit this file</button><span>Change a number, then read it again.</span>'}</div>`;
+  const mk = $('reader').querySelector('mark'), box = $('reader').querySelector('.letter');
+  if (mk) box.scrollTop = mk.offsetTop - box.offsetTop - 90;
+}
+function setMode(m) { if (readingId) return; mode = m; editing = false; if (sel) { const r = rowsFor(m).find(x => x.files.some(d => d.id === sel.file)); if (r) sel.row = r.id; } render(); }
+
+/* ---------- 7. Clicks. ---------- */
+$('ask').addEventListener('submit', e => { e.preventDefault(); if ($('q').value.trim()) ask($('q').value.trim()); });
+$('presets').addEventListener('click', e => { if (e.target.matches('button')) ask(e.target.textContent); });
+$('mode').addEventListener('click', e => { if (e.target.dataset.m) setMode(e.target.dataset.m); });
+$('full').addEventListener('click', e => { if (e.target.dataset.flip) setMode(e.target.dataset.flip); });
+$('pending').addEventListener('click', e => { if (e.target.matches('[data-again]')) go(true); });
+$('reset').addEventListener('click', () => location.reload());
+$('late').addEventListener('click', e => {
+  if (readingId) return;
+  const d = lateFile(); docs.push(d); e.target.disabled = true; e.target.textContent = 'HP-104-A1 filed';
+  editing = false; sel = { row: mode === 'doc' ? d.id : 'HP-104', file: d.id, col: plan.col }; render();
+});
+$('table').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || readingId) return;
+  const row = rowsFor(mode).find(r => r.id === b.dataset.row), c = rowCell(row, b.dataset.col);
+  sel = { row: row.id, file: (c?.from || row.files[0]).id, col: b.dataset.col }; editing = false;
+  renderTable(); renderReader();
+  $('table').querySelector(`[data-row="${CSS.escape(row.id)}"][data-col="${b.dataset.col}"]`)?.focus({ preventScroll: true });
+  if (innerWidth <= 960) $('reader').scrollIntoView({ block: 'start' });
+});
+$('reader').addEventListener('click', e => {
+  const b = e.target.closest('button'), d = docs.find(x => x.id === sel?.file); if (!b || !d || readingId) return;
+  if (b.dataset.file) { sel.file = b.dataset.file; editing = false; renderReader(); }
+  else if (b.dataset.rule) { rulings.set(key(d, sel.col), { ver: d.ver, value: cellOf(d, sel.col).options[+b.dataset.rule] }); render(); }
+  else if ('edit' in b.dataset) { editing = true; renderReader(); $('edit').focus(); }
+  else if ('cancel' in b.dataset) { editing = false; renderReader(); }
+  else if ('save' in b.dataset) { const t = $('edit').value; if (t !== d.text) { d.text = t; d.ver++; } editing = false; render(); }
+});
+ask(PRESETS[0]);
+</script>
+</body>
+</html>
