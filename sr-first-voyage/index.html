@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidekeep - a quest loop for a tiny tide spirit</title>
+<style>
+  :root {
+    --bg: #0f1a1f; --panel: #16252c; --line: #24404a; --ink: #e8efe9; --dim: #8fa8a6;
+    --sea: #5fc9b4; --sand: #f2c879; --coral: #ef8a6f; --lilac: #b9a4f0; --leaf: #9bd67a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, Segoe UI, sans-serif;
+    background: radial-gradient(1200px 600px at 20% -10%, #1d3a3f 0%, transparent 60%), var(--bg); color: var(--ink); }
+  header { padding: 22px 28px 6px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: .3px; }
+  header p { margin: 0; color: var(--dim); }
+  .wrap { display: grid; grid-template-columns: 340px 1fr 330px; gap: 16px; padding: 14px 28px 20px; }
+  @media (max-width: 1080px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--dim); font-weight: 600; }
+  .pet-stage { position: relative; height: 250px; border-radius: 12px; overflow: hidden;
+    background: linear-gradient(180deg, #17323a 0%, #1b3c40 60%, #2b4a3f 100%); }
+  .pet-stage svg { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); }
+  #pet { animation: bob 3.2s ease-in-out infinite; transform-origin: 110px 200px; }
+  #pet.dozing { animation-duration: 6s; }
+  @keyframes bob { 50% { transform: translateY(-7px) scale(1.01, .99); } }
+  .speech { position: absolute; left: 10px; right: 10px; bottom: 10px; background: #0c171bcc; border: 1px solid var(--line);
+    border-radius: 10px; padding: 7px 10px; font-size: 13.5px; min-height: 36px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .stat { margin: 9px 0; }
+  .stat .row span:first-child { font-size: 13px; }
+  .bar { height: 8px; background: #0d1a1e; border-radius: 6px; overflow: hidden; margin-top: 4px; }
+  .bar i { display: block; height: 100%; border-radius: 6px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { background: #0d1a1e; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; color: var(--dim); }
+  .chip b { color: var(--ink); }
+  .quest { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 10px;
+    border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: #132127; transition: opacity .3s, transform .3s; }
+  .quest.done { opacity: .45; transform: scale(.985); }
+  .quest .ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; color: #0f1a1f; }
+  .quest .meta { font-size: 12px; color: var(--dim); }
+  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: #1e343c; color: var(--ink); padding: 7px 12px; }
+  button:hover:not(:disabled) { border-color: var(--sea); }
+  button:disabled { cursor: default; opacity: .5; }
+  button.primary { background: var(--sea); color: #0b1a1a; border-color: var(--sea); font-weight: 600; }
+  button.ghost { background: transparent; }
+  textarea { width: 100%; resize: vertical; min-height: 58px; background: #0d1a1e; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 10px; font: inherit; }
+  label.tog { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--dim); cursor: pointer; }
+  input[type=range] { width: 100%; accent-color: var(--sea); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 4px 4px; border-bottom: 1px solid #1d333a; }
+  th { color: var(--dim); font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.picked td { color: var(--sand); }
+  .log { max-height: 190px; overflow: auto; font-size: 12.5px; color: var(--dim); }
+  .log div { padding: 3px 0; border-bottom: 1px dashed #1d333a; }
+  .log b { color: var(--ink); font-weight: 500; }
+  .shop { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .shop button { font-size: 12.5px; padding: 8px 4px; }
+  .shop button.owned { border-color: var(--sand); color: var(--sand); }
+  .spark { position: absolute; font-weight: 700; color: var(--sand); pointer-events: none; animation: rise 1s ease-out forwards; }
+  @keyframes rise { to { transform: translateY(-46px); opacity: 0; } }
+  .note { font-size: 12px; color: var(--dim); margin: 6px 0 0; }
+  footer { text-align: center; color: var(--dim); font-size: 12.5px; padding: 8px 20px 26px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tidekeep</h1>
+  <p>A toy quest loop: small acts of self care keep a tiny tide spirit, Ollo, glowing. All data is synthetic and lives in this page.</p>
+</header>
+
+<div class="wrap">
+  <!-- LEFT: the creature -->
+  <section class="card">
+    <h2>Ollo, day <span id="dayNum">1</span></h2>
+    <div class="pet-stage" id="stage">
+      <svg width="220" height="210" viewBox="0 0 220 210" aria-label="Ollo the tide spirit">
+        <defs>
+          <radialGradient id="body" cx="45%" cy="35%" r="70%">
+            <stop offset="0%" stop-color="#a8f0de"/><stop offset="100%" stop-color="#3f9f92"/>
+          </radialGradient>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur id="glowBlur" stdDeviation="8"/></filter>
+        </defs>
+        <g id="pet">
+          <ellipse id="aura" cx="110" cy="120" rx="78" ry="70" fill="#7ff5d8" opacity=".35" filter="url(#glow)"/>
+          <path d="M150 150 q38 6 34 -30 q-4 18 -24 14" fill="#3f9f92"/>
+          <path d="M60 78 q-22 -34 -6 -50 q4 22 26 34z" fill="#4fb3a3"/>
+          <path d="M160 78 q22 -34 6 -50 q-4 22 -26 34z" fill="#4fb3a3"/>
+          <ellipse cx="110" cy="122" rx="64" ry="58" fill="url(#body)"/>
+          <ellipse cx="110" cy="142" rx="36" ry="24" fill="#d9fff3" opacity=".55"/>
+          <g id="eyes"></g>
+          <path id="mouth" d="" stroke="#123" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <circle cx="76" cy="128" r="7" fill="#ff9e8a" opacity=".45"/>
+          <circle cx="144" cy="128" r="7" fill="#ff9e8a" opacity=".45"/>
+          <g id="acc-scarf" style="display:none"><path d="M66 158 q44 22 88 0 l0 10 q-44 22 -88 0z" fill="#ef8a6f"/><rect x="128" y="164" width="12" height="26" rx="4" fill="#e07658"/></g>
+          <g id="acc-crown" style="display:none"><path d="M88 66 l6 -20 l10 12 l6 -16 l6 16 l10 -12 l6 20z" fill="#f2c879" stroke="#c99a3e" stroke-width="2"/></g>
+          <g id="acc-lantern" style="display:none"><line x1="178" y1="110" x2="190" y2="70" stroke="#8a6a3a" stroke-width="3"/><circle cx="192" cy="64" r="10" fill="#f2c879"/><circle cx="192" cy="64" r="16" fill="#f2c879" opacity=".25"/></g>
+        </g>
+      </svg>
+      <div class="speech" id="speech">...</div>
+    </div>
+    <div id="stats"></div>
+    <div class="chips">
+      <span class="chip">mood <b id="moodLbl">-</b></span>
+      <span class="chip">shells <b id="shells">0</b></span>
+      <span class="chip">streak <b id="streak">0</b></span>
+      <span class="chip">quests done <b id="total">0</b></span>
+    </div>
+  </section>
+
+  <!-- MIDDLE: today's loop -->
+  <section style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <h2>Morning question</h2>
+      <div id="question" style="margin-bottom:8px"></div>
+      <textarea id="answer" placeholder="Try: I drank water and texted my sister back"></textarea>
+      <div class="row" style="margin-top:8px">
+        <span class="note" id="reflectNote">Ollo looks for one small win in what you write.</span>
+        <button id="reflectBtn" class="primary">Tell Ollo</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2>Today's quests</h2><span class="note" id="targetNote"></span></div>
+      <div id="quests"></div>
+      <div class="row" style="margin-top:6px">
+        <button id="rerollBtn" class="ghost">Swap one quest (3 shells)</button>
+        <span class="note" id="doneNote"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>End the day</h2>
+      <div class="row"><span>Last night's sleep</span><b id="sleepVal">7.5 h</b></div>
+      <input type="range" id="sleep" min="4" max="10" step="0.5" value="7.5">
+      <div class="row" style="margin-top:10px;flex-wrap:wrap">
+        <label class="tog"><input type="checkbox" id="gentle" checked> Gentle missed days (no guilt)</label>
+        <div style="display:flex;gap:8px">
+          <button id="skipBtn" class="ghost">Skip a day</button>
+          <button id="nextBtn" class="primary">Sleep, next day</button>
+        </div>
+      </div>
+      <p class="note">Overnight every need drifts down. Gentle mode floors the drift, keeps the streak with one grace day, and makes tomorrow's quests easier. Turn it off to see the strict version.</p>
+    </div>
+  </section>
+
+  <!-- RIGHT: under the hood -->
+  <section style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <h2>Why these quests</h2>
+      <table><thead><tr><th>candidate</th><th>need</th><th>fit</th><th>repeat</th><th class="num">score</th></tr></thead><tbody id="scoreBody"></tbody></table>
+      <p class="note">score = 1.4 x need gap + fit to target difficulty - repeat penalty + small seeded jitter. Top 4, max 2 per need.</p>
+    </div>
+    <div class="card">
+      <h2>Ollo's cove (spend shells)</h2>
+      <div class="shop" id="shop"></div>
+    </div>
+    <div class="card">
+      <h2>Event log</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+</div>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by First Voyage. Not affiliated with First Voyage.</footer>
+
+<script>
+// ---------- tiny seeded RNG so a run is reproducible ----------
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let rng = mulberry32(42);
+
+// ---------- needs: the four things Ollo feels ----------
+const NEEDS = {
+  rest:    { label: "Rest",    color: "#b9a4f0", drift: 14 },
+  nourish: { label: "Nourish", color: "#9bd67a", drift: 18 },
+  spark:   { label: "Spark",   color: "#f2c879", drift: 12 },
+  calm:    { label: "Calm",    color: "#5fc9b4", drift: 10 },
+};
+
+// ---------- synthetic quest pool ----------
+const POOL = [
+  { id: "water",   name: "Drink a full glass of water",       need: "nourish", diff: 1, mins: 1 },
+  { id: "fruit",   name: "Eat one piece of fruit",            need: "nourish", diff: 1, mins: 3 },
+  { id: "lunch",   name: "Sit down for lunch, no phone",       need: "nourish", diff: 2, mins: 20 },
+  { id: "cook",    name: "Cook something simple",             need: "nourish", diff: 3, mins: 30 },
+  { id: "face",    name: "Wash your face",                    need: "rest",    diff: 1, mins: 2 },
+  { id: "screens", name: "Screens off 30 min before bed",     need: "rest",    diff: 2, mins: 30 },
+  { id: "nap",     name: "Lie down for a 15 minute rest",     need: "rest",    diff: 2, mins: 15 },
+  { id: "bedtime", name: "In bed before midnight",            need: "rest",    diff: 3, mins: 0 },
+  { id: "compl",   name: "Give someone a real compliment",    need: "spark",   diff: 1, mins: 1 },
+  { id: "text",    name: "Text a friend you miss",            need: "spark",   diff: 1, mins: 2 },
+  { id: "song",    name: "Play one song you love, loud",       need: "spark",   diff: 1, mins: 4 },
+  { id: "call",    name: "Call a family member",              need: "spark",   diff: 2, mins: 10 },
+  { id: "outside", name: "Step outside and look at the sky",  need: "calm",    diff: 1, mins: 2 },
+  { id: "breath",  name: "Five slow breaths",                 need: "calm",    diff: 1, mins: 1 },
+  { id: "walk",    name: "A 10 minute walk",                  need: "calm",    diff: 2, mins: 10 },
+  { id: "tidy",    name: "Clear one surface in your room",    need: "calm",    diff: 2, mins: 8 },
+  { id: "journal", name: "Write three lines in a journal",    need: "calm",    diff: 2, mins: 5 },
+  { id: "stretch", name: "15 minutes of stretching",          need: "rest",    diff: 3, mins: 15 },
+];
+
+const QUESTIONS = [
+  "What is one small thing you already did today?",
+  "Who made yesterday a little better?",
+  "What did your body ask for this morning?",
+  "What is one thing you finished, even a tiny one?",
+];
+
+// Keyword buckets for the "small win" reader. A real product would use an LLM here; the shape is the same:
+// text in, a need + a short warm reply out.
+const WINS = [
+  { need: "nourish", re: /\b(water|ate|eat|breakfast|lunch|dinner|fruit|cooked|tea|smoothie)\b/i, say: "fed yourself" },
+  { need: "rest",    re: /\b(slept|sleep|nap|rested|bed|early)\b/i,                                 say: "rested" },
+  { need: "spark",   re: /\b(friend|called|texted|mom|dad|sister|brother|laughed|hug|compliment)\b/i, say: "reached out to someone" },
+  { need: "calm",    re: /\b(walk|walked|run|gym|yoga|stretch|breath|outside|journal|clean|tidied)\b/i, say: "moved or slowed down" },
+  { need: "spark",   re: /\b(finished|done|submitted|shipped|passed|started)\b/i,                    say: "finished something" },
+];
+
+const SHOP = [
+  { id: "scarf",   name: "Coral scarf", cost: 8 },
+  { id: "crown",   name: "Shell crown", cost: 14 },
+  { id: "lantern", name: "Tide lantern", cost: 20 },
+];
+
+// ---------- state ----------
+const S = {
+  day: 1, needs: { rest: 62, nourish: 48, spark: 55, calm: 58 }, shells: 5, streak: 0, grace: 1,
+  total: 0, history: [], today: [], done: new Set(), reflected: false, missedYesterday: false, owned: new Set(), lastScores: [],
+};
+const $ = (id) => document.getElementById(id);
+const clamp = (v) => Math.max(0, Math.min(100, v));
+
+function log(html) { const d = document.createElement("div"); d.innerHTML = `<b>Day ${S.day}</b> ${html}`; $("log").prepend(d); }
+
+function moodOf() {
+  const v = Object.values(S.needs); const avg = v.reduce((a, b) => a + b, 0) / v.length; const min = Math.min(...v);
+  if (avg >= 75 && min >= 50) return "radiant";
+  if (avg >= 55) return "content";
+  if (avg >= 35) return $("gentle").checked ? "dozing" : "wilting";
+  return $("gentle").checked ? "dozing" : "wilting";
+}
+
+// ---------- the quest picker (the "agent" part) ----------
+function targetDifficulty() {
+  if (S.missedYesterday) return 1;                    // come back gently
+  return Math.min(3, 1 + Math.floor(S.streak / 3));   // grow with momentum
+}
+function pickQuests() {
+  const target = targetDifficulty();
+  const recent = new Set(S.history.filter((h) => h.day >= S.day - 2).map((h) => h.id));
+  const scored = POOL.map((q) => {
+    const need = (100 - S.needs[q.need]) / 100;
+    const fit = 1 - Math.abs(q.diff - target) * 0.35;
+    const repeat = recent.has(q.id) ? 0.6 : 0;
+    const score = 1.4 * need + fit - repeat + rng() * 0.15;
+    return { q, need, fit, repeat, score };
+  }).sort((a, b) => b.score - a.score);
+  const picked = [], perNeed = {};
+  for (const s of scored) {
+    if (picked.length === 4) break;
+    if ((perNeed[s.q.need] || 0) >= 2) continue;
+    perNeed[s.q.need] = (perNeed[s.q.need] || 0) + 1; picked.push(s.q); s.picked = true;
+  }
+  S.lastScores = scored; S.today = picked; S.done = new Set();
+}
+
+function reward(q) { return { amt: 10 + q.diff * 6, shells: q.diff + 1 }; }
+
+function completeQuest(q, el) {
+  if (S.done.has(q.id)) return;
+  const r = reward(q);
+  S.done.add(q.id); S.needs[q.need] = clamp(S.needs[q.need] + r.amt); S.shells += r.shells; S.total++;
+  S.history.push({ id: q.id, day: S.day });
+  floatText(`+${r.amt} ${NEEDS[q.need].label}`, el);
+  log(`finished <b>${q.name}</b> (+${r.amt} ${NEEDS[q.need].label.toLowerCase()}, +${r.shells} shells)`);
+  say(cheer(q));
+  render();
+}
+function cheer(q) {
+  const lines = {
+    nourish: ["Mm. I feel the tide coming back in.", "Fuel! My fins are warm again."],
+    rest: ["*soft yawn* thank you for slowing down.", "That was cozy. I glow better rested."],
+    spark: ["Someone smiled because of you. I felt it.", "Ooh, a little spark. Do it again sometime?"],
+    calm: ["The water is still now. Nice.", "Breathing with you. Steady."],
+  };
+  const l = lines[q.need]; return l[Math.floor(rng() * l.length)];
+}
+
+// ---------- morning reflection ----------
+function reflect() {
+  const text = $("answer").value.trim();
+  if (!text) { say("You can write anything, even 'I woke up'. That counts."); return; }
+  if (S.reflected) { say("We already did today's question. I'm still thinking about it."); return; }
+  const hits = WINS.filter((w) => w.re.test(text));
+  S.reflected = true;
+  if (hits.length) {
+    const w = hits[0]; S.needs[w.need] = clamp(S.needs[w.need] + 8); S.shells += 2;
+    say(`You ${w.say}. That's a real win, I'm keeping it. (+8 ${NEEDS[w.need].label})`);
+    log(`reflection found a win: <b>${w.say}</b>`);
+  } else {
+    S.needs.calm = clamp(S.needs.calm + 4); S.shells += 1;
+    say("Writing it down is already a small win. (+4 Calm)");
+    log("reflection logged, no specific win detected");
+  }
+  $("reflectNote").textContent = "Answered for today.";
+  render();
+}
+
+// ---------- overnight ----------
+function endDay(skipped) {
+  const gentle = $("gentle").checked;
+  const doneCount = skipped ? 0 : S.done.size;
+  const sleep = parseFloat($("sleep").value);
+  if (!skipped) {
+    const restGain = sleep >= 7 && sleep <= 9 ? 14 : sleep >= 6 ? 6 : -6;
+    S.needs.rest = clamp(S.needs.rest + restGain);
+    if (restGain === 14) S.shells += 2;
+  }
+  for (const k in NEEDS) {
+    const drift = NEEDS[k].drift * (skipped ? 1.6 : 1);
+    S.needs[k] = gentle ? Math.max(30, S.needs[k] - drift) : clamp(S.needs[k] - drift);
+  }
+  const showedUp = doneCount > 0 || (S.reflected && !skipped);
+  if (showedUp) { S.streak++; S.missedYesterday = false; }
+  else if (gentle && S.grace > 0) { S.grace--; S.missedYesterday = true; log("missed day: grace used, streak kept"); }
+  else { if (S.streak) log(`streak of ${S.streak} reset`); S.streak = 0; S.missedYesterday = true; }
+  if (showedUp && S.streak % 5 === 0) { S.grace = Math.min(2, S.grace + 1); log("5 day streak: earned a grace day"); }
+  log(skipped ? "<b>skipped</b> the day entirely" : `slept ${sleep} h, finished ${doneCount}/4 quests`);
+  S.day++; S.reflected = false; $("answer").value = ""; $("reflectNote").textContent = "Ollo looks for one small win in what you write.";
+  pickQuests();
+  const m = moodOf();
+  say(S.missedYesterday
+    ? (gentle ? "I dozed while you were away. No worries. Today's quests are tiny ones." : "I got really dim yesterday...")
+    : m === "radiant" ? "Good morning! I'm practically shining." : "Morning. New tide, new quests.");
+  render();
+}
+
+// ---------- shop ----------
+function buy(item) {
+  if (S.owned.has(item.id)) { const g = $("acc-" + item.id); g.style.display = g.style.display === "none" ? "" : "none"; return; }
+  if (S.shells < item.cost) { say(`Need ${item.cost - S.shells} more shells for that.`); return; }
+  S.shells -= item.cost; S.owned.add(item.id); $("acc-" + item.id).style.display = "";
+  log(`bought <b>${item.name}</b>`); say("For me?! I'm wearing it forever."); render();
+}
+
+function reroll() {
+  if (S.shells < 3) { say("Swapping costs 3 shells."); return; }
+  const open = S.today.filter((q) => !S.done.has(q.id));
+  if (!open.length) return;
+  const out = open[open.length - 1];
+  const used = new Set(S.today.map((q) => q.id));
+  const alt = S.lastScores.find((s) => !used.has(s.q.id) && s.q.need === out.need) || S.lastScores.find((s) => !used.has(s.q.id));
+  if (!alt) return;
+  S.shells -= 3; S.today[S.today.indexOf(out)] = alt.q; alt.picked = true;
+  S.lastScores.find((s) => s.q.id === out.id).picked = false;
+  log(`swapped <b>${out.name}</b> for <b>${alt.q.name}</b>`); render();
+}
+
+// ---------- drawing ----------
+function say(t) { $("speech").textContent = t; }
+function floatText(t, el) {
+  const s = document.createElement("div"); s.className = "spark"; s.textContent = t;
+  const stage = $("stage"); s.style.left = 60 + rng() * 90 + "px"; s.style.top = "90px"; stage.appendChild(s);
+  setTimeout(() => s.remove(), 1000);
+}
+function drawFace(mood) {
+  const eyes = $("eyes"); const m = $("mouth");
+  if (mood === "radiant") {
+    eyes.innerHTML = '<path d="M80 112 q10 -12 20 0" stroke="#123" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M120 112 q10 -12 20 0" stroke="#123" stroke-width="4" fill="none" stroke-linecap="round"/>';
+    m.setAttribute("d", "M96 134 q14 16 28 0");
+  } else if (mood === "content") {
+    eyes.innerHTML = '<ellipse cx="90" cy="110" rx="7" ry="9" fill="#123"/><ellipse cx="130" cy="110" rx="7" ry="9" fill="#123"/><circle cx="92" cy="106" r="2.5" fill="#fff"/><circle cx="132" cy="106" r="2.5" fill="#fff"/>';
+    m.setAttribute("d", "M100 136 q10 8 20 0");
+  } else if (mood === "dozing") {
+    eyes.innerHTML = '<path d="M80 112 q10 8 20 0" stroke="#123" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M120 112 q10 8 20 0" stroke="#123" stroke-width="4" fill="none" stroke-linecap="round"/><text x="150" y="80" fill="#cfe" font-size="16">z</text><text x="162" y="66" fill="#cfe" font-size="12">z</text>';
+    m.setAttribute("d", "M104 138 q6 3 12 0");
+  } else {
+    eyes.innerHTML = '<ellipse cx="90" cy="112" rx="6" ry="7" fill="#123"/><ellipse cx="130" cy="112" rx="6" ry="7" fill="#123"/>';
+    m.setAttribute("d", "M100 142 q10 -8 20 0");
+  }
+  const avg = Object.values(S.needs).reduce((a, b) => a + b, 0) / 4;
+  $("aura").setAttribute("opacity", (0.08 + avg / 160).toFixed(2));
+  $("glowBlur").setAttribute("stdDeviation", (4 + avg / 10).toFixed(1));
+  $("pet").classList.toggle("dozing", mood === "dozing" || mood === "wilting");
+  $("pet").style.filter = mood === "wilting" ? "saturate(.35) brightness(.8)" : "";
+}
+
+function render() {
+  $("dayNum").textContent = S.day;
+  $("stats").innerHTML = Object.entries(NEEDS).map(([k, n]) =>
+    `<div class="stat"><div class="row"><span>${n.label}</span><span class="note">${Math.round(S.needs[k])}</span></div>
+     <div class="bar"><i style="width:${S.needs[k]}%;background:${n.color}"></i></div></div>`).join("");
+  const mood = moodOf(); drawFace(mood);
+  $("moodLbl").textContent = mood; $("shells").textContent = S.shells; $("streak").textContent = S.streak + (S.grace ? ` (+${S.grace} grace)` : "");
+  $("total").textContent = S.total;
+  $("question").textContent = QUESTIONS[(S.day - 1) % QUESTIONS.length];
+  const t = targetDifficulty();
+  $("targetNote").textContent = `target difficulty ${t}/3` + (S.missedYesterday ? " (easing back in)" : "");
+
+  const qs = $("quests"); qs.innerHTML = "";
+  S.today.forEach((q) => {
+    const done = S.done.has(q.id); const r = reward(q);
+    const div = document.createElement("div"); div.className = "quest" + (done ? " done" : "");
+    div.innerHTML = `<div class="ico" style="background:${NEEDS[q.need].color}">${NEEDS[q.need].label[0]}</div>
+      <div><div>${q.name}</div><div class="meta">${NEEDS[q.need].label} +${r.amt} &middot; ${r.shells} shells &middot; ${"&#9679;".repeat(q.diff)}${"&#9675;".repeat(3 - q.diff)}${q.mins ? " &middot; ~" + q.mins + " min" : ""}</div></div>`;
+    const b = document.createElement("button"); b.textContent = done ? "Done" : "Complete"; b.disabled = done;
+    b.onclick = () => completeQuest(q, div); div.appendChild(b); qs.appendChild(div);
+  });
+  $("doneNote").textContent = `${S.done.size}/4 today`;
+  $("rerollBtn").disabled = S.shells < 3 || S.today.every((q) => S.done.has(q.id));
+
+  $("scoreBody").innerHTML = S.lastScores.slice(0, 9).map((s) =>
+    `<tr class="${S.today.includes(s.q) ? "picked" : ""}"><td>${s.q.name.length > 22 ? s.q.name.slice(0, 21) + "..." : s.q.name}</td>
+     <td class="num">${s.need.toFixed(2)}</td><td class="num">${s.fit.toFixed(2)}</td><td class="num">${s.repeat ? "-" + s.repeat.toFixed(1) : "0"}</td>
+     <td class="num">${s.score.toFixed(2)}</td></tr>`).join("");
+
+  $("shop").innerHTML = "";
+  SHOP.forEach((it) => {
+    const b = document.createElement("button"); const own = S.owned.has(it.id);
+    b.className = own ? "owned" : ""; b.innerHTML = `${it.name}<br><span class="note">${own ? "owned, tap to toggle" : it.cost + " shells"}</span>`;
+    b.disabled = !own && S.shells < it.cost; b.onclick = () => buy(it); $("shop").appendChild(b);
+  });
+}
+
+// ---------- wire up ----------
+$("reflectBtn").onclick = reflect;
+$("answer").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) reflect(); });
+$("nextBtn").onclick = () => endDay(false);
+$("skipBtn").onclick = () => endDay(true);
+$("rerollBtn").onclick = reroll;
+$("sleep").oninput = (e) => { $("sleepVal").textContent = e.target.value + " h"; };
+$("gentle").onchange = () => { log(`gentle missed days <b>${$("gentle").checked ? "on" : "off"}</b>`); render(); };
+
+pickQuests();
+say("Hi, I'm Ollo. I glow when you look after yourself. Pick a quest?");
+log("Ollo hatched. Synthetic run, seed 42.");
+render();
+</script>
+</body>
+</html>

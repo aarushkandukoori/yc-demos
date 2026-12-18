@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridgework - a toy analyst agent that drafts and checks a consulting slide</title>
+<style>
+  :root{
+    --bg:#101317; --panel:#171b21; --panel2:#1d222a; --line:#2a313b; --ink:#e7e9ec; --dim:#8d96a3;
+    --amber:#e3a94b; --ok:#3fb39f; --bad:#e2604d; --paper:#fbfaf6; --pink:#1c2026;
+    --pos:#2f8f83; --neg:#c8553d; --tot:#3b4553;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header{padding:18px 24px 6px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  header h1{margin:0;font-size:20px;letter-spacing:.2px}
+  header h1 b{color:var(--amber)}
+  header p{margin:0;color:var(--dim);max-width:780px}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 24px 14px;border-bottom:1px solid var(--line)}
+  select,button{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+  select{min-width:340px}
+  button{cursor:pointer}
+  button:hover{border-color:#46505d}
+  button.primary{background:var(--amber);color:#1a1408;border-color:var(--amber);font-weight:600}
+  button.primary.pulse{animation:pulse 1.2s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 5px rgba(227,169,75,.25)}}
+  button:disabled{opacity:.5;cursor:default}
+  label.tg{display:flex;gap:6px;align-items:center;color:var(--dim);cursor:pointer;user-select:none}
+  label.tg input{accent-color:var(--amber)}
+  main{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:16px;padding:16px 24px}
+  @media (max-width:1050px){main{grid-template-columns:1fr} select{min-width:0;width:100%}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px}
+  .card h2{margin:0 0 10px;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
+  .card h2 span{text-transform:none;letter-spacing:0;font-size:12px}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:12.5px}
+  th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th{color:var(--dim);font-weight:500;font-size:11px}
+  th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+  tr.out td{opacity:.3}
+  td[contenteditable]{cursor:text;border-radius:3px}
+  td[contenteditable]:hover{background:#222833}
+  td[contenteditable]:focus{outline:1px solid var(--amber);background:#222833}
+  td.hl{background:rgba(227,169,75,.22)!important;box-shadow:inset 0 0 0 1px rgba(227,169,75,.6)}
+  td.edited{color:var(--amber)}
+  .hint{color:var(--dim);font-size:12px;margin-top:8px}
+  .trace{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .step{display:grid;grid-template-columns:18px 1fr;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line)}
+  .step:last-child{border-bottom:0}
+  .step .ic{width:14px;height:14px;border-radius:50%;margin-top:3px;border:2px solid var(--dim)}
+  .step.run .ic{border-color:var(--amber);border-right-color:transparent;animation:spin .7s linear infinite}
+  .step.ok .ic{background:var(--ok);border-color:var(--ok)}
+  .step.fail .ic{background:var(--bad);border-color:var(--bad)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .step .tool{color:var(--amber)}
+  .step .out{color:var(--dim);white-space:pre-wrap}
+  .step .out b{color:var(--ink);font-weight:500}
+  .tree{margin:4px 0 0 2px;color:var(--ink)}
+  .tree div{padding-left:14px;position:relative}
+  .tree div:before{content:"";position:absolute;left:3px;top:0;bottom:50%;width:8px;border-left:1px solid var(--dim);border-bottom:1px solid var(--dim)}
+  .empty{color:var(--dim);padding:20px 0;text-align:center}
+  .slide{background:var(--paper);color:#1b1f24;border-radius:6px;aspect-ratio:16/9;padding:22px 26px 14px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+  .slide .tt{font:600 17px/1.3 Georgia,"Times New Roman",serif;margin:0 0 4px}
+  .slide .sub{font-size:11px;color:#6b7380;margin-bottom:6px;border-bottom:1px solid #d9d6cd;padding-bottom:6px}
+  .slide .body{display:grid;grid-template-columns:58% 42%;gap:14px;flex:1;min-height:0}
+  .slide svg{width:100%;height:100%}
+  .slide ul{margin:2px 0 0;padding-left:16px;font-size:12px;line-height:1.45}
+  .slide li{margin-bottom:7px}
+  .slide .src{font-size:9.5px;color:#7b828c;margin-top:4px}
+  .slide.blank{display:grid;place-items:center;color:#8a8f97}
+  .stamp{position:absolute;top:10px;right:12px;font:700 10px ui-monospace,Menlo,monospace;letter-spacing:1px;padding:3px 7px;border-radius:4px;border:1.5px solid}
+  .stamp.ok{color:var(--pos);border-color:var(--pos)}
+  .stamp.bad{color:var(--neg);border-color:var(--neg)}
+  .stamp.stale{color:#a77a1e;border-color:#a77a1e}
+  .chip{font:inherit;color:inherit;background:none;border:0;padding:0 1px;border-bottom:1.5px solid #c9a254;border-radius:0;cursor:pointer}
+  .chip.w{border-bottom-style:dotted}
+  .chip.bad{background:rgba(200,85,61,.16);border-bottom-color:var(--neg)}
+  .chip.sel{background:rgba(227,169,75,.35)}
+  .slide .bar-g{cursor:pointer}
+  .slide .bar-g:hover rect{opacity:.85}
+  .vrow{display:grid;grid-template-columns:20px 1.6fr 1fr 1fr;gap:8px;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:12.5px;align-items:center}
+  .vrow:hover{background:var(--panel2)}
+  .vrow.head{color:var(--dim);font-size:11px;cursor:default}
+  .vrow.head:hover{background:none}
+  .vrow .s{font-weight:700}
+  .vrow.ok .s{color:var(--ok)} .vrow.bad .s{color:var(--bad)}
+  .vrow.bad .live{color:var(--bad)}
+  .vrow .mono{font:12px ui-monospace,Menlo,monospace}
+  .insp{margin-top:10px;padding:10px 12px;background:var(--panel2);border-radius:8px;font-size:12.5px;display:none}
+  .insp.on{display:block}
+  .insp code{font:12px ui-monospace,Menlo,monospace;color:var(--amber)}
+  .banner{display:none;margin:0 24px;padding:8px 12px;border-radius:8px;background:rgba(227,169,75,.12);border:1px solid rgba(227,169,75,.4);color:var(--amber);font-size:13px}
+  .banner.on{display:block;margin-top:12px}
+  footer{padding:18px 24px 28px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>Bridgework</b> - a toy analyst agent</h1>
+  <p>Pick a client question. The agent reads a P&amp;L extract, splits the profit change into a price-volume-mix bridge, drafts an action-title slide, then re-derives every number on the slide from the raw cells before it is allowed to ship. Click any underlined number to see where it came from. Edit a cell to break it.</p>
+</header>
+<div class="bar">
+  <select id="q"></select>
+  <button class="primary" id="run">Run agent</button>
+  <button id="reverify" disabled>Re-verify slide</button>
+  <label class="tg"><input type="checkbox" id="sep"> Show volume x rate interaction as its own bar</label>
+  <label class="tg"><input type="checkbox" id="inject"> Simulate a drafting slip</label>
+  <button id="reset">Reset data</button>
+</div>
+<div class="banner" id="banner">Data changed after the slide was drafted. Hit <b>Re-verify slide</b> to see which claims went stale, or <b>Run agent</b> to redraft.</div>
+<main>
+  <section>
+    <div class="card">
+      <h2>Client extract <span>pnl_extract_fy25.csv - Larkspur Pantry Co. (fictional, synthetic numbers)</span></h2>
+      <table id="sheet"></table>
+      <div class="hint">Units in thousands, prices and costs in $ per unit. Numeric cells are editable. Greyed rows are outside the question's scope.</div>
+    </div>
+    <div class="card">
+      <h2>Agent trace <span id="tstat"></span></h2>
+      <div class="trace" id="trace"><div class="empty">Nothing run yet.</div></div>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>Draft slide <span id="sstat"></span></h2>
+      <div class="slide blank" id="slide">Run the agent to draft a slide.</div>
+      <div class="insp" id="insp"></div>
+    </div>
+    <div class="card">
+      <h2>Claim check <span id="vstat"></span></h2>
+      <div id="verify"><div class="empty">Every number and driver word on the slide gets listed here with its live value.</div></div>
+    </div>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Presia. Not affiliated with Presia. All companies, people and figures on this page are synthetic. Nothing leaves your browser.</footer>
+
+<script>
+(() => {
+const SEED = [
+  {region:'North', product:'Branded snacks', u0:8200, u1:7000, p0:4.20, p1:4.35, c0:2.60, c1:2.70},
+  {region:'North', product:'Private label',  u0:4000, u1:6100, p0:2.90, p1:2.95, c0:2.30, c1:2.38},
+  {region:'North', product:'Beverages',      u0:5600, u1:5750, p0:3.10, p1:3.20, c0:1.90, c1:2.02},
+  {region:'North', product:'Fresh bakery',   u0:3000, u1:2850, p0:5.50, p1:5.60, c0:3.70, c1:3.95},
+  {region:'South', product:'Branded snacks', u0:6500, u1:6900, p0:4.10, p1:4.30, c0:2.55, c1:2.62},
+  {region:'South', product:'Private label',  u0:3000, u1:3100, p0:2.85, p1:2.90, c0:2.28, c1:2.33},
+  {region:'South', product:'Beverages',      u0:4800, u1:4700, p0:3.05, p1:3.25, c0:1.88, c1:2.00},
+  {region:'South', product:'Fresh bakery',   u0:2600, u1:2700, p0:5.40, p1:5.55, c0:3.65, c1:3.80},
+];
+let DATA = SEED.map(r => ({...r}));
+const COLS = [['region','Region'],['product','Product line'],['u0','Units FY24'],['u1','Units FY25'],
+  ['p0','Price FY24'],['p1','Price FY25'],['c0','Cost FY24'],['c1','Cost FY25']];
+const QS = [
+  {q:'Why did gross profit fall in the North region last year?', label:'North', f:r => r.region === 'North'},
+  {q:'What drove gross profit growth in the South?', label:'South', f:r => r.region === 'South'},
+  {q:'Company-wide: walk FY24 to FY25 gross profit', label:'Company-wide', f:() => true},
+];
+const NAMES = {vol:'Volume', mix:'Mix', price:'Price', cost:'Unit cost', inter:'Vol x rate'};
+const PHR = {vol:['higher volume','lower volume'], mix:['a mix shift toward higher-margin lines','a mix shift toward lower-margin lines'],
+  price:['price increases','price cuts'], cost:['falling unit costs','rising unit costs'], inter:['volume x rate','volume x rate']};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const M = v => '$' + (Math.abs(v) / 1000).toFixed(2) + 'M';
+const SM = v => (v < 0 ? '-' : '+') + M(v);
+const P = v => (Math.abs(v) * 100).toFixed(1) + '%';
+const SP = v => (v < 0 ? '-' : '+') + P(v);
+const D = v => '$' + v.toFixed(2);
+const ID = v => v;
+
+// ---------- analysis engine ----------
+const sum = (idx, f) => idx.reduce((s, i) => s + f(DATA[i]), 0);
+const m0 = r => r.p0 - r.c0, m1 = r => r.p1 - r.c1;
+function bridge(idx, sep){
+  const U0 = sum(idx, r => r.u0), U1 = sum(idx, r => r.u1);
+  const GP0 = sum(idx, r => r.u0 * m0(r)), GP1 = sum(idx, r => r.u1 * m1(r));
+  const avg0 = GP0 / U0, w = sep ? (r => r.u0) : (r => r.u1);
+  const e = {
+    vol: (U1 - U0) * avg0,
+    mix: sum(idx, r => r.u1 * m0(r)) - U1 * avg0,
+    price: sum(idx, r => w(r) * (r.p1 - r.p0)),
+    cost: -sum(idx, r => w(r) * (r.c1 - r.c0)),
+  };
+  if (sep) e.inter = sum(idx, r => (r.u1 - r.u0) * ((r.p1 - r.p0) - (r.c1 - r.c0)));
+  return {U0, U1, GP0, GP1, avg0, e};
+}
+function products(idx){
+  const g = {};
+  idx.forEach(i => { const r = DATA[i]; (g[r.product] ||= {name:r.product, rows:[]}).rows.push(i); });
+  return Object.values(g);
+}
+function rank(b){
+  const d = b.GP1 - b.GP0, keys = Object.keys(b.e).filter(k => k !== 'inter');
+  const byAbs = keys.slice().sort((a, c) => Math.abs(b.e[c]) - Math.abs(b.e[a]));
+  const top = byAbs.find(k => Math.sign(b.e[k]) === Math.sign(d)) || byAbs[0];
+  const off = byAbs.find(k => Math.sign(b.e[k]) !== Math.sign(d) && k !== top) || null;
+  return {top, off, byAbs};
+}
+const phrase = (k, v) => PHR[k][v >= 0 ? 0 : 1];
+
+// ---------- claim registry: every number on the slide is bound to a live recomputation ----------
+let CL = {}, cid = 0, STATE = null, SELECTED = null, STALE = false;
+function C(label, fn, fmt, cells, formula, kind = 'num'){
+  const id = 'c' + (cid++), v = fn();
+  CL[id] = {id, label, fn, fmt, cells, formula, kind, v, stated: fmt(v)};
+  return '\u27E6' + id + '\u27E7';
+}
+const cellsOf = (rows, cols) => rows.flatMap(i => cols.map(c => i + ':' + c));
+
+function draft(qi, sep){
+  CL = {}; cid = 0;
+  const Q = QS[qi], idx = DATA.map((r, i) => i).filter(i => Q.f(DATA[i]));
+  const b = bridge(idx, sep), rk = rank(b), n = idx.length, sc = Q.label;
+  const ALL = ['u0','u1','p0','p1','c0','c1'];
+  const live = () => bridge(idx, sep);
+  const eff = {};
+  const effCols = {vol:['u0','u1','p0','c0'], mix:['u0','u1','p0','c0'], price:[sep?'u0':'u1','p0','p1'], cost:[sep?'u0':'u1','c0','c1'], inter:ALL};
+  const effF = {vol:'(FY25 units - FY24 units) x FY24 avg unit margin', mix:'sum(FY25 units x FY24 unit margin) - FY25 units x FY24 avg margin',
+    price:`sum(FY${sep?24:25} units x (price FY25 - price FY24))`, cost:`-sum(FY${sep?24:25} units x (cost FY25 - cost FY24))`,
+    inter:'sum((units FY25 - units FY24) x (change in unit margin))'};
+  for (const k of Object.keys(b.e)) eff[k] = C(NAMES[k] + ' effect', () => live().e[k], SM, cellsOf(idx, effCols[k]), effF[k] + ` over ${n} ${sc} rows`);
+  const gp0 = C('FY24 gross profit', () => live().GP0, M, cellsOf(idx, ['u0','p0','c0']), `sum(units FY24 x (price FY24 - cost FY24)) over ${n} rows`);
+  const gp1 = C('FY25 gross profit', () => live().GP1, M, cellsOf(idx, ['u1','p1','c1']), `sum(units FY25 x (price FY25 - cost FY25)) over ${n} rows`);
+  const dir = C('Direction word', () => live().GP1 >= live().GP0 ? 'rose' : 'fell', ID, cellsOf(idx, ALL), 'sign of FY25 GP - FY24 GP', 'word');
+  const dabs = C('Change in gross profit', () => Math.abs(live().GP1 - live().GP0), M, cellsOf(idx, ALL), '|FY25 GP - FY24 GP|');
+  const dpct = C('Change in gross profit, %', () => (live().GP1 - live().GP0) / live().GP0, SP, cellsOf(idx, ALL), '(FY25 GP - FY24 GP) / FY24 GP');
+  const topW = C('Main driver named in title', () => { const l = live(), r = rank(l); return phrase(r.top, l.e[r.top]); }, ID, cellsOf(idx, ALL), 'largest bridge effect with the same sign as the total change', 'word');
+  let title = `${sc} gross profit ${dir} ${dabs} (${dpct}), driven mainly by ${topW} (${eff[rk.top]})`;
+  if (rk.off){
+    const offW = C('Offset named in title', () => { const l = live(), r = rank(l); return r.off ? phrase(r.off, l.e[r.off]) : '(none)'; }, ID, cellsOf(idx, ALL), 'largest bridge effect with the opposite sign', 'word');
+    title += `, partly offset by ${offW} (${eff[rk.off]})`;
+  }
+  // evidence bullets for the three biggest effects
+  const prods = products(idx), bullets = [];
+  for (const k of rk.byAbs.slice(0, 3)){
+    if (k === 'vol'){
+      const u = C('Unit volume change, %', () => live().U1 / live().U0 - 1, SP, cellsOf(idx, ['u0','u1']), 'sum(units FY25) / sum(units FY24) - 1');
+      bullets.push(`Units ${b.U1 >= b.U0 ? 'grew' : 'fell'} ${u} year on year, worth ${eff.vol} at last year's average margin.`);
+    } else if (k === 'mix'){
+      const contrib = p => { const l = live(), s0 = sum(p.rows, r => r.u0) / l.U0, s1 = sum(p.rows, r => r.u1) / l.U1;
+        return l.U1 * (s1 - s0) * (sum(p.rows, r => r.u0 * m0(r)) / sum(p.rows, r => r.u0) - l.avg0); };
+      const pick = prods.slice().sort((a, c) => Math.sign(b.e.mix) * (contrib(c) - contrib(a)))[0];
+      const sh0 = C(pick.name + ' share of units FY24', () => sum(pick.rows, r => r.u0) / live().U0, P, cellsOf(idx, ['u0']), `${pick.name} units FY24 / all units FY24`);
+      const sh1 = C(pick.name + ' share of units FY25', () => sum(pick.rows, r => r.u1) / live().U1, P, cellsOf(idx, ['u1']), `${pick.name} units FY25 / all units FY25`);
+      const pm = C(pick.name + ' unit margin FY24', () => sum(pick.rows, r => r.u0 * m0(r)) / sum(pick.rows, r => r.u0), D, cellsOf(pick.rows, ['u0','p0','c0']), 'volume-weighted (price - cost), FY24');
+      const am = C('Average unit margin FY24', () => live().avg0, D, cellsOf(idx, ['u0','p0','c0']), 'FY24 GP / FY24 units');
+      bullets.push(`${esc(pick.name)} went from ${sh0} to ${sh1} of units; its unit margin is ${pm} against a ${am} average. Mix effect: ${eff.mix}.`);
+    } else if (k === 'price'){
+      const lfl = C('Like-for-like price change', () => sum(idx, r => r.u1 * r.p1) / sum(idx, r => r.u1 * r.p0) - 1, SP, cellsOf(idx, ['u1','p0','p1']), 'sum(units FY25 x price FY25) / sum(units FY25 x price FY24) - 1');
+      bullets.push(`Like-for-like prices moved ${lfl}, worth ${eff.price}.`);
+    } else if (k === 'cost'){
+      const hit = p => -sum(p.rows, r => r.u1 * (r.c1 - r.c0));
+      const pick = prods.slice().sort((a, c) => Math.sign(b.e.cost) * (hit(c) - hit(a)))[0];
+      const cc = C(pick.name + ' unit cost change', () => { const w0 = sum(pick.rows, r => r.u0), w1 = sum(pick.rows, r => r.u1);
+        return (sum(pick.rows, r => r.u1 * r.c1) / w1) / (sum(pick.rows, r => r.u0 * r.c0) / w0) - 1; }, SP, cellsOf(pick.rows, ['u0','u1','c0','c1']), 'volume-weighted cost per unit, FY25 / FY24 - 1');
+      bullets.push(`${esc(pick.name)} unit cost moved ${cc}, the biggest single line; unit costs overall worth ${eff.cost}.`);
+    }
+  }
+  STATE = {qi, sep, idx, title, bullets, gp0, gp1, eff, n, b, rk, label:sc};
+  return {b, rk, idx};
+}
+
+// ---------- verification: re-derive every claim from live cells, then check the bridge closes ----------
+const tokId = t => t.slice(1, -1);
+function verify(){
+  const rows = Object.values(CL).map(c => { const lv = c.fmt(c.fn()); return {c, live:lv, ok: lv === c.stated}; });
+  const ids = [STATE.gp0, ...Object.values(STATE.eff), STATE.gp1].map(tokId);
+  const gap = CL[ids[0]].v + ids.slice(1, -1).reduce((s, id) => s + CL[id].v, 0) - CL[ids.at(-1)].v;
+  rows.push({c:{id:'close', label:'Waterfall closes (FY24 + bars = FY25)', stated:'closes', cells:[], formula:'FY24 GP + sum(drawn effect bars) - FY25 GP, tolerance $5k'},
+    live: Math.abs(gap) < 5 ? 'closes' : 'gap ' + SM(gap), ok: Math.abs(gap) < 5});
+  return rows;
+}
+
+// ---------- rendering ----------
+function renderSheet(){
+  const inScope = STATE ? new Set(STATE.idx) : new Set(DATA.map((r, i) => i).filter(i => QS[+$('q').value].f(DATA[i])));
+  let h = '<tr>' + COLS.map(([, t]) => `<th>${t}</th>`).join('') + '</tr>';
+  DATA.forEach((r, i) => {
+    h += `<tr class="${inScope.has(i) ? '' : 'out'}">` + COLS.map(([k]) => {
+      const num = typeof r[k] === 'number', ed = num && r[k] !== SEED[i][k];
+      const v = num ? (k[0] === 'u' ? r[k].toLocaleString() : r[k].toFixed(2)) : esc(r[k]);
+      return `<td data-c="${i}:${k}" class="${ed ? 'edited' : ''}" ${num ? 'contenteditable="plaintext-only" spellcheck="false"' : ''}>${v}</td>`;
+    }).join('') + '</tr>';
+  });
+  $('sheet').innerHTML = h;
+  if (SELECTED) highlight(SELECTED);
+}
+function chips(html, bad){
+  return html.replace(/\u27E6(c\d+)\u27E7/g, (_, id) => {
+    const c = CL[id];
+    return `<button class="chip ${c.kind === 'word' ? 'w' : ''} ${bad.has(id) ? 'bad' : ''} ${SELECTED === id ? 'sel' : ''}" data-claim="${id}">${esc(c.stated)}</button>`;
+  });
+}
+function waterfall(bad){
+  const S = STATE, W = 420, H = 230, pad = {l:8, r:8, t:22, b:34};
+  const items = [{lab:'FY24', id:tokId(S.gp0), total:true}, ...Object.keys(S.eff).map(k => ({lab:NAMES[k], id:tokId(S.eff[k])})), {lab:'FY25', id:tokId(S.gp1), total:true}];
+  let run = 0; const segs = items.map(it => { const v = CL[it.id].v;
+    if (it.total){ run = v; return {...it, a:0, b:v, v}; } const a = run; run += v; return {...it, a, b:run, v}; });
+  const lv = segs.flatMap(s => s.total ? [s.b] : [s.a, s.b]);
+  const hi = Math.max(...lv), lo0 = Math.min(...lv), lo = Math.max(0, lo0 - (hi - lo0) * 1.4);
+  const y = v => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
+  const bw = (W - pad.l - pad.r) / segs.length;
+  let g = `<line x1="${pad.l}" x2="${W - pad.r}" y1="${H - pad.b}" y2="${H - pad.b}" stroke="#bdb8ac"/>`;
+  segs.forEach((s, i) => {
+    const x = pad.l + i * bw + bw * .16, w = bw * .68, top = y(Math.max(s.a, s.b)), bot = s.total ? H - pad.b : y(Math.min(s.a, s.b));
+    const col = s.total ? 'var(--tot)' : s.v >= 0 ? 'var(--pos)' : 'var(--neg)';
+    g += `<g class="bar-g" data-claim="${s.id}"><rect x="${x}" y="${top}" width="${w}" height="${Math.max(1.5, bot - top)}" fill="${col}" ${bad.has(s.id) ? 'stroke="#c8553d" stroke-width="2" stroke-dasharray="4 2"' : ''}/>`;
+    g += `<text x="${x + w / 2}" y="${top - 5}" font-size="10.5" text-anchor="middle" fill="${bad.has(s.id) ? '#c8553d' : '#2a2f36'}" font-weight="600">${esc(CL[s.id].stated)}</text>`;
+    g += `<text x="${x + w / 2}" y="${H - pad.b + 14}" font-size="10" text-anchor="middle" fill="#5c636d">${s.lab}</text></g>`;
+    if (i < segs.length - 1){ const nx = pad.l + (i + 1) * bw + bw * .16; g += `<line x1="${x + w}" x2="${nx}" y1="${y(s.b)}" y2="${y(s.b)}" stroke="#9aa0a8" stroke-dasharray="2 2"/>`; }
+  });
+  g += `<text x="${pad.l}" y="${H - 4}" font-size="9" fill="#8a8f97">Gross profit, $M. Axis starts at ${M(lo)}.</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
+}
+function renderSlide(res){
+  const S = STATE; if (!S) return;
+  const bad = new Set(res ? res.filter(r => !r.ok).map(r => r.c.id) : []);
+  const closeBad = res && res.some(r => r.c.id === 'close' && !r.ok);
+  const stamp = !res ? '' : STALE && bad.size ? '<div class="stamp stale">STALE</div>' : bad.size || closeBad ? '<div class="stamp bad">CHECK FAILED</div>' : '<div class="stamp ok">VERIFIED</div>';
+  const rows = S.idx.map(i => i + 1);
+  $('slide').className = 'slide';
+  $('slide').innerHTML = `${stamp}<div class="tt">${chips(S.title, bad)}</div>
+    <div class="sub">FY24 to FY25 gross profit bridge, ${esc(S.label)}, ${chips(S.gp0, bad)} to ${chips(S.gp1, bad)}</div>
+    <div class="body"><div>${waterfall(bad)}</div><ul>${S.bullets.map(b => `<li>${chips(b, bad)}</li>`).join('')}</ul></div>
+    <div class="src">Source: pnl_extract_fy25.csv (synthetic), rows ${rows[0]}-${rows.at(-1)}${S.n > 4 ? ' (all)' : ''}. Bridge convention: volume x rate interaction ${S.sep ? 'shown as its own bar, price and cost at FY24 volumes' : 'folded into price and cost (FY25 volumes)'}.</div>`;
+}
+function renderVerify(res){
+  const nb = res.filter(r => !r.ok).length;
+  $('vstat').innerHTML = nb ? `<b style="color:var(--bad)">${nb} of ${res.length} failed</b>` : `<b style="color:var(--ok)">${res.length} of ${res.length} pass</b>`;
+  $('verify').innerHTML = `<div class="vrow head"><span></span><span>Claim</span><span>On slide</span><span>Re-derived</span></div>` +
+    res.map(r => `<div class="vrow ${r.ok ? 'ok' : 'bad'}" data-claim="${r.c.id}"><span class="s">${r.ok ? '\u2713' : '\u2717'}</span><span>${esc(r.c.label)}</span><span class="mono">${esc(r.c.stated)}</span><span class="mono live">${esc(r.live)}</span></div>`).join('');
+}
+function highlight(id){
+  document.querySelectorAll('td.hl').forEach(t => t.classList.remove('hl'));
+  const c = CL[id] || (id === 'close' ? {cells:[]} : null); if (!c) return;
+  c.cells.forEach(k => { const td = document.querySelector(`td[data-c="${k}"]`); if (td) td.classList.add('hl'); });
+}
+function inspect(id){
+  SELECTED = id; highlight(id);
+  document.querySelectorAll('.chip').forEach(ch => ch.classList.toggle('sel', ch.dataset.claim === id));
+  const c = CL[id]; if (!c){ $('insp').classList.remove('on'); return; }
+  const lv = c.fmt(c.fn()), ok = lv === c.stated;
+  $('insp').innerHTML = `<b>${esc(c.label)}</b> - stated <code>${esc(c.stated)}</code>, live value <code>${esc(lv)}</code> <b style="color:var(${ok ? '--ok' : '--bad'})">${ok ? '\u2713 matches' : '\u2717 mismatch'}</b><br>
+    <span style="color:var(--dim)">Formula:</span> <code>${esc(c.formula)}</code><br><span style="color:var(--dim)">Bound to ${new Set(c.cells).size} highlighted source cells.</span>`;
+  $('insp').classList.add('on');
+}
+
+// ---------- the agent loop ----------
+async function step(tool, outFn, ms = 420){
+  const el = document.createElement('div'); el.className = 'step run';
+  el.innerHTML = `<div class="ic"></div><div><span class="tool">${tool}</span><div class="out">working...</div></div>`;
+  $('trace').appendChild(el); await sleep(ms);
+  const r = outFn(); el.className = 'step ' + (r.fail ? 'fail' : 'ok'); el.querySelector('.out').innerHTML = r.html;
+  return r;
+}
+let busy = false;
+async function run(){
+  if (busy) return; busy = true; $('run').disabled = $('reverify').disabled = true; $('run').classList.remove('pulse');
+  STALE = false; $('banner').classList.remove('on'); SELECTED = null; $('insp').classList.remove('on');
+  const qi = +$('q').value, sep = $('sep').checked, inject = $('inject').checked, Q = QS[qi];
+  $('trace').innerHTML = ''; $('tstat').textContent = 'running'; STATE = null; renderSheet();
+  const idx = DATA.map((r, i) => i).filter(i => Q.f(DATA[i]));
+  await step('read_sheet', () => ({html:`Loaded <b>${DATA.length} rows x ${COLS.length} cols</b> from pnl_extract_fy25.csv. Scope "${Q.label}" keeps <b>${idx.length} rows</b>.`}));
+  await step('build_issue_tree', () => ({html:`Change in gross profit, MECE split:<div class="tree"><div>Volume: more or fewer units at last year's margin</div><div>Mix: units shifting between high- and low-margin lines</div><div>Price: realized price per unit</div><div>Unit cost: cost to serve per unit</div>${sep ? '<div>Vol x rate: the cross term, kept separate</div>' : ''}</div>`}));
+  let out;
+  await step('run_pvm_bridge', () => { out = draft(qi, sep); const b = out.b;
+    const gap = b.GP0 + Object.values(b.e).reduce((s, v) => s + v, 0) - b.GP1;
+    return {html: Object.keys(b.e).map(k => `${NAMES[k].padEnd(10)} <b>${SM(b.e[k])}</b>`).join('\n') + `\nclosure: ${M(b.GP0)} + effects - ${M(b.GP1)} = <b>${SM(gap)}</b>`}; });
+  await step('rank_drivers', () => { const {rk, b} = out;
+    return {html:`Top driver: <b>${NAMES[rk.top]} ${SM(b.e[rk.top])}</b>` + (rk.off ? `. Main offset: <b>${NAMES[rk.off]} ${SM(b.e[rk.off])}</b>` : '. No offsetting driver.')}; });
+  let slip = null;
+  await step('draft_slide', () => {
+    if (inject){ const id = tokId(STATE.eff[out.rk.top]), c = CL[id]; c.v *= 1.27; c.stated = c.fmt(c.v); slip = id; }
+    renderSlide(null);
+    return {html:`Action title + waterfall + ${STATE.bullets.length} evidence bullets. <b>${Object.keys(CL).length} claims</b> bound to source cells.`}; });
+  let res;
+  await step('verify_claims', () => { res = verify(); renderSlide(res); renderVerify(res); const bad = res.filter(r => !r.ok);
+    return {fail: bad.length > 0, html: bad.length ? `<b>${bad.length} of ${res.length} failed.</b>\n` + bad.map(r => `x ${r.c.label}: slide says ${r.c.stated}, cells say ${r.live}`).join('\n') : `<b>${res.length} of ${res.length}</b> claims re-derived from raw cells. Bridge closes.`}; }, 650);
+  if (res.some(r => !r.ok)){
+    await step('redraft', () => { Object.values(CL).forEach(c => { c.v = c.fn(); c.stated = c.fmt(c.v); });
+      return {html:`Rebound ${slip ? '"' + CL[slip].label + '"' : 'failing claims'} to the recomputed value. The slide never ships with a number the cells do not support.`}; }, 550);
+    await step('verify_claims', () => { res = verify(); renderSlide(res); renderVerify(res); const nb = res.filter(r => !r.ok).length;
+      return {fail: nb > 0, html: nb ? `<b>${nb} still failing.</b>` : `<b>${res.length} of ${res.length}</b> pass on retry.`}; }, 500);
+  }
+  $('tstat').textContent = 'done'; $('sstat').textContent = Q.q;
+  busy = false; $('run').disabled = false; $('reverify').disabled = false;
+}
+function reverify(){
+  if (!STATE) return;
+  const res = verify(); renderSlide(res); renderVerify(res); if (SELECTED) inspect(SELECTED);
+  const el = document.createElement('div'), nb = res.filter(r => !r.ok).length;
+  el.className = 'step ' + (nb ? 'fail' : 'ok');
+  el.innerHTML = `<div class="ic"></div><div><span class="tool">verify_claims (manual)</span><div class="out">${nb ? `<b>${nb} claims no longer match the data.</b> Run the agent to redraft.` : `<b>All ${res.length}</b> still hold.`}</div></div>`;
+  $('trace').appendChild(el);
+}
+
+// ---------- wiring ----------
+$('q').innerHTML = QS.map((q, i) => `<option value="${i}">${esc(q.q)}</option>`).join('');
+$('q').onchange = () => { if (!STATE) renderSheet(); };
+$('run').onclick = run;
+$('reverify').onclick = reverify;
+$('reset').onclick = () => { if (busy) return; DATA = SEED.map(r => ({...r})); $('banner').classList.remove('on'); $('run').classList.remove('pulse'); renderSheet(); if (STATE){ STALE = true; reverify(); } };
+document.addEventListener('click', e => { const t = e.target.closest('[data-claim]'); if (t) inspect(t.dataset.claim); });
+$('sheet').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } });
+$('sheet').addEventListener('focusout', e => {
+  const td = e.target; if (!td.dataset || !td.dataset.c) return;
+  const [i, k] = td.dataset.c.split(':'), v = parseFloat(td.textContent.replace(/[,$\s]/g, ''));
+  if (isFinite(v) && v >= 0 && v !== DATA[+i][k]){
+    DATA[+i][k] = v;
+    if (STATE){ STALE = true; $('banner').classList.add('on'); $('run').classList.add('pulse'); }
+  }
+  renderSheet();
+});
+renderSheet();
+})();
+</script>
+</body>
+</html>

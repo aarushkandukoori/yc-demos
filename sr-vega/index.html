@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Margins - a toy give-to-get notes engine</title>
+<style>
+  :root{--paper:#f4efe4;--card:#fffdf8;--ink:#201d18;--mute:#7a7164;--line:#e2d9c8;--hl:#f6dd92;
+        --o0:#1f6f6b;--o1:#c0562f;--o2:#6b4a7a;--pos:#2f7d4f;--neg:#b3392f}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{padding:22px 28px 10px;display:flex;flex-wrap:wrap;align-items:baseline;gap:14px}
+  h1{font:italic 600 30px/1 Georgia,"Iowan Old Style",serif;margin:0;letter-spacing:-.5px}
+  h2{font:600 15px Georgia,serif;margin:0 0 8px}
+  .tag{color:var(--mute)}
+  .steps{display:flex;gap:6px;flex-wrap:wrap;padding:0 28px 14px;font-size:12px;color:var(--mute)}
+  .steps span{border:1px solid var(--line);border-radius:20px;padding:3px 10px;background:var(--card)}
+  .steps b{color:var(--ink)}
+  main{display:grid;grid-template-columns:330px 1fr 360px;gap:16px;padding:0 28px 20px}
+  @media (max-width:1150px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px}
+  select,textarea,button{font:inherit;color:inherit}
+  select,textarea{width:100%;border:1px solid var(--line);border-radius:7px;background:#fff;padding:7px}
+  textarea{min-height:92px;resize:vertical;margin-top:8px}
+  button{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:6px 12px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  button:disabled{opacity:.4;cursor:default}
+  .row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .chip{font-size:11px;border-radius:12px;padding:2px 8px;border:1px solid var(--line);background:#fff}
+  .chip.theme{background:#e6f0ee;border-color:#bfd8d4}
+  .chip.ctx{background:#f1e8f5;border-color:#dccbe5}
+  .chip.trait{background:#fbf1dd;border-color:#ecd7a8}
+  .chip.pos{background:#e5f2ea;border-color:#b8dcc5;color:var(--pos)}
+  .chip.neg{background:#f8e4e1;border-color:#e9bdb7;color:var(--neg)}
+  .preview{font-size:13px;margin-top:8px;padding:8px;border-radius:7px;background:#faf6ee;min-height:20px;white-space:pre-wrap}
+  .preview mark{border-radius:3px;padding:0 1px;background:var(--hl)}
+  .preview mark.ctx{background:#e8d9f0}.preview mark.pos{background:#cfe9d8}.preview mark.neg{background:#f3c9c3}
+  .preview mark.trait{background:#fbe6b5}.preview mark.theme{background:#cde5e1}
+  .meter{height:6px;background:#eee6d6;border-radius:3px;overflow:hidden;flex:1}
+  .meter i{display:block;height:100%;background:var(--o0);transition:width .3s}
+  .msg{font-size:12px;color:var(--mute);margin-top:6px;min-height:16px}
+  .msg.bad{color:var(--neg)}
+  .note{border-top:1px dashed var(--line);padding:8px 0;font-size:13px}
+  .note:first-of-type{border-top:0}
+  .note .by{font-size:11px;color:var(--mute)}
+  .locked .txt{color:transparent;text-shadow:0 0 7px rgba(32,29,24,.55);user-select:none}
+  .fresh{animation:pop .9s ease}
+  @keyframes pop{0%{background:var(--hl)}100%{background:transparent}}
+  svg{width:100%;height:auto;display:block}
+  .node{cursor:pointer}
+  .node text{font-size:10.5px;fill:var(--ink);text-anchor:middle;pointer-events:none}
+  .edge{transition:opacity .3s}
+  .legend{font-size:11px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap}
+  .bar{display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0}
+  .bar span:first-child{width:105px;color:var(--mute)}
+  .circle{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;cursor:pointer;background:#fff;transition:box-shadow .2s,border-color .2s}
+  .circle.sel{box-shadow:0 0 0 2px var(--c)}
+  .circle h3{margin:0;font:600 15px Georgia,serif;display:flex;align-items:center;gap:7px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--c);display:inline-block}
+  .sub{font-size:11px;color:var(--mute)}
+  .mem{display:grid;grid-template-columns:30px 1fr;gap:8px;margin-top:9px}
+  .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;color:#fff;background:var(--c)}
+  .av.new{background:#fff;color:var(--c);border:1.5px dashed var(--c)}
+  .ev{font:italic 12px Georgia,serif;color:#4d463c;margin-top:2px}
+  pre{font:11px/1.4 ui-monospace,Menlo,monospace;background:#1f1c17;color:#efe7d6;border-radius:8px;padding:10px;overflow:auto;max-height:230px;margin:0}
+  footer{text-align:center;color:var(--mute);font-size:12px;padding:10px 20px 26px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Margins</h1>
+  <span class="tag">a toy give-to-get notes engine: notes about friends become a trust graph, the graph becomes circles worth joining.</span>
+</header>
+<div class="steps">
+  <span><b>1</b> write a note about someone</span><span><b>2</b> it unlocks a note someone wrote about you</span>
+  <span><b>3</b> notes are parsed into themes, context and trust</span><span><b>4</b> the graph re-ranks your circles live</span>
+</div>
+<main>
+  <section>
+    <div class="card">
+      <h2>Leave a note</h2>
+      <select id="who"></select>
+      <textarea id="txt" placeholder="How do you know them? What do you do together? Would you trust them with your keys?"></textarea>
+      <div class="row">
+        <button class="ghost" id="suggest">Suggest a note</button>
+        <span class="sub">signal</span><div class="meter"><i id="sig"></i></div>
+      </div>
+      <div class="preview" id="prev"><span class="sub">Live extraction shows up here as you type.</span></div>
+      <div class="chips" id="chips"></div>
+      <div class="row"><button id="send" disabled>Leave note</button><button class="ghost" id="reset">Reset demo</button></div>
+      <div class="msg" id="msg">Notes need 6+ words and 2+ signals (a shared context, a trust cue, a theme or a trait) to unlock anything.</div>
+    </div>
+    <div class="card">
+      <h2>Notes about you <span class="sub" id="ucount"></span></h2>
+      <div id="about"></div>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>Your graph <span class="sub" id="stats"></span></h2>
+      <svg id="g" viewBox="0 0 560 450" aria-label="Social graph"></svg>
+      <div class="legend"><span>inner ring: people you know</span><span>outer ring: friends of friends</span><span>edge opacity = extracted trust</span><span>click a node to inspect</span></div>
+    </div>
+    <div class="card" id="insp"><h2>Inspector</h2><div class="sub">Click a person in the graph to see what the model has extracted about them.</div></div>
+    <div class="card">
+      <h2>Last extraction (what a model call would return)</h2>
+      <pre id="trace">{}</pre>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>What the model thinks you care about</h2>
+      <div id="vec"></div>
+      <div class="sub" style="margin-top:6px">From notes friends wrote about you (x1) plus what you notice in others (x1.5).</div>
+    </div>
+    <div class="card">
+      <h2>Your circles</h2>
+      <div class="sub" style="margin-bottom:10px">Top themes, filled with the people who best match them, ranked by theme strength x trust path. Dashed = someone you have not met yet.</div>
+      <div id="circles"></div>
+    </div>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Vega. Not affiliated with Vega. All people and notes are synthetic; everything runs in this page.</footer>
+<script>
+const PEOPLE = {
+  me:{name:'You'}, priya:{name:'Priya Raman'}, tomas:{name:'Tomas Ilic'}, wen:{name:'Wen Zhao'},
+  dara:{name:'Dara Okafor'}, leo:{name:'Leo Marchetti'}, ines:{name:'Ines Duarte'}, kofi:{name:'Kofi Mensah'},
+  hana:{name:'Hana Sato'}, ravi:{name:'Ravi Kapoor'}, maya:{name:'Maya Lindqvist'}, sol:{name:'Sol Benitez'},
+  noor:{name:'Noor Haddad'}, theo:{name:'Theo Brandt'}, aiko:{name:'Aiko Mori'}
+};
+const FRIENDS = ['priya','tomas','wen','dara','leo'];
+const SEED = [
+  ['priya','ines',"Ines and I were roommates in college. She's the person I'd call at 3am, and she runs a ramen potluck every month."],
+  ['ines','priya',"Priya is calm, generous and honest. We climb together at the boulder gym on Sundays."],
+  ['priya','kofi',"Met Kofi at a hackathon. He ships side projects every weekend and is weirdly patient with beginners."],
+  ['priya','tomas',"Tomas and I boulder twice a week. Reliable spotter, very funny."],
+  ['tomas','ines',"Ines drags everyone to the climbing gym and somehow nobody complains. Would trust her with my life on belay."],
+  ['tomas','hana',"Hana plays jazz piano in a tiny band and hosts the best vinyl nights. Funny and warm."],
+  ['tomas','ravi',"Ravi is my old coworker. Brilliant but flaky, cancels plans constantly."],
+  ['wen','maya',"Maya and I ran our first marathon together. She has my back on every trail race."],
+  ['wen','sol',"Sol is the most curious reader I know. Our two-person book club has read forty novels."],
+  ['wen','hana',"Hana and I met at a concert and ended up in a band. Thoughtful, loyal."],
+  ['wen','dara',"Dara was my teammate in college. Dependable and ambitious."],
+  ['dara','kofi',"Kofi was my teammate at a startup. Dependable founder energy, always shows up."],
+  ['dara','noor',"Noor cooks dinner for twelve people without blinking. Generous and kind, the glue of our neighborhood."],
+  ['dara','theo',"Theo and I hike and camp every fall. Calm in a storm, literally."],
+  ['leo','aiko',"Aiko paints, designs posters, and takes film photos of everyone. Thoughtful and warm."],
+  ['leo','theo',"Theo hosts game night with Catan and chess. Patient teacher, honest to a fault."],
+  ['leo','ravi',"Ravi codes all night on side projects. Ambitious, not always reliable."],
+  ['ines','maya',"Maya is a trail runner and a climber. Would vouch for her anywhere."],
+  ['kofi','aiko',"Aiko designed our startup logo at a hackathon. Kind, curious, ships fast."],
+  ['sol','noor',"Noor runs a poetry night after potluck dinner. Generous."],
+  ['hana','sol',"Sol reads everything and writes essays about music. Thoughtful."],
+  ['maya','theo',"Theo backpacks every summer and skis every winter."],
+  ['ravi','kofi',"Kofi is honest and has my back."]
+];
+const ABOUT_ME = [
+  ['tomas',"We met at the climbing gym and you spotted me before we had even talked. I trust you completely."],
+  ['priya',"You remember everyone's birthday and then show up with dumplings. Generous to a fault."],
+  ['wen',"You'll read any book I hand you and argue about it for a week. Curious in the best way."],
+  ['dara',"You turned our dorm into a hackathon twice. Ambitious, kind, slightly chaotic."],
+  ['leo',"Game night is better when you're there. Honest and funny."]
+];
+const SAMPLES = {
+  priya:"Priya and I were roommates and she still cooks ramen for everyone on Sundays. Honest, calm, would trust her with my keys.",
+  tomas:"Tomas taught me to boulder at the climbing gym. Funny, patient, always shows up.",
+  wen:"Wen got me into running. We train for a marathon every fall and she has my back on every long run.",
+  dara:"Dara and I met at a hackathon and shipped a side project in one weekend. Ambitious and dependable.",
+  leo:"Leo hosts game night every week with Catan and chess. Not always on time, but loyal and kind.",
+  _:"We met at a hackathon and have cooked dinner together every month since. Thoughtful and reliable."
+};
+
+/* ---------- extraction: a stand-in for the LLM call ---------- */
+const THEMES = {
+  climbing:/\b(climb\w*|boulder\w*|belay\w*|crag\w*|spotter|spotted)\b/g,
+  music:/\b(bands?|guitar\w*|concerts?|jazz|piano|vinyl|music\w*|sings?|singing)\b/g,
+  building:/\b(startups?|founders?|hackathons?|side projects?|ships?|shipped|shipping|codes?|coding)\b/g,
+  food:/\b(cook\w*|dinners?|ramen|bak(e|es|ing|er)|potluck\w*|dumplings?|restaurants?)\b/g,
+  running:/\b(run|runs|runner|running|ran|marathons?|5k|trail races?)\b/g,
+  books:/\b(books?|read|reads|reader|reading|novels?|poetry|essays?)\b/g,
+  art:/\b(paint\w*|designs?|designed|posters?|film|photos?|sketch\w*|museums?)\b/g,
+  games:/\b(game nights?|board games?|catan|chess|poker)\b/g,
+  outdoors:/\b(hike|hikes|hiking|camp|camping|backpack\w*|ski|skis|skiing|kayak\w*|surf\w*)\b/g
+};
+const CONTEXTS = [
+  [/\b(room ?mates?|dorm)\b/g, ()=>'lived together'],
+  [/\b(co-?workers?|teammates?|worked together)\b/g, ()=>'worked together'],
+  [/\b(college|high school|classmates?)\b/g, ()=>'school'],
+  [/\bmet (?:at|in) (?:an? |the )?(\w+)/g, m=>'met at '+m[1]],
+  [/\bneighbou?r\w*/g, ()=>'neighbors'],
+  [/\b(?:every|each) (?:week|weekend|month|fall|summer|winter|sunday|saturday)\b|\btwice a week\b|\bon sundays\b/g, ()=>'recurring ritual']
+];
+const TRUST_POS = /\b(trust\w*|reliable|dependable|always shows up|shows? up|honest\w*|3 ?am|ha(?:s|ve) my back|loyal|vouch\w*|spotted me|the glue)\b/g;
+const TRUST_NEG = /\b(flaky|unreliable|cancel\w*|ghost\w*|gossip\w*|late to everything)\b/g;
+const TRAITS = /\b(funny|curious|calm|kind|generous|thoughtful|ambitious|patient|chaotic|warm|brilliant|loud)\b/g;
+const NEGATED = /\b(not|never|isn't|wasn't|no longer|hardly)\b(\s+\w+){0,2}\s*$/;
+
+function extract(text){
+  const low = text.toLowerCase(), spans = [], themes = {}, contexts = [], traits = [];
+  let pos = 0, neg = 0;
+  const neg8 = s => NEGATED.test(low.slice(Math.max(0, s - 26), s));
+  const each = (re, fn) => { re.lastIndex = 0; let m; while ((m = re.exec(low))) fn(m); };
+  for (const [t, re] of Object.entries(THEMES))
+    each(re, m => { themes[t] = (themes[t] || 0) + 1; spans.push({s:m.index, e:m.index + m[0].length, k:'theme', l:t}); });
+  for (const [re, lab] of CONTEXTS)
+    each(re, m => { const l = lab(m); if (!contexts.includes(l)) contexts.push(l); spans.push({s:m.index, e:m.index + m[0].length, k:'ctx', l}); });
+  each(TRUST_POS, m => { const n = neg8(m.index); n ? neg++ : pos++; spans.push({s:m.index, e:m.index + m[0].length, k:n ? 'neg' : 'pos', l:(n ? 'not ' : '') + m[0]}); });
+  each(TRUST_NEG, m => { const n = neg8(m.index); n ? pos++ : neg++; spans.push({s:m.index, e:m.index + m[0].length, k:n ? 'pos' : 'neg', l:(n ? 'not ' : '') + m[0]}); });
+  each(TRAITS, m => { if (neg8(m.index)) return; if (!traits.includes(m[0])) traits.push(m[0]); spans.push({s:m.index, e:m.index + m[0].length, k:'trait', l:m[0]}); });
+  spans.sort((a, b) => a.s - b.s || b.e - a.e);
+  const clean = []; let end = -1;
+  for (const sp of spans) if (sp.s >= end) { clean.push(sp); end = sp.e; }
+  const trust = Math.max(0.08, Math.min(0.97, 0.55 + 0.13 * pos - 0.18 * neg));
+  const words = (text.match(/\b\w+\b/g) || []).length;
+  const signal = Object.keys(themes).length + contexts.length + traits.length + (pos ? 1 : 0) + (neg ? 1 : 0);
+  const shared = /\b(we|together|our|us|i)\b/.test(low);
+  return {themes, contexts, traits, trust:+trust.toFixed(2), pos, neg, words, signal, shared, spans:clean};
+}
+
+/* ---------- state ---------- */
+let state;
+function fresh(){
+  state = {
+    notes: SEED.map(([from, to, text]) => ({from, to, text, x:extract(text)}))
+      .concat(ABOUT_ME.map(([from, text]) => ({from, to:'me', text, x:extract(text)}))),
+    written: 0, last: null, sel: 0, person: null, justUnlocked: -1
+  };
+}
+
+/* ---------- model: notes -> graph -> profiles ---------- */
+const ids = Object.keys(PEOPLE);
+const key = (a, b) => a + '|' + b;
+function build(){
+  const adj = {}, tr = {}, prof = {}, uFrom = {}, uAbout = {};
+  ids.forEach(i => { adj[i] = new Set(); prof[i] = {}; });
+  const link = (a, b) => { adj[a].add(b); adj[b].add(a); };
+  FRIENDS.forEach(f => link('me', f));
+  for (const n of state.notes) {
+    link(n.from, n.to);
+    (tr[key(n.from, n.to)] ||= []).push(n.x.trust);
+    for (const [t, c] of Object.entries(n.x.themes)) {
+      prof[n.to][t] = (prof[n.to][t] || 0) + c * (0.5 + n.x.trust);
+      if (n.x.shared) prof[n.from][t] = (prof[n.from][t] || 0) + 0.4 * c;
+      if (n.to === 'me') uAbout[t] = (uAbout[t] || 0) + c;
+      if (n.from === 'me') uFrom[t] = (uFrom[t] || 0) + 1.5 * c;
+    }
+  }
+  const uvec = {};
+  Object.keys(THEMES).forEach(t => uvec[t] = (uAbout[t] || 0) + (uFrom[t] || 0));
+  const pairTrust = (a, b) => {
+    const v = (tr[key(a, b)] || []).concat(tr[key(b, a)] || []);
+    return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0.6;
+  };
+  const reach = c => {
+    if (adj.me.has(c)) return {r:pairTrust('me', c), via:null, mutuals:mutuals(c)};
+    let best = {r:0, via:null};
+    adj[c].forEach(m => { if (m !== 'me' && adj.me.has(m)) { const r = pairTrust('me', m) * pairTrust(m, c); if (r > best.r) best = {r, via:m}; } });
+    return {...best, mutuals:mutuals(c)};
+  };
+  const mutuals = c => [...adj[c]].filter(m => m !== 'me' && adj.me.has(m)).length;
+  return {adj, prof, uvec, uFrom, uAbout, pairTrust, reach};
+}
+
+const NAMES = {climbing:'Sunday boulder crew', music:'Back-room jazz table', building:'Weekend shippers',
+  food:'Long-table dinner', running:'Dawn mileage club', books:'Two-chapter book club',
+  art:'Studio visit', games:'Game night regulars', outdoors:'Fall camping trip'};
+const COLORS = ['var(--o0)', 'var(--o1)', 'var(--o2)'];
+const HEX = ['#1f6f6b', '#c0562f', '#6b4a7a'];
+
+function sentenceWith(text, re){
+  re.lastIndex = 0;
+  const parts = text.match(/[^.!?]+[.!?]?/g) || [text];
+  return (parts.find(p => { re.lastIndex = 0; return re.test(p.toLowerCase()); }) || parts[0]).trim();
+}
+function circles(M){
+  const tops = Object.entries(M.uvec).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const total = tops.reduce((s, [, w]) => s + w, 0) || 1, used = {}, out = [];
+  for (const [t, w] of tops) {
+    const cands = ids.filter(c => c !== 'me' && (M.prof[c][t] || 0) > 0)
+      .map(c => ({id:c, ...M.reach(c), th:M.prof[c][t]}))
+      .filter(c => c.r > 0)
+      .map(c => ({...c, score:c.th * (0.35 + c.r) - 0.6 * (used[c.id] || 0)}))
+      .sort((a, b) => b.score - a.score).slice(0, 4);
+    if (cands.length < 2) continue;
+    cands.forEach(c => used[c.id] = (used[c.id] || 0) + 1);
+    let known = 0, pairs = 0;
+    for (let i = 0; i < cands.length; i++) for (let j = i + 1; j < cands.length; j++) { pairs++; if (M.adj[cands[i].id].has(cands[j].id)) known++; }
+    cands.forEach(c => {
+      const n = state.notes.find(n => n.to === c.id && n.x.themes[t]) || state.notes.find(n => n.from === c.id && n.x.themes[t]);
+      c.ev = n ? {q:sentenceWith(n.text, THEMES[t]), by:n.from} : null;
+    });
+    out.push({t, name:NAMES[t], fit:w / total, members:cands, known, pairs});
+  }
+  return out;
+}
+
+/* ---------- rendering ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+const first = id => id === 'me' ? 'You' : PEOPLE[id].name.split(' ')[0];
+const initials = id => PEOPLE[id].name.split(' ').map(w => w[0]).join('');
+
+function highlight(text, spans){
+  let out = '', i = 0;
+  for (const sp of spans) { out += esc(text.slice(i, sp.s)) + `<mark class="${sp.k}" title="${sp.k}: ${esc(sp.l)}">${esc(text.slice(sp.s, sp.e))}</mark>`; i = sp.e; }
+  return out + esc(text.slice(i));
+}
+function chipsFor(x){
+  const c = [];
+  Object.keys(x.themes).forEach(t => c.push(`<span class="chip theme">${t}</span>`));
+  x.contexts.forEach(t => c.push(`<span class="chip ctx">${esc(t)}</span>`));
+  x.traits.forEach(t => c.push(`<span class="chip trait">${t}</span>`));
+  if (x.pos || x.neg) c.push(`<span class="chip ${x.trust >= 0.55 ? 'pos' : 'neg'}">trust ${x.trust}</span>`);
+  return c.join('');
+}
+function gate(x){
+  if (x.words < 6) return `Too short (${x.words} words). Say how you know them or what you do together.`;
+  if (x.signal < 2) return `Only ${x.signal} signal so far. Add a shared context, a trust cue, a theme or a trait.`;
+  return '';
+}
+function onType(){
+  const text = $('txt').value, x = extract(text);
+  $('prev').innerHTML = text.trim() ? highlight(text, x.spans) : '<span class="sub">Live extraction shows up here as you type.</span>';
+  $('chips').innerHTML = chipsFor(x);
+  $('sig').style.width = Math.min(100, x.signal * 20) + '%';
+  const g = text.trim() ? gate(x) : '';
+  $('send').disabled = !text.trim() || !!g;
+  $('msg').className = 'msg' + (g ? ' bad' : '');
+  $('msg').textContent = g || (text.trim() ? `Ready: ${x.signal} signals. ` + (state.written < ABOUT_ME.length ? 'Leaving this unlocks 1 note about you.' : 'Leaving this re-ranks your circles.') : 'Notes need 6+ words and 2+ signals to unlock anything.');
+}
+
+function renderWho(M){
+  const cur = $('who').value || 'priya';
+  const known = ids.filter(i => i !== 'me' && M.adj.me.has(i)), rest = ids.filter(i => i !== 'me' && !M.adj.me.has(i));
+  $('who').innerHTML = `<optgroup label="People you know">${known.map(i => `<option value="${i}">${PEOPLE[i].name}</option>`).join('')}</optgroup>` +
+    `<optgroup label="Friends of friends">${rest.map(i => `<option value="${i}">${PEOPLE[i].name}</option>`).join('')}</optgroup>`;
+  $('who').value = cur;
+}
+function renderAbout(){
+  const n = Math.min(state.written, ABOUT_ME.length);
+  $('ucount').textContent = `${n} of ${ABOUT_ME.length} unlocked` + (n < ABOUT_ME.length ? ` · write ${ABOUT_ME.length - n} more` : '');
+  $('about').innerHTML = ABOUT_ME.map(([from, text], i) => {
+    const open = i < n;
+    const body = open ? esc(text) : text.replace(/[A-Za-z']/g, 'x');
+    return `<div class="note ${open ? '' : 'locked'} ${i === state.justUnlocked ? 'fresh' : ''}">
+      <div class="by">${open ? 'from ' + PEOPLE[from].name : 'locked · leave a note to reveal'}</div><div class="txt">${body}</div></div>`;
+  }).join('');
+  state.justUnlocked = -1;
+}
+function renderVec(M){
+  const max = Math.max(1, ...Object.values(M.uvec));
+  $('vec').innerHTML = Object.entries(M.uvec).sort((a, b) => b[1] - a[1]).filter(([, w]) => w > 0).map(([t, w]) =>
+    `<div class="bar"><span>${t}</span><div class="meter"><i style="width:${w / max * 100}%"></i></div><span class="sub">${w.toFixed(1)}</span></div>`).join('') || '<div class="sub">No signal yet.</div>';
+}
+function renderCircles(C){
+  if (state.sel >= C.length) state.sel = 0;
+  $('circles').innerHTML = C.map((o, i) => `<div class="circle ${i === state.sel ? 'sel' : ''}" style="--c:${COLORS[i]}" data-i="${i}">
+    <h3><span class="dot"></span>${o.name}</h3>
+    <div class="sub">theme: ${o.t} · fit ${(o.fit * 100).toFixed(0)}% · ${o.known} of ${o.pairs} pairs already know each other</div>
+    ${o.members.map(m => `<div class="mem"><div class="av ${m.via ? 'new' : ''}">${initials(m.id)}</div><div>
+      <b>${PEOPLE[m.id].name}</b> <span class="sub">${m.via ? `new · via ${first(m.via)} · ${m.mutuals} mutual${m.mutuals === 1 ? '' : 's'} · trust path ${m.r.toFixed(2)}` : `you know them · trust ${m.r.toFixed(2)}`}</span>
+      ${m.ev ? `<div class="ev">"${esc(m.ev.q)}" <span class="sub">(${first(m.ev.by)})</span></div>` : ''}</div></div>`).join('')}
+  </div>`).join('') || '<div class="sub">Not enough signal to form a circle yet.</div>';
+  document.querySelectorAll('.circle').forEach(el => el.onclick = () => { state.sel = +el.dataset.i; render(); });
+}
+
+function layout(M){
+  const cx = 280, cy = 225, pos = {me:[cx, cy]};
+  const ring1 = ids.filter(i => i !== 'me' && M.adj.me.has(i));
+  const ang = {};
+  ring1.forEach((id, k) => { ang[id] = -Math.PI / 2 + k * 2 * Math.PI / ring1.length; pos[id] = [cx + 108 * Math.cos(ang[id]), cy + 108 * Math.sin(ang[id])]; });
+  const ring2 = ids.filter(i => i !== 'me' && !M.adj.me.has(i)).map(id => {
+    let sx = 0, sy = 0; M.adj[id].forEach(f => { if (ang[f] !== undefined) { sx += Math.cos(ang[f]); sy += Math.sin(ang[f]); } });
+    return {id, a:Math.atan2(sy, sx)};
+  }).sort((a, b) => a.a - b.a);
+  const gap = 2 * Math.PI / Math.max(ring2.length, 1) * 0.85;
+  for (let it = 0; it < 60; it++) for (let k = 0; k < ring2.length; k++) {
+    const a = ring2[k], b = ring2[(k + 1) % ring2.length];
+    let d = b.a - a.a; if (k === ring2.length - 1) d += 2 * Math.PI;
+    if (ring2.length > 1 && d < gap) { const p = (gap - d) / 2; a.a -= p; b.a += p; }
+  }
+  ring2.forEach(({id, a}) => pos[id] = [cx + 195 * Math.cos(a), cy + 195 * Math.sin(a)]);
+  return pos;
+}
+function renderGraph(M, C){
+  const pos = layout(M), sel = C[state.sel], inSel = new Set(sel ? sel.members.map(m => m.id) : []);
+  const color = sel ? HEX[state.sel] : '#201d18';
+  let edges = '', seen = new Set();
+  ids.forEach(a => M.adj[a].forEach(b => {
+    const k = [a, b].sort().join('|'); if (seen.has(k)) return; seen.add(k);
+    const t = M.pairTrust(a, b), hot = (inSel.has(a) || a === 'me') && (inSel.has(b) || b === 'me');
+    edges += `<line class="edge" x1="${pos[a][0]}" y1="${pos[a][1]}" x2="${pos[b][0]}" y2="${pos[b][1]}" stroke="${hot ? color : t < 0.45 ? '#b3392f' : '#201d18'}"
+      stroke-width="${hot ? 2.4 : 1 + t}" stroke-dasharray="${t < 0.45 ? '3 3' : ''}" opacity="${hot ? 0.9 : 0.1 + t * 0.35}"/>`;
+  }));
+  const nodes = ids.map(id => {
+    const [x, y] = pos[id], me = id === 'me', on = inSel.has(id), r = me ? 20 : 13;
+    const fill = me ? '#201d18' : on ? color : '#fffdf8', fg = me || on ? '#fff' : '#201d18';
+    const ring = state.person === id ? `<circle r="${r + 5}" fill="none" stroke="${color}" stroke-width="1.5" stroke-dasharray="2 2"/>` : '';
+    return `<g class="node" data-id="${id}" style="transform:translate(${x}px,${y}px)">${ring}
+      <circle r="${r}" fill="${fill}" stroke="${on ? color : '#201d18'}" stroke-width="1.3" ${M.adj.me.has(id) || me ? '' : 'stroke-dasharray="3 2"'}/>
+      <text dy="3.5" style="fill:${fg};font-weight:600;font-size:${me ? 11 : 9.5}px">${me ? 'you' : initials(id)}</text>
+      ${me ? '' : `<text dy="${r + 12}">${first(id)}</text>`}</g>`;
+  }).join('');
+  $('g').innerHTML = edges + nodes;
+  document.querySelectorAll('.node').forEach(n => n.onclick = () => { state.person = n.dataset.id === 'me' ? null : n.dataset.id; render(); });
+  const edgeCount = seen.size;
+  $('stats').textContent = `${state.notes.length} notes · ${ids.length} people · ${edgeCount} edges`;
+}
+function renderInspector(M){
+  const id = state.person;
+  if (!id) { $('insp').innerHTML = '<h2>Inspector</h2><div class="sub">Click a person in the graph to see what the model has extracted about them.</div>'; return; }
+  const p = M.prof[id], max = Math.max(1, ...Object.values(p)), rc = M.reach(id);
+  const about = state.notes.filter(n => n.to === id);
+  $('insp').innerHTML = `<h2>${PEOPLE[id].name} <span class="sub">${rc.via ? `friend of ${first(rc.via)} · trust path ${rc.r.toFixed(2)}` : `you know them · trust ${rc.r.toFixed(2)}`} · ${rc.mutuals} mutual${rc.mutuals === 1 ? '' : 's'}</span></h2>
+    ${Object.entries(p).sort((a, b) => b[1] - a[1]).map(([t, w]) => `<div class="bar"><span>${t}</span><div class="meter"><i style="width:${w / max * 100}%"></i></div><span class="sub">${w.toFixed(1)}</span></div>`).join('') || '<div class="sub">No themes yet.</div>'}
+    <div class="sub" style="margin-top:6px">${about.length} note${about.length === 1 ? '' : 's'} about them in the corpus · <a href="#" id="writeTo">leave one</a></div>`;
+  $('writeTo').onclick = e => { e.preventDefault(); $('who').value = id; $('txt').focus(); };
+}
+function render(){
+  const M = build(), C = circles(M);
+  renderWho(M); renderAbout(); renderVec(M); renderCircles(C); renderGraph(M, C); renderInspector(M);
+}
+
+/* ---------- actions ---------- */
+$('txt').oninput = onType;
+$('suggest').onclick = () => { $('txt').value = SAMPLES[$('who').value] || SAMPLES._; onType(); };
+$('send').onclick = () => {
+  const to = $('who').value, text = $('txt').value.trim(), x = extract(text);
+  if (gate(x)) return;
+  state.notes.push({from:'me', to, text, x});
+  state.written++;
+  if (state.written <= ABOUT_ME.length) state.justUnlocked = state.written - 1;
+  const {spans, ...rest} = x;
+  $('trace').textContent = JSON.stringify({about:PEOPLE[to].name, ...rest,
+    effect:{edge:`you <-> ${first(to)}`, trust_weight:x.trust, unlocked:state.written <= ABOUT_ME.length ? 1 : 0, circles:'recomputed'}}, null, 2);
+  $('txt').value = ''; onType();
+  $('msg').textContent = state.written <= ABOUT_ME.length ? `Saved. A note about you just unlocked, and your circles were recomputed.` : 'Saved. All notes about you are unlocked; circles recomputed.';
+  render();
+};
+$('reset').onclick = () => { fresh(); $('trace').textContent = '{}'; $('txt').value = ''; onType(); render(); };
+
+fresh(); render(); onType();
+</script>
+</body>
+</html>
