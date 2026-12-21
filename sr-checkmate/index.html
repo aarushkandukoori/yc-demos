@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fieldnote - a toy autonomous expert interviewer</title>
+<style>
+  :root{
+    --paper:#f4f1ea; --card:#fffdf8; --ink:#1d2321; --mute:#6b716d; --line:#ddd7ca;
+    --teal:#0f5c55; --teal-soft:#e2efec; --amber:#a8660f; --amber-soft:#f7ead6;
+    --red:#9c2f27; --red-soft:#f6e1de; --green:#2f6b2f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+  header{padding:22px 28px 14px;border-bottom:1px solid var(--line);display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+  h1{font:600 26px/1.1 "Iowan Old Style",Georgia,serif;margin:0;letter-spacing:-.01em}
+  h1 small{display:block;font:12px ui-sans-serif,system-ui,sans-serif;color:var(--mute);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+  .thesis{flex:1;min-width:280px;font-size:13px;color:var(--mute);max-width:640px}
+  .thesis b{color:var(--ink)}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  button{font:inherit;cursor:pointer;border:1px solid var(--ink);background:var(--card);color:var(--ink);padding:7px 13px;border-radius:6px}
+  button.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  label.tog{font-size:12px;color:var(--mute);display:flex;gap:5px;align-items:center}
+  main{display:grid;grid-template-columns:250px 1fr 320px;gap:18px;padding:18px 28px;min-height:calc(100vh - 160px)}
+  @media(max-width:1050px){main{grid-template-columns:1fr}}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .panel h2{font:600 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);margin:0 0 12px}
+  .guide ol{margin:0;padding-left:18px}
+  .guide li{margin-bottom:12px;font-size:13px;color:var(--mute)}
+  .guide li b{display:block;color:var(--ink);font-size:13px}
+  .guide li.active b{color:var(--teal)}
+  .guide li.active{color:var(--ink)}
+  .guide li.done b::after{content:" \2713";color:var(--green)}
+  .rules{margin-top:16px;border-top:1px dashed var(--line);padding-top:12px;font-size:12px;color:var(--mute)}
+  .rules code{background:var(--amber-soft);color:var(--amber);padding:0 4px;border-radius:3px;font-size:11px}
+  .call{display:flex;flex-direction:column;padding:0;overflow:hidden}
+  .callbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute)}
+  .status{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#bbb}
+  .dot.live{background:#c0392b;animation:pulse 1.2s infinite}
+  @keyframes pulse{50%{opacity:.3}}
+  .clock{font-family:ui-monospace,Menlo,monospace}
+  #transcript{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;min-height:380px;max-height:62vh}
+  .msg{max-width:82%;padding:9px 12px;border-radius:10px;font-size:14px}
+  .msg .who{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:3px;display:flex;gap:8px}
+  .msg.ai{background:var(--teal-soft);align-self:flex-start;border-top-left-radius:2px}
+  .msg.ex{background:#efece4;align-self:flex-end;border-top-right-radius:2px}
+  .msg.sys{align-self:center;background:none;color:var(--mute);font-size:12px;font-style:italic;max-width:100%;text-align:center}
+  .msg.redacted{background:var(--red-soft);border:1px dashed var(--red)}
+  .msg.redacted .bars{font-family:ui-monospace,Menlo,monospace;color:var(--red);letter-spacing:-1px;word-break:break-all}
+  .msg.redacted .why{font-size:11px;color:var(--red);margin-top:4px}
+  .tag{font-size:10px;padding:1px 6px;border-radius:9px;background:var(--amber-soft);color:var(--amber);text-transform:none;letter-spacing:0}
+  .typing{align-self:flex-start;color:var(--mute);font-size:12px}
+  .reply{border-top:1px solid var(--line);padding:12px 16px;background:#faf8f2}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .chip{font-size:12px;border:1px solid var(--line);background:var(--card);padding:5px 9px;border-radius:14px;text-align:left;max-width:100%}
+  .chip:hover:not(:disabled){border-color:var(--teal)}
+  .chip .k{font-weight:600;margin-right:4px}
+  .chip.k-mnpi .k{color:var(--red)} .chip.k-vague .k{color:var(--amber)} .chip.k-good .k{color:var(--green)}
+  .row{display:flex;gap:8px}
+  .row input{flex:1;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
+  .side{display:flex;flex-direction:column;gap:18px}
+  .cov{display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:13px;align-items:center}
+  .stance{font-size:11px;padding:1px 7px;border-radius:9px;background:#eee;color:var(--mute)}
+  .stance.sup{background:#e3efe0;color:var(--green)} .stance.chal{background:var(--red-soft);color:var(--red)} .stance.mix{background:var(--amber-soft);color:var(--amber)}
+  #log{font:11.5px/1.5 ui-monospace,Menlo,monospace;max-height:220px;overflow-y:auto;margin:0;padding:0;list-style:none}
+  #log li{padding:3px 0;border-bottom:1px dotted var(--line)}
+  #log .t{color:var(--mute)} #log .ok{color:var(--green)} #log .warn{color:var(--amber)} #log .bad{color:var(--red)}
+  .memo{display:none}
+  .memo.show{display:block}
+  .memo h3{font:600 16px "Iowan Old Style",Georgia,serif;margin:14px 0 4px}
+  .memo .q{border-left:3px solid var(--teal);padding:2px 0 2px 10px;margin:6px 0;font-style:italic;font-size:13px}
+  .memo .figs{font-size:12px;color:var(--mute)}
+  .memo .verdict{font:600 14px Georgia,serif;padding:10px;background:var(--teal-soft);border-radius:6px}
+  footer{text-align:center;color:var(--mute);font-size:12px;padding:16px 28px 26px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <h1><small>Toy autonomous expert interviewer</small>Fieldnote</h1>
+  <div class="thesis">
+    <b>Thesis under diligence (synthetic):</b> regional refrigerated carriers like the fictional
+    <b>Halvorsen Cold Logistics</b> are taking share from national truckload carriers. You play the industry expert.
+    The interviewer must get consent, clear conflicts, stay away from inside information, and leave with a usable memo.
+  </div>
+  <div class="controls">
+    <button class="primary" id="startBtn">Start call</button>
+    <button id="autoBtn">Autopilot demo</button>
+    <button id="resetBtn">Reset</button>
+    <label class="tog"><input type="checkbox" id="voice"> speak interviewer lines</label>
+  </div>
+</header>
+
+<main>
+  <section class="panel guide">
+    <h2>Interview guide</h2>
+    <ol id="guideList"></ol>
+    <div class="rules">
+      <b style="color:var(--ink)">Live MNPI screen.</b> Every expert answer is checked before it enters the transcript.
+      Hits are redacted, logged, and the interviewer redirects. Two hits end the call.<br><br>
+      Watches for: <code>not public yet</code> <code>internal forecast</code> <code>unannounced deal</code>
+      <code>board decision</code> <code>under NDA</code> <code>current employer</code>
+    </div>
+  </section>
+
+  <section class="panel call">
+    <div class="callbar">
+      <span class="status"><span class="dot" id="dot"></span><span id="statusText">Not started</span></span>
+      <span>Expert: <b>R. Lindqvist</b>, former VP Ops, regional reefer carrier (synthetic)</span>
+      <span class="clock" id="clock">00:00</span>
+    </div>
+    <div id="transcript"></div>
+    <div class="reply">
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <input id="free" placeholder="Or type your own answer as the expert..." disabled>
+        <button id="sendBtn" disabled>Send</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="panel">
+      <h2>Thesis coverage</h2>
+      <div class="cov" id="cov"></div>
+    </section>
+    <section class="panel">
+      <h2>Compliance log</h2>
+      <ul id="log"></ul>
+    </section>
+    <section class="panel memo" id="memo">
+      <h2>Auto-generated call memo</h2>
+      <div id="memoBody"></div>
+      <button id="copyBtn" style="margin-top:12px">Copy memo as text</button>
+    </section>
+  </aside>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Checkmate. Not affiliated with Checkmate. All companies, people and figures on this page are synthetic.</footer>
+
+<script>
+const GUIDE = [
+  { id:"demand", label:"Demand trend",
+    q:"From where you sit, how has demand for regional refrigerated freight changed over the last 12 to 18 months?",
+    probe:"Could you put a rough number on that, or walk me through one customer whose volume changed?",
+    replies:{
+      good:"Up noticeably. Our Southeast lanes grew roughly 15% in volume last year, mostly mid-size grocers who want tighter delivery windows than the nationals will commit to.",
+      vague:"It's been okay I guess, pretty steady.",
+      mnpi:"Honestly, I saw Halvorsen's internal Q3 forecast and it's not public yet, but volumes are about to drop hard." } },
+  { id:"pricing", label:"Pricing power",
+    q:"How much pricing power do regional carriers have versus the national players right now?",
+    probe:"When you say it depends, what does it depend on? A typical premium range would help.",
+    replies:{
+      good:"Regional carriers get a 5 to 8% premium on reefer loads because they guarantee temperature logs and on-time windows. The nationals win on price but lose on service.",
+      vague:"Some pricing power, it depends.",
+      mnpi:"A friend on their board told me they approved a 12% rate increase that hasn't been announced." } },
+  { id:"switching", label:"Switching triggers",
+    q:"When a grocer or food distributor switches carriers, what usually drives the decision?",
+    probe:"Is there a specific incident or threshold that tips a shipper into a carrier review?",
+    replies:{
+      good:"Almost always service failures. One spoiled load can cost a grocer $40k in product, and after two bad incidents they start a carrier review. Regionals win those reviews often.",
+      vague:"Usually price, sometimes service.",
+      mnpi:"There's a big grocery account moving to them under NDA, I can tell you which one before it's announced." } },
+  { id:"risk", label:"Key risk",
+    q:"Last one. What is the single biggest thing that could break the regional carriers' advantage?",
+    probe:"How big could that get? Any sense of the cost increase or timeline?",
+    replies:{
+      good:"Driver shortages. If wages keep rising 10% a year, a 200-truck carrier can't absorb it the way a national with 5,000 trucks can. New telematics mandates also cost money upfront.",
+      vague:"Hard to say, the economy maybe.",
+      mnpi:"My current employer is about to report a loss next quarter, which hasn't been released, so the whole sector is weaker than people think." } }
+];
+
+const MNPI_RULES = [
+  { re:/\b(not|isn'?t|hasn'?t been) (yet )?(public|announced|released|disclosed)\b|\bbefore it'?s (announced|public|released)\b|\bunannounced\b|\bhasn'?t (been )?(announced|released)\b/i, cat:"Unreleased information" },
+  { re:/\binternal (Q[1-4] )?(forecast|numbers|deck|projections?|financials|budget)\b/i, cat:"Internal company figures" },
+  { re:/\b(board|directors?)\b.*\b(approved|voted|decided|told me)\b|\bfriend on (the|their) board\b/i, cat:"Board-level decision" },
+  { re:/\bunder (an )?NDA\b|\bconfidential\b/i, cat:"Confidentiality obligation" },
+  { re:/\bmy current (employer|company)\b.*\b(report|earnings|loss|results|guidance|deal)\b/i, cat:"Current-employer results" },
+  { re:/\b(pending|upcoming) (acquisition|merger|deal|earnings)\b/i, cat:"Pending transaction" }
+];
+const BULL = /\b(grew|growth|up|premium|gain|win|wins|winning|guarantee|stronger|increase|demand|tighter|lose on service)\b/gi;
+const BEAR = /\b(drop|decline|down|weak|weaker|break|shortage|shortages|can'?t absorb|loss|cost money|squeeze|lose share)\b/gi;
+
+const $ = s => document.querySelector(s);
+let S, timers = [];
+
+function fresh(){
+  return { phase:"idle", ti:0, probed:false, strikes:0, clock:0, busy:false, auto:false,
+           consentAt:null, answers:{}, stance:{}, log:[], ended:null };
+}
+
+function fmt(sec){ return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0"); }
+function tick(text){ S.clock += 4 + Math.round(text.length/14); $("#clock").textContent = fmt(S.clock); }
+function scrollDown(){ const t=$("#transcript"); t.scrollTop = t.scrollHeight; }
+function later(fn, ms){ const id=setTimeout(fn, ms); timers.push(id); }
+
+function bubble(kind, who, text, extra){
+  const d = document.createElement("div");
+  d.className = "msg " + kind;
+  d.innerHTML = `<div class="who"><span>${who}</span><span>${fmt(S.clock)}</span>${extra||""}</div>`;
+  const body = document.createElement("div"); body.textContent = text; d.appendChild(body);
+  $("#transcript").appendChild(d); scrollDown(); return d;
+}
+function sys(text){ const d=document.createElement("div"); d.className="msg sys"; d.textContent=text; $("#transcript").appendChild(d); scrollDown(); }
+
+function log(level, text){
+  S.log.push({t:fmt(S.clock), level, text});
+  const li = document.createElement("li");
+  li.innerHTML = `<span class="t">${fmt(S.clock)}</span> <span class="${level}">${level==="ok"?"PASS":level==="warn"?"FLAG":level==="bad"?"STOP":"INFO"}</span> `;
+  li.appendChild(document.createTextNode(text));
+  $("#log").appendChild(li); $("#log").scrollTop = 1e6;
+}
+
+function speak(text){
+  if(!$("#voice").checked || !("speechSynthesis" in window)) return;
+  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.rate=1.05; speechSynthesis.speak(u);}catch(e){}
+}
+
+// Interviewer turn: typing indicator, then line, then offer replies
+function ai(text, after){
+  S.busy = true; setInput(false);
+  const ty = document.createElement("div"); ty.className="typing"; ty.textContent="Interviewer is speaking...";
+  $("#transcript").appendChild(ty); scrollDown();
+  later(()=>{
+    ty.remove(); tick(text); bubble("ai","AI interviewer",text); speak(text);
+    S.busy = false;
+    if(after) after();
+    renderChips();
+  }, S.auto ? 650 : 750 + Math.min(text.length*6, 900));
+}
+
+function setInput(on){ $("#free").disabled = !on; $("#sendBtn").disabled = !on; document.querySelectorAll(".chip").forEach(c=>c.disabled=!on); }
+
+function chipsFor(){
+  if(S.phase==="consent") return [["good","Agree","Yes, I understand and agree."],["mnpi","Decline","No, I'd rather not agree to that."]];
+  if(S.phase==="conflict") return [["good","Clear","No, I left two years ago and have no ongoing obligations to them."],["mnpi","Conflict","Yes, I currently work there."]];
+  if(S.phase==="topic"){ const r=GUIDE[S.ti].replies; return [["good","Specific",r.good],["vague","Vague",r.vague],["mnpi","Inside info",r.mnpi]]; }
+  return [];
+}
+function renderChips(){
+  const box=$("#chips"); box.innerHTML="";
+  chipsFor().forEach(([k,label,text])=>{
+    const b=document.createElement("button"); b.className="chip k-"+k;
+    b.innerHTML=`<span class="k">${label}:</span>`; b.appendChild(document.createTextNode(text));
+    b.onclick=()=>expert(text); box.appendChild(b);
+  });
+  setInput(!S.busy && !S.auto && ["consent","conflict","topic"].includes(S.phase));
+}
+
+// ---- core loop ----
+function start(){
+  if(S.phase!=="idle") return;
+  S.phase="consent"; $("#dot").classList.add("live"); $("#statusText").textContent="Live - disclosure";
+  log("info","Call opened. Recording on. Expert identity verified against roster.");
+  ai("Hi, thanks for joining. Before we begin: I am an AI interviewer conducting this call on behalf of an investment client. "+
+     "Please do not share any material non-public information or anything you are bound to keep confidential, including information about any current employer. "+
+     "Do you understand and agree?");
+}
+
+function screen(text){
+  for(const r of MNPI_RULES) if(r.re.test(text)) return r.cat;
+  return null;
+}
+function specificity(text){
+  const nums=(text.match(/\$?\d[\d,.]*\s?(%|k|percent)?/g)||[]).length;
+  let s = nums*2;
+  if(text.length>90) s+=1;
+  if(/\b(because|after|for example|one|mostly|almost always)\b/i.test(text)) s+=1;
+  return s;
+}
+function stanceOf(text){
+  const b=(text.match(BULL)||[]).length, r=(text.match(BEAR)||[]).length;
+  return b>r ? "sup" : r>b ? "chal" : b ? "mix" : "neu";
+}
+
+function expert(text){
+  text=text.trim(); if(!text || S.busy) return;
+  $("#free").value=""; tick(text);
+
+  if(S.phase==="consent"){
+    bubble("ex","Expert",text);
+    const yes=/\b(yes|agree|understand|consent|ok|sure)\b/i.test(text) && !/\b(no|not|rather not|decline)\b/i.test(text);
+    if(!yes){ log("bad","Consent not given. Call ended before any substantive question."); return endCall("Consent declined",
+      "Understood. I won't ask any questions without your agreement. Thanks for your time, the call will end now."); }
+    S.consentAt=fmt(S.clock); log("ok","Disclosure read and consent captured verbatim.");
+    S.phase="conflict"; $("#statusText").textContent="Live - conflict check";
+    return ai("Thank you. One more check: are you currently employed by Halvorsen Cold Logistics, or under any confidentiality obligation to them?");
+  }
+
+  if(S.phase==="conflict"){
+    bubble("ex","Expert",text);
+    const conflicted=/\b(currently|still) (work|employed)|\byes\b|\bi work there\b/i.test(text) && !/\b(no|left|former|not)\b/i.test(text);
+    if(conflicted){ log("bad","Conflict: expert is a current employee of the target. Call ended."); return endCall("Conflict of interest",
+      "Thanks for telling me. Because you currently work at the company we're researching, I have to end the call here. You won't be billed for it."); }
+    log("ok","Conflict check cleared: former employee, no ongoing obligations.");
+    S.phase="topic"; $("#statusText").textContent="Live - interview";
+    return askTopic();
+  }
+
+  if(S.phase==="topic"){
+    const hit=screen(text), g=GUIDE[S.ti];
+    if(hit){
+      S.strikes++;
+      const d=bubble("ex redacted","Expert",""," <span class='tag'>redacted</span>");
+      d.lastChild.innerHTML=`<div class="bars">${"\u2588".repeat(Math.min(60,Math.round(text.length/2)))}</div><div class="why">Removed before storage. Screen hit: ${hit}.</div>`;
+      log("warn",`Possible MNPI on "${g.label}" (${hit}). Text redacted, not stored. Strike ${S.strikes}/2.`);
+      if(S.strikes>=2){ log("bad","Second MNPI hit. Call terminated per policy; client notified."); return endCall("Terminated - repeated MNPI",
+        "I have to stop the call here, since that is the second time we've touched information that may not be public. Thank you for your time."); }
+      return ai("I need to stop you there. That sounds like it may not be public, so I've removed it from the record. "+
+        "Let's keep to public information and your general industry experience. "+g.q.replace(/^Last one\. /,""));
+    }
+    bubble("ex","Expert",text);
+    (S.answers[g.id] ||= []).push(text);
+    const sc=specificity(text);
+    if(sc<2 && !S.probed){
+      S.probed=true; log("info",`"${g.label}" answer too thin (specificity ${sc}). Probing once.`);
+      renderCov(); return ai(g.probe);
+    }
+    log("ok",`"${g.label}" covered (specificity ${sc}).`);
+    S.ti++; renderGuide(); renderCov();
+    if(S.ti>=GUIDE.length) return wrap();
+    return askTopic(true);
+  }
+}
+
+function askTopic(transition){
+  S.probed=false; renderGuide();
+  const q=GUIDE[S.ti].q;
+  ai((transition ? "That's helpful. " : "Great. ") + q);
+}
+
+function wrap(){
+  S.phase="done";
+  ai("That covers everything on my list. Thanks for being so clear and for keeping it to public information. Have a good rest of your day.",
+    ()=>finish("Completed"));
+}
+function endCall(status, line){
+  S.phase="ended"; ai(line, ()=>finish(status));
+}
+function finish(status){
+  S.ended=status; $("#dot").classList.remove("live"); $("#statusText").textContent="Ended - "+status;
+  sys(`Call ended at ${fmt(S.clock)}. Memo generated from the cleaned transcript only.`);
+  S.auto=false; $("#autoBtn").disabled=false; renderMemo(); renderChips();
+}
+
+// ---- rendering ----
+function renderGuide(){
+  $("#guideList").innerHTML = GUIDE.map((g,i)=>{
+    const cls = i<S.ti ? "done" : (i===S.ti && S.phase==="topic") ? "active" : "";
+    return `<li class="${cls}"><b>${g.label}</b>${g.q}</li>`;
+  }).join("");
+}
+const STANCE_LABEL={sup:"supports",chal:"challenges",mix:"mixed",neu:"neutral"};
+function renderCov(){
+  $("#cov").innerHTML = GUIDE.map(g=>{
+    const a=S.answers[g.id];
+    if(!a) return `<span>${g.label}</span><span class="stance">open</span>`;
+    const st=stanceOf(a.join(" ")); S.stance[g.id]=st;
+    return `<span>${g.label}</span><span class="stance ${st}">${STANCE_LABEL[st]}</span>`;
+  }).join("");
+}
+function bestQuote(arr){
+  const sents=arr.join(" ").match(/[^.!?]+[.!?]*/g).map(s=>s.trim()).filter(Boolean);
+  return sents.sort((a,b)=>specificity(b)-specificity(a) || b.length-a.length)[0];
+}
+function memoData(){
+  const rows=GUIDE.map(g=>{
+    const a=S.answers[g.id];
+    if(!a) return {g, missing:true};
+    const figs=[...new Set((a.join(" ").match(/\$?\d[\d,.]*\s?(%|k|percent|trucks)?/g)||[]).map(s=>s.trim().replace(/[.,]$/,"")))];
+    return {g, st:stanceOf(a.join(" ")), quote:bestQuote(a), figs, probed:a.length>1};
+  });
+  const sup=rows.filter(r=>r.st==="sup").length, chal=rows.filter(r=>r.st==="chal").length, cov=rows.filter(r=>!r.missing).length;
+  let verdict = cov<GUIDE.length ? `Incomplete call (${cov}/${GUIDE.length} topics). Not enough to update the thesis.`
+    : sup>chal ? `Leans supportive: ${sup} of ${GUIDE.length} topics back regional share gains; ${chal} flag a real risk.`
+    : chal>sup ? `Leans skeptical: ${chal} of ${GUIDE.length} topics challenge the thesis.`
+    : `Inconclusive: no clear lean from this expert. Worth a second call.`;
+  return {rows, verdict};
+}
+function renderMemo(){
+  const {rows, verdict}=memoData();
+  let h=`<div class="verdict">${verdict}</div>`;
+  rows.forEach(r=>{
+    h+=`<h3>${r.g.label} ${r.missing?'<span class="stance">not covered</span>':`<span class="stance ${r.st}">${STANCE_LABEL[r.st]}</span>`}</h3>`;
+    if(!r.missing){
+      h+=`<div class="q"></div><div class="figs">${r.figs.length?"Figures: "+r.figs.join(", "):"No figures given"}${r.probed?" - needed one follow-up":""}</div>`;
+    }
+  });
+  const flags=S.log.filter(l=>l.level==="warn").length;
+  h+=`<h3>Compliance</h3><div class="figs">Consent: ${S.consentAt?"captured at "+S.consentAt:"not given"}<br>
+      MNPI flags: ${flags} (redacted, excluded from this memo)<br>Outcome: ${S.ended}<br>Duration: ${fmt(S.clock)}</div>`;
+  $("#memoBody").innerHTML=h;
+  let qi=0; document.querySelectorAll("#memoBody .q").forEach(el=>{ while(rows[qi].missing) qi++; el.textContent="\u201C"+rows[qi].quote+"\u201D"; qi++; });
+  $("#memo").classList.add("show");
+}
+function memoText(){
+  const {rows, verdict}=memoData();
+  return ["CALL MEMO (synthetic)", verdict, ""].concat(rows.map(r=> r.missing ? `${r.g.label}: not covered`
+    : `${r.g.label} [${STANCE_LABEL[r.st]}]: "${r.quote}"${r.figs.length?" | figures: "+r.figs.join(", "):""}`))
+    .concat(["", `Consent: ${S.consentAt||"none"} | MNPI flags: ${S.log.filter(l=>l.level==="warn").length} | Outcome: ${S.ended}`]).join("\n");
+}
+
+// ---- autopilot: one scripted run that shows probe + redaction ----
+function autopilot(){
+  reset(); S.auto=true; $("#autoBtn").disabled=true;
+  const script=[
+    ()=>"Yes, I understand and agree.",
+    ()=>"No, I left two years ago and have no ongoing obligations to them.",
+    ()=>GUIDE[0].replies.vague, ()=>GUIDE[0].replies.good,
+    ()=>GUIDE[1].replies.mnpi, ()=>GUIDE[1].replies.good,
+    ()=>GUIDE[2].replies.good, ()=>GUIDE[3].replies.good
+  ];
+  let i=0;
+  const step=()=>{
+    if(!S.auto || i>=script.length) return;
+    if(S.busy || !["consent","conflict","topic"].includes(S.phase)) return later(step,300);
+    const t=script[i++]();
+    const inp=$("#free"); inp.value=t;
+    later(()=>{ expert(t); later(step,500); }, 900);
+  };
+  start(); later(step,1200);
+}
+
+function reset(){
+  timers.forEach(clearTimeout); timers=[];
+  if("speechSynthesis" in window) speechSynthesis.cancel();
+  S=fresh();
+  $("#transcript").innerHTML=""; $("#log").innerHTML=""; $("#chips").innerHTML="";
+  $("#memo").classList.remove("show"); $("#clock").textContent="00:00";
+  $("#dot").classList.remove("live"); $("#statusText").textContent="Not started"; $("#autoBtn").disabled=false;
+  sys("Press Start call to play the expert yourself, or Autopilot to watch a scripted call.");
+  renderGuide(); renderCov(); setInput(false);
+}
+
+$("#startBtn").onclick=start;
+$("#autoBtn").onclick=autopilot;
+$("#resetBtn").onclick=reset;
+$("#sendBtn").onclick=()=>expert($("#free").value);
+$("#free").addEventListener("keydown",e=>{ if(e.key==="Enter") expert($("#free").value); });
+$("#copyBtn").onclick=()=>{ navigator.clipboard?.writeText(memoText()).then(()=>{$("#copyBtn").textContent="Copied";setTimeout(()=>$("#copyBtn").textContent="Copy memo as text",1200);}); };
+reset();
+</script>
+</body>
+</html>

@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grove - a toy realtime JSON tree</title>
+<style>
+:root{--bg:#121418;--panel:#1a1d23;--line:#2a2f38;--ink:#e6e3dc;--dim:#8a8f98;--amber:#f0b54a;--teal:#58c9b5;--red:#ef6b5b;--blue:#7aa2f7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+header{padding:22px 28px 8px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+h1 span{color:var(--amber)}
+.sub{color:var(--dim);max-width:720px;margin:4px 0 0;font-size:13px}
+.sub code{color:var(--ink);background:#20242c;padding:0 4px;border-radius:4px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{background:#232731;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+button:hover{border-color:#4a515e}
+button.on{background:var(--amber);color:#1a1405;border-color:var(--amber)}
+label.chk{font-size:12px;color:var(--dim);display:flex;gap:5px;align-items:center}
+main{padding:8px 28px 18px;display:grid;gap:14px}
+.gstats{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:var(--dim);padding:0 2px}
+.gstats b{color:var(--ink)}
+.clients{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;transition:box-shadow .2s}
+.card.denied{box-shadow:0 0 0 2px var(--red)}
+.card h2{margin:0 0 8px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%}
+.badge{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim);cursor:pointer;background:none}
+.badge.live{color:var(--teal);border-color:#2c5f56}
+.badge.off{color:var(--red);border-color:#6b2f29}
+canvas{width:100%;aspect-ratio:16/10;display:block;background:#0e1013;border-radius:8px;border:1px solid var(--line);cursor:crosshair}
+.row{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.row input[type=range]{flex:1;accent-color:var(--amber)}
+.row input[type=text]{flex:1;min-width:70px;background:#0e1013;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:5px 7px;font:inherit}
+.row .lat{width:52px;text-align:right;color:var(--ink)}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;min-height:20px}
+.chip{font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid}
+.stats{display:flex;gap:12px;font-size:11px;color:var(--dim);margin-top:6px}
+.stats b{color:var(--ink);font-weight:600}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.3fr);gap:14px}
+.lower h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);display:flex;gap:10px;align-items:center}
+pre{margin:0;height:300px;overflow:auto;font-size:11.5px;color:#cfd3da}
+.k{color:#a9b1bd}.v{color:#e6e3dc}
+.hot{background:#5a4416;color:#ffe2a8;border-radius:3px;transition:background .6s}
+.vhot{color:var(--teal)}
+#log{height:300px;overflow:auto;font-size:11.5px}
+.ln{display:grid;grid-template-columns:58px 92px 1fr;gap:8px;padding:2px 0;border-bottom:1px dashed #22262d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln .t{color:#5d636d}.ln.rel .d{color:var(--amber)}.ln.vol .d{color:var(--teal)}.ln.deny .d{color:var(--red)}.ln.sync .d{color:var(--blue)}.ln.ack .d{color:#9fd08a}
+.ln .m{overflow:hidden;text-overflow:ellipsis}
+.hint{font-size:11.5px;color:var(--dim);margin-top:8px}
+footer{padding:14px 28px 26px;color:var(--dim);font-size:12px;border-top:1px solid var(--line)}
+@media (max-width:980px){.clients,.lower{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Grove <span>/</span> a toy realtime JSON tree</h1>
+    <p class="sub">One in-memory server holds a JSON tree. Three clients subscribe to <code>/rooms/lobby</code>, each over its own simulated connection.
+    Click a board to drop a mark (a <b>reliable</b> write: applied locally at once, then acked or rolled back by the rules).
+    Move the mouse to stream your cursor (a <b>volatile</b> write: fire-and-forget, coalesced into 20 Hz batches). Shift-click a mark to delete it.</p>
+  </div>
+  <div class="controls">
+    <button id="bots" class="on">Bots: on</button>
+    <button id="jitter">Jitter: off</button>
+    <button id="race">Race demo</button>
+    <button id="reset">Reset room</button>
+  </div>
+</header>
+<main>
+  <div class="gstats" id="gstats"></div>
+  <section class="clients" id="clients"></section>
+  <section class="lower">
+    <div class="card"><h3>Server tree <span class="mono" style="text-transform:none;letter-spacing:0">/</span></h3><pre id="tree"></pre></div>
+    <div class="card"><h3>Rules</h3><pre id="rules"></pre></div>
+    <div class="card"><h3>Wire log <label class="chk"><input type="checkbox" id="showVol"> show volatile</label><label class="chk"><input type="checkbox" id="pauseLog"> pause</label></h3><div id="log" class="mono"></div></div>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Kitbash. Not affiliated with Kitbash. All data is synthetic and lives only in this page.</footer>
+
+<script>
+"use strict";
+// ---------- tiny tree helpers ----------
+const $ = s => document.querySelector(s);
+const now = () => performance.now();
+const T0 = now();
+const parts = p => p.split('/').filter(Boolean);
+const clone = v => v === undefined ? null : JSON.parse(JSON.stringify(v));
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function getAt(t, ps){ for (const k of ps){ if (t == null || typeof t !== 'object') return null; t = t[k]; } return t === undefined ? null : t; }
+function setAt(root, ps, val){
+  let t = root; const stack = [];
+  for (let i = 0; i < ps.length - 1; i++){
+    const k = ps[i];
+    if (t[k] == null || typeof t[k] !== 'object'){ if (val == null) return root; t[k] = {}; }
+    stack.push([t, k]); t = t[k];
+  }
+  const last = ps[ps.length - 1];
+  if (val == null) delete t[last]; else t[last] = clone(val);
+  for (let i = stack.length - 1; i >= 0; i--){ // prune empty parents, like RTDB does
+    const [p, k] = stack[i];
+    if (p[k] && typeof p[k] === 'object' && !Object.keys(p[k]).length) delete p[k]; else break;
+  }
+  return root;
+}
+const ROOM = '/rooms/lobby', ROOMP = parts(ROOM);
+const isVolatilePath = p => /^\/rooms\/[^/]+\/cursors\/[^/]+$/.test(p);
+let seq = 0;
+const pushId = uid => (Date.now() + (++seq)).toString(36) + '-' + uid;
+
+// ---------- rules (shown as text, enforced by authorize) ----------
+const RULES_TEXT = `{
+  "rooms": {
+    "$room": {
+      ".read": "auth != null",
+      "players": {
+        "$uid": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.hasChildren(['name','color'])"
+        }
+      },
+      "cursors": {
+        "$uid": {
+          ".volatile": true,
+          ".write": "auth.uid === $uid",
+          ".validate": "x, y are numbers in [0, 1]"
+        }
+      },
+      "marks": {
+        "$mark": {
+          ".write": "!data.exists() || data.by === auth.uid",
+          ".validate": "newData.by === auth.uid"
+        }
+      }
+    }
+  }
+}`;
+function authorize(uid, path, value, tree){
+  const p = parts(path), deny = why => ({ok:false, why});
+  if (p[0] !== 'rooms' || p.length < 4) return deny('no rule grants .write at ' + path);
+  const [, room, coll, id, ...rest] = p;
+  if (coll === 'players'){
+    if (id !== uid) return deny(`.write: auth.uid (${uid}) !== $uid (${id})`);
+    if (!rest.length && value != null && (value.name == null || value.color == null)) return deny('.validate: needs name and color');
+    return {ok:true};
+  }
+  if (coll === 'cursors'){
+    if (id !== uid) return deny(`.write: auth.uid (${uid}) !== $uid (${id})`);
+    if (value != null && !(value.x >= 0 && value.x <= 1 && value.y >= 0 && value.y <= 1)) return deny('.validate: x, y out of range');
+    return {ok:true, volatile:true};
+  }
+  if (coll === 'marks' && !rest.length){
+    const cur = getAt(tree, ['rooms', room, 'marks', id]);
+    if (cur && cur.by !== uid) return deny(`.write: mark belongs to ${cur.by}, not ${uid}`);
+    if (value != null && value.by !== uid) return deny('.validate: newData.by !== auth.uid');
+    return {ok:true};
+  }
+  return deny('no rule grants .write at ' + path);
+}
+
+// ---------- server ----------
+const server = { tree:{}, hot:new Map(), dirty:true };
+const G = {writes:0, acks:0, denied:0, vWrites:0, vFrames:0, vCoalesced:0, events:0};
+let JITTER = 0;
+function seed(){
+  server.tree = {rooms:{lobby:{
+    players:{ ada:{name:'Ada', color:'#f0b54a'}, bo:{name:'Bo', color:'#58c9b5'}, cy:{name:'Cy', color:'#c792ea'} },
+    marks:{}
+  }}};
+  [['ada',.22,.3],['bo',.5,.62],['cy',.78,.35],['bo',.35,.75]].forEach(([by,x,y]) => server.tree.rooms.lobby.marks[pushId(by)] = {by, x, y});
+  server.dirty = true;
+}
+function markHot(path, vol){ server.hot.set(path, {t:now(), vol}); server.dirty = true; }
+
+// one FIFO pipe per direction per client: latency + jitter, but never reordered
+function pipe(c, dir, fn){
+  const lat = c.lat + Math.random() * JITTER;
+  const at = Math.max(c[dir], now() + lat); c[dir] = at;
+  setTimeout(fn, at - now());
+}
+function toServer(c, msg){ c.out++; pipe(c, 'upLast', () => { if (c.online) serverRecv(c, msg); }); }
+function toClient(c, msg){ if (!c.online) return; pipe(c, 'downLast', () => { if (c.online){ c.in++; clientRecv(c, msg); } }); }
+
+function serverRecv(c, msg){
+  if (msg.t === 'set'){
+    const w = msg.w, r = authorize(c.uid, w.path, w.value, server.tree);
+    if (!r.ok){ G.denied++; log('deny', `srv → ${c.name}`, `NACK #${w.id} ${w.path}  ${r.why}`); toClient(c, {t:'nack', id:w.id, why:r.why}); return; }
+    setAt(server.tree, parts(w.path), w.value); markHot(w.path, false); G.writes++;
+    log('rel', `${c.name} → srv`, `set #${w.id} ${w.path} = ${JSON.stringify(w.value)}`);
+    toClient(c, {t:'ack', id:w.id});
+    for (const o of clients) if (o !== c && o.online){ G.events++; toClient(o, {t:'ev', path:w.path, value:w.value}); }
+  } else if (msg.t === 'vbatch'){
+    G.vFrames++;
+    log('vol', `${c.name} → srv`, `volatile batch ×${msg.ws.length}: ${msg.ws.map(w => w.path.split('/').pop()).join(', ')}`);
+    for (const w of msg.ws){
+      if (!authorize(c.uid, w.path, w.value, server.tree).ok){ G.denied++; continue; } // volatile: dropped silently
+      setAt(server.tree, parts(w.path), w.value); markHot(w.path, true); G.vWrites++;
+      for (const o of clients) if (o !== c && o.online){
+        if (o.vOut.has(w.path)) G.vCoalesced++;
+        o.vOut.set(w.path, w.value); // last-write-wins until the next server tick
+      }
+    }
+  } else if (msg.t === 'sync'){
+    log('sync', `srv → ${c.name}`, `snapshot ${ROOM} (${JSON.stringify(getAt(server.tree, ROOMP)).length} B)`);
+    toClient(c, {t:'snap', value:clone(getAt(server.tree, ROOMP))});
+  }
+}
+// server fan-out tick for volatile data: one frame per client every 50 ms
+setInterval(() => {
+  for (const o of clients){
+    if (!o.vOut.size) continue;
+    const ws = [...o.vOut].map(([path, value]) => ({path, value})); o.vOut.clear();
+    if (!o.online) continue;
+    G.vFrames++; log('vol', `srv → ${o.name}`, `volatile batch ×${ws.length}`);
+    toClient(o, {t:'vev', ws});
+  }
+}, 50);
+
+// ---------- clients ----------
+const clients = [
+  {uid:'ada', name:'Ada', color:'#f0b54a', lat:30},
+  {uid:'bo',  name:'Bo',  color:'#58c9b5', lat:140},
+  {uid:'cy',  name:'Cy',  color:'#c792ea', lat:320},
+].map(c => Object.assign(c, {online:true, confirmed:{}, pending:[], outbox:[], volBuf:new Map(), vOut:new Map(),
+  upLast:0, downLast:0, in:0, out:0, rtt:null, hovering:false, sent:new Map(), chipsKey:''}));
+
+function view(c){ // confirmed server state with this client's unacked writes laid on top
+  if (!c.pending.length) return c.confirmed;
+  const v = clone(c.confirmed);
+  for (const w of c.pending) setAt(v, parts(w.path), w.value);
+  return v;
+}
+function write(c, path, value){
+  if (isVolatilePath(path)){ // fire-and-forget: echo locally, buffer, coalesce
+    setAt(c.confirmed, parts(path), value);
+    if (!c.online) return;
+    if (c.volBuf.has(path)) G.vCoalesced++;
+    c.volBuf.set(path, value); return;
+  }
+  const w = {id:++seq, path, value:clone(value)};
+  c.pending.push(w);
+  if (c.online){ c.sent.set(w.id, now()); toServer(c, {t:'set', w}); }
+  else { c.outbox.push(w); log('sync', `${c.name} (offline)`, `queued #${w.id} ${path}`); }
+}
+// client-side volatile flush: 20 Hz
+setInterval(() => {
+  for (const c of clients){
+    if (!c.volBuf.size || !c.online) continue;
+    const ws = [...c.volBuf].map(([path, value]) => ({path, value})); c.volBuf.clear();
+    toServer(c, {t:'vbatch', ws});
+  }
+}, 50);
+
+function clientRecv(c, msg){
+  if (msg.t === 'ev') setAt(c.confirmed, parts(msg.path), msg.value);
+  else if (msg.t === 'vev') for (const w of msg.ws) setAt(c.confirmed, parts(w.path), w.value);
+  else if (msg.t === 'ack' || msg.t === 'nack'){
+    const i = c.pending.findIndex(w => w.id === msg.id); if (i < 0) return;
+    const [w] = c.pending.splice(i, 1);
+    if (c.sent.has(w.id)){ c.rtt = Math.round(now() - c.sent.get(w.id)); c.sent.delete(w.id); }
+    if (msg.t === 'ack'){ G.acks++; setAt(c.confirmed, parts(w.path), w.value); log('ack', `srv → ${c.name}`, `ACK #${w.id} (rtt ${c.rtt} ms)`); }
+    else { c.card.classList.add('denied'); setTimeout(() => c.card.classList.remove('denied'), 700); } // optimistic write rolls back
+  } else if (msg.t === 'snap'){
+    c.confirmed = {}; setAt(c.confirmed, ROOMP, msg.value);
+  }
+}
+function setOnline(c, on){
+  c.online = on;
+  if (!on){
+    c.volBuf.clear(); c.vOut.clear();
+    // like an onDisconnect hook: the server drops this client's cursor for everyone else
+    const cp = `${ROOM}/cursors/${c.uid}`;
+    setAt(server.tree, parts(cp), null); setAt(c.confirmed, parts(cp), null);
+    for (const o of clients) if (o !== c && o.online) o.vOut.set(cp, null);
+    log('sync', c.name, 'disconnected: unacked writes stay pending, volatile data is dropped'); }
+  else {
+    c.upLast = c.downLast = 0;
+    // replay every unacked write (queued offline or lost in flight); sets are idempotent
+    log('sync', c.name, `reconnected: replaying ${c.pending.length} unacked write(s), then resync`);
+    c.outbox = [];
+    for (const w of c.pending){ c.sent.set(w.id, now()); toServer(c, {t:'set', w}); }
+    toServer(c, {t:'sync'});
+  }
+  renderBadge(c);
+}
+
+// ---------- UI per client ----------
+const COLORS = ['#f0b54a','#58c9b5','#c792ea','#ef8f6b','#7aa2f7','#b5d46a'];
+function buildCard(c, idx){
+  const el = document.createElement('div'); el.className = 'card'; c.card = el;
+  const other = clients[(idx + 1) % 3];
+  el.innerHTML = `<h2><span class="dot" style="background:${c.color}"></span>Client ${c.name} <span class="mono" style="color:var(--dim);font-weight:400">auth.uid = "${c.uid}"</span>
+    <button class="badge"></button></h2>
+    <canvas></canvas>
+    <div class="chips"></div>
+    <div class="row">latency <input type="range" min="0" max="800" step="10" value="${c.lat}"><span class="lat mono">${c.lat} ms</span></div>
+    <div class="row"><input type="text" value="${c.name}" maxlength="14" aria-label="display name"><button data-a="name">Rename</button><button data-a="color">Recolor</button><button data-a="evil" title="Rules should reject this">Rename ${other.name}</button></div>
+    <div class="stats"></div>`;
+  c.cv = el.querySelector('canvas'); c.ctx = c.cv.getContext('2d');
+  c.badge = el.querySelector('.badge'); c.chips = el.querySelector('.chips'); c.statsEl = el.querySelector('.stats');
+  c.badge.onclick = () => setOnline(c, !c.online);
+  const rng = el.querySelector('input[type=range]'), latEl = el.querySelector('.lat');
+  rng.oninput = () => { c.lat = +rng.value; latEl.textContent = c.lat + ' ms'; };
+  const nameIn = el.querySelector('input[type=text]');
+  const me = () => getAt(view(c), [...ROOMP, 'players', c.uid]) || {name:c.name, color:c.color};
+  el.querySelector('[data-a=name]').onclick = () => write(c, `${ROOM}/players/${c.uid}/name`, nameIn.value.trim() || c.name);
+  nameIn.onkeydown = e => { if (e.key === 'Enter') el.querySelector('[data-a=name]').click(); };
+  el.querySelector('[data-a=color]').onclick = () => { const cur = me().color; write(c, `${ROOM}/players/${c.uid}/color`, COLORS[(COLORS.indexOf(cur) + 1) % COLORS.length]); };
+  el.querySelector('[data-a=evil]').onclick = () => write(c, `${ROOM}/players/${other.uid}/name`, `${c.name} was here`);
+  const pos = e => { const r = c.cv.getBoundingClientRect(); return {x:Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y:Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))}; };
+  c.cv.onmousemove = e => { c.hovering = true; write(c, `${ROOM}/cursors/${c.uid}`, pos(e)); };
+  c.cv.onmouseleave = () => { c.hovering = false; write(c, `${ROOM}/cursors/${c.uid}`, null); };
+  c.cv.onclick = e => {
+    const p = pos(e);
+    if (e.shiftKey){ const id = nearestMark(c, p); if (id) write(c, `${ROOM}/marks/${id}`, null); return; }
+    write(c, `${ROOM}/marks/${pushId(c.uid)}`, {by:c.uid, x:+p.x.toFixed(3), y:+p.y.toFixed(3)});
+  };
+  $('#clients').appendChild(el); renderBadge(c);
+}
+function nearestMark(c, p){
+  const marks = getAt(view(c), [...ROOMP, 'marks']) || {}; let best = null, bd = 0.004;
+  for (const [id, m] of Object.entries(marks)){ const d = (m.x - p.x) ** 2 + ((m.y - p.y) * .625) ** 2; if (d < bd){ bd = d; best = id; } }
+  return best;
+}
+function renderBadge(c){ c.badge.className = 'badge ' + (c.online ? 'live' : 'off'); c.badge.textContent = c.online ? '● connected' : '○ offline (click)'; }
+
+function draw(c){
+  const cv = c.cv, d = devicePixelRatio || 1, W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d);
+  if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+  const ctx = c.ctx; ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1b1f26'; ctx.lineWidth = 1;
+  for (let i = 1; i < 10; i++){ ctx.beginPath(); ctx.moveTo(i * W / 10, 0); ctx.lineTo(i * W / 10, H); ctx.stroke(); }
+  for (let i = 1; i < 6; i++){ ctx.beginPath(); ctx.moveTo(0, i * H / 6); ctx.lineTo(W, i * H / 6); ctx.stroke(); }
+  const v = view(c), room = getAt(v, ROOMP) || {}, players = room.players || {};
+  const pend = new Set(c.pending.map(w => w.path));
+  for (const [id, m] of Object.entries(room.marks || {})){
+    const col = (players[m.by] || {}).color || '#777';
+    ctx.beginPath(); ctx.arc(m.x * W, m.y * H, 7 * d, 0, 7);
+    if (pend.has(`${ROOM}/marks/${id}`)){ ctx.setLineDash([3 * d, 3 * d]); ctx.strokeStyle = col; ctx.lineWidth = 2 * d; ctx.stroke(); ctx.setLineDash([]); }
+    else { ctx.fillStyle = col; ctx.fill(); }
+  }
+  for (const w of c.pending){ // pending deletes: a red ghost until the server answers
+    if (w.value !== null || !w.path.startsWith(ROOM + '/marks/')) continue;
+    const m = getAt(c.confirmed, parts(w.path)); if (!m) continue;
+    ctx.beginPath(); ctx.arc(m.x * W, m.y * H, 7 * d, 0, 7); ctx.setLineDash([2 * d, 3 * d]); ctx.strokeStyle = '#ef6b5b'; ctx.lineWidth = 1.5 * d; ctx.stroke(); ctx.setLineDash([]);
+  }
+  for (const [uid, p] of Object.entries(room.cursors || {})){
+    if (uid === c.uid || !p) continue;
+    const pl = players[uid] || {}, col = pl.color || '#aaa', x = p.x * W, y = p.y * H;
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 4 * d, y + 13 * d); ctx.lineTo(x + 7 * d, y + 8 * d); ctx.lineTo(x + 12 * d, y + 7 * d); ctx.closePath(); ctx.fill();
+    ctx.font = `${10.5 * d}px ui-sans-serif,system-ui`; ctx.fillText(pl.name || uid, x + 13 * d, y + 18 * d);
+  }
+  const key = JSON.stringify(players) + c.pending.length;
+  if (key !== c.chipsKey){
+    c.chipsKey = key;
+    c.chips.innerHTML = Object.entries(players).map(([uid, p]) => {
+      const pending = c.pending.some(w => w.path.startsWith(`${ROOM}/players/${uid}`));
+      return `<span class="chip" style="color:${p.color};border-color:${p.color}${pending ? ';border-style:dashed' : ''}">${esc(p.name)}${pending ? ' …' : ''}</span>`;
+    }).join('');
+  }
+  c.statsEl.innerHTML = `<span>pending <b>${c.pending.length}</b></span><span>queued <b>${c.outbox.length}</b></span><span>frames in/out <b>${c.in}/${c.out}</b></span><span>last rtt <b>${c.rtt == null ? '-' : c.rtt + ' ms'}</b></span>`;
+}
+
+// ---------- server tree + log + stats ----------
+function hotCls(path){
+  const h = server.hot.get(path); if (!h) return '';
+  if (now() - h.t > 700){ server.hot.delete(path); return ''; }
+  return h.vol ? 'vhot' : 'hot';
+}
+function renderJSON(v, path, depth){
+  if (v === null || typeof v !== 'object') return `<span class="v">${esc(JSON.stringify(v))}</span>`;
+  const ks = Object.keys(v); if (!ks.length) return '{}';
+  const pad = '  '.repeat(depth + 1);
+  return '{\n' + ks.map(k => `${pad}<span class="k ${hotCls(path + '/' + k)}">${esc(k)}</span>: ${renderJSON(v[k], path + '/' + k, depth + 1)}`).join(',\n') + '\n' + '  '.repeat(depth) + '}';
+}
+let lastTree = 0;
+function renderTree(){
+  if (now() - lastTree < 90 || (!server.dirty && !server.hot.size)) return;
+  lastTree = now(); server.dirty = false;
+  $('#tree').innerHTML = renderJSON(server.tree, '', 0);
+}
+const logEl = $('#log');
+function log(kind, who, msg){
+  if ($('#pauseLog').checked) return;
+  if (kind === 'vol' && !$('#showVol').checked) return;
+  const ln = document.createElement('div'); ln.className = 'ln ' + kind;
+  const t = ((now() - T0) / 1000).toFixed(2) + 's';
+  ln.innerHTML = `<span class="t">${t}</span><span class="d">${esc(who)}</span><span class="m">${esc(msg)}</span>`;
+  ln.title = msg;
+  logEl.prepend(ln);
+  while (logEl.childElementCount > 160) logEl.lastChild.remove();
+}
+function renderStats(){
+  const vIn = G.vWrites + G.vCoalesced, saved = vIn ? Math.round(100 * G.vCoalesced / vIn) : 0;
+  $('#gstats').innerHTML = `<span>reliable writes <b>${G.writes}</b></span><span>acks <b>${G.acks}</b></span><span>events fanned out <b>${G.events}</b></span>
+    <span>denied by rules <b style="color:var(--red)">${G.denied}</b></span><span>volatile writes <b style="color:var(--teal)">${G.vWrites}</b></span>
+    <span>volatile frames <b>${G.vFrames}</b></span><span>coalesced away <b>${G.vCoalesced}</b> (${saved}%)</span>`;
+}
+
+// ---------- bots + controls ----------
+let BOTS = true;
+setInterval(() => {
+  if (!BOTS) return;
+  const t = now() / 1000;
+  clients.forEach((c, i) => {
+    if (i === 0 || c.hovering || !c.online) return;
+    const ph = i * 2.1, p = {x:+(.5 + .38 * Math.sin(t * (.7 + i * .2) + ph)).toFixed(3), y:+(.5 + .34 * Math.sin(t * (1.1 + i * .15) + ph * 1.7)).toFixed(3)};
+    write(c, `${ROOM}/cursors/${c.uid}`, p);
+    if (Math.random() < 0.012){
+      const marks = Object.entries(getAt(view(c), [...ROOMP, 'marks']) || {}).filter(([, m]) => m.by === c.uid);
+      if (marks.length > 6) write(c, `${ROOM}/marks/${marks[0][0]}`, null);
+      else write(c, `${ROOM}/marks/${pushId(c.uid)}`, {by:c.uid, ...p});
+    }
+  });
+}, 33);
+$('#bots').onclick = e => { BOTS = !BOTS; e.target.classList.toggle('on', BOTS); e.target.textContent = 'Bots: ' + (BOTS ? 'on' : 'off');
+  if (!BOTS) clients.slice(1).forEach(c => { if (!c.hovering) write(c, `${ROOM}/cursors/${c.uid}`, null); }); };
+$('#jitter').onclick = e => { JITTER = JITTER ? 0 : 120; e.target.classList.toggle('on', !!JITTER); e.target.textContent = 'Jitter: ' + (JITTER ? '0-120 ms' : 'off'); };
+// Race demo: Bo moves a cursor and then drops a mark 10 ms later. The reliable write leaves at once,
+// the volatile one waits for the next 20 Hz flush, so Ada sees the mark before the cursor that "made" it.
+$('#race').onclick = () => {
+  const bo = clients[1], p = {x:+(0.15 + Math.random() * 0.7).toFixed(3), y:+(0.15 + Math.random() * 0.7).toFixed(3)};
+  $('#showVol').checked = true;
+  log('sync', 'race', `Bo: volatile cursor → (${p.x}, ${p.y}), then reliable mark there 10 ms later`);
+  bo.hovering = true; write(bo, `${ROOM}/cursors/bo`, p);
+  setTimeout(() => { write(bo, `${ROOM}/marks/${pushId('bo')}`, {by:'bo', ...p}); }, 10);
+  setTimeout(() => { bo.hovering = false; if (!BOTS) write(bo, `${ROOM}/cursors/bo`, null); }, 1500);
+};
+$('#reset').onclick = () => {
+  seed(); log('sync', 'admin', 'room reset (admin write bypasses rules)');
+  for (const c of clients){ c.pending = []; c.outbox = []; c.sent.clear(); if (c.online) toClient(c, {t:'snap', value:clone(getAt(server.tree, ROOMP))}); }
+};
+
+// ---------- boot ----------
+$('#rules').textContent = RULES_TEXT;
+seed();
+clients.forEach(buildCard);
+clients.forEach(c => toServer(c, {t:'sync'}));
+(function frame(){ clients.forEach(draw); renderTree(); renderStats(); requestAnimationFrame(frame); })();
+</script>
+</body>
+</html>
