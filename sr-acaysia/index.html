@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supervisor Sandbox · MPPI over a PID loop on a toy CSTR</title>
+<style>
+:root{--bg:#f3f0e8;--card:#fffdf7;--ink:#1c211f;--mut:#6a6e67;--line:#dcd5c5;--ai:#0e7468;--base:#a08f72;--warn:#c4521a;--bad:#b4231f;--ok:#2f7d3a;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:18px 24px 6px;max-width:1320px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+header p{margin:0;color:var(--mut);max-width:900px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding:12px 24px;max-width:1320px;margin:0 auto}
+@media(max-width:980px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 8px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.status{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.pill{font:600 12px var(--mono);padding:5px 10px;border-radius:999px;color:#fff;letter-spacing:.04em}
+.pill.ai{background:var(--ai)}.pill.pid{background:var(--warn)}.pill.shadow{background:#7a7a72}
+.hb{display:flex;align-items:center;gap:6px;font:12px var(--mono);color:var(--mut)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);transition:opacity .1s}
+.dot.dead{background:var(--bad)}
+.failmsg{font:12px var(--mono);color:var(--mut);margin-left:auto}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi .v{font:600 22px var(--mono)}
+.kpi .s{font:12px var(--mono);color:var(--mut)}
+.up{color:var(--ok)}.down{color:var(--bad)}
+canvas{width:100%;display:block}
+.ch{height:170px}.ch.sm{height:120px}
+.legend{font:11px var(--mono);color:var(--mut);text-transform:none;letter-spacing:0;font-weight:400}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
+.checks{display:grid;grid-template-columns:18px 92px 1fr;gap:3px 6px;font:12px var(--mono)}
+.checks .p{color:var(--ok)}.checks .f{color:var(--bad);font-weight:700}
+.log{height:150px;overflow:auto;font:11.5px/1.5 var(--mono);border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+.log div{white-space:nowrap}.log .bad{color:var(--bad)}.log .ok{color:var(--ai)}.log .dist{color:#6b4fa0}
+.row{display:grid;grid-template-columns:120px 1fr 54px;align-items:center;gap:8px;font-size:12.5px;margin:4px 0}
+.row output{font:12px var(--mono);text-align:right}
+input[type=range]{width:100%;accent-color:var(--ai)}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button{font:12.5px system-ui,sans-serif;border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 10px;cursor:pointer;color:var(--ink)}
+button:hover{border-color:var(--ink)}
+button.danger{border-color:#e7b9a6;color:var(--bad)}
+button.on{background:var(--ink);color:#fff}
+.mini{font:11.5px var(--mono);color:var(--mut);margin-top:6px}
+.how{font-size:12.5px;color:var(--mut);margin:0;padding-left:18px}
+footer{max-width:1320px;margin:6px auto 24px;padding:0 24px;color:var(--mut);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Supervisor Sandbox: a sampling optimizer riding on top of a PID loop</h1>
+  <p>A toy exothermic CSTR (A &rarr; B &rarr; C, B is the product). Two identical simulated plants see the same disturbances. The <b style="color:var(--base)">baseline</b> stays on its operator recipe under PID. The <b style="color:var(--ai)">supervised</b> plant gets an MPPI optimizer that writes jacket and feed-preheat moves through a trust arbiter, and hands control back to the PID the moment a check fails or its heartbeat stops. All numbers are synthetic.</p>
+</header>
+<main>
+<div class="col">
+  <div class="card status">
+    <span id="pill" class="pill shadow">SHADOW</span>
+    <span class="hb"><span id="dot" class="dot"></span><span id="hbtxt">heartbeat 0 ms</span></span>
+    <span class="hb" id="phase">t = 0.0 min</span>
+    <span class="failmsg" id="failmsg">no failovers yet</span>
+  </div>
+  <div class="kpis">
+    <div class="card kpi"><h2>B yield (10 min)</h2><div class="v" id="kY">-</div><div class="s" id="kYs">-</div></div>
+    <div class="card kpi"><h2>Energy use</h2><div class="v" id="kE">-</div><div class="s" id="kEs">-</div></div>
+    <div class="card kpi"><h2>Margin / min</h2><div class="v" id="kM">-</div><div class="s" id="kMs">-</div></div>
+    <div class="card kpi"><h2>Arbiter</h2><div class="v" id="kA">0 / 0</div><div class="s" id="kAs">accepted / rejected</div></div>
+  </div>
+  <div class="card"><h2>Reactor temperature, K <span class="legend"><i style="background:var(--ai)"></i>supervised<i style="background:var(--base)"></i>baseline<i style="background:var(--warn)"></i>alarm<i style="background:rgba(196,82,26,.25);height:10px"></i>PID in control</span></h2><canvas id="cT" class="ch"></canvas></div>
+  <div class="card"><h2>B yield, C<sub>B</sub>/C<sub>A,feed</sub> <span class="legend"><i style="background:var(--ai)"></i>supervised<i style="background:var(--base)"></i>baseline</span></h2><canvas id="cY" class="ch sm"></canvas></div>
+  <div class="card"><h2>Manipulated variables, K <span class="legend"><i style="background:var(--ai)"></i>jacket T<sub>j</sub><i style="background:#6b4fa0"></i>feed preheat T<sub>f</sub><i style="background:var(--base)"></i>baseline T<sub>j</sub></span></h2><canvas id="cU" class="ch sm"></canvas></div>
+</div>
+<div class="col">
+  <div class="card"><h2>MPPI rollouts (predicted T) <span class="legend" id="ess">-</span></h2><canvas id="cF" class="ch"></canvas>
+    <div class="mini" id="plan">-</div></div>
+  <div class="card"><h2>Trust arbiter <span class="legend" id="model">-</span></h2>
+    <div class="checks" id="checks"></div>
+    <div class="log" id="log"></div></div>
+  <div class="card"><h2>Disturbances <span class="legend">hidden from the controller</span></h2>
+    <div class="btns">
+      <button data-a="1.25">Fresh catalyst +25%</button><button data-a="0.8">Fouled catalyst -20%</button><button data-a="1">Catalyst nominal</button>
+      <button data-f="1.15">Richer feed +15%</button><button data-f="1">Feed nominal</button>
+    </div>
+    <h2 style="margin-top:12px">Faults</h2>
+    <div class="btns">
+      <button class="danger" id="bFreeze">Stall the AI process</button>
+      <button class="danger" id="bBad">Inject a bad move</button>
+      <button id="bMode">Force PID only</button>
+    </div></div>
+  <div class="card"><h2>Optimizer settings</h2>
+    <div class="row"><label for="sK">Samples K</label><input id="sK" type="range" min="64" max="1024" step="64" value="384"><output id="oK"></output></div>
+    <div class="row"><label for="sH">Horizon (steps)</label><input id="sH" type="range" min="8" max="40" step="2" value="24"><output id="oH"></output></div>
+    <div class="row"><label for="sL">Temperature &lambda;</label><input id="sL" type="range" min="0.2" max="10" step="0.2" value="2"><output id="oL"></output></div>
+    <div class="row"><label for="sT">Soft T limit</label><input id="sT" type="range" min="348" max="355" step="0.5" value="354"><output id="oT"></output></div>
+    <div class="row"><label for="sB">Value of B</label><input id="sB" type="range" min="200" max="800" step="20" value="400"><output id="oB"></output></div>
+    <div class="row"><label for="sS">Sim speed</label><input id="sS" type="range" min="0.2" max="2" step="0.1" value="0.6"><output id="oS"></output></div>
+    <ul class="how">
+      <li>Every 0.25 process-min: sample K input sequences, roll each through the model, weight by exp(-cost/&lambda;), average.</li>
+      <li>The arbiter re-simulates the plan with 15% hotter kinetics before any move reaches the plant.</li>
+      <li>A wall-clock watchdog (4 ms poll, 80 ms deadline) swaps the PID back in. The PID tracks every AI move, so the handover is bumpless.</li>
+    </ul></div>
+</div>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Acaysia. Not affiliated with Acaysia. Toy model, synthetic data, process time compressed.</footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function randn(){let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())}
+
+// ---- process model (time in minutes, temperatures in K, concentrations mol/L) ----
+const P={D:0.5,Tref:350,k1:0.6,k2:0.15,E1:6000,E2:9000,J1:60,J2:40,UA:1.0,tauF:1.5,E0:40,cH:1.0,cC:0.5,cJ:1.0};
+const LIM={TjMin:300,TjMax:365,TfMin:300,TfMax:350,dTj:4,dTf:5,Talarm:358};
+const OP={SP:345,Tf:325};                       // operator recipe for the PID loop
+const cfg={K:384,H:24,lam:2,Tlim:354,pB:400,pE:1,speed:0.6};
+const DT=0.005, DTC=0.25, NSUB=5, WD_MS=80, REARM=8;
+const world={a:1,CAf:1,t:0};
+
+function stepModel(x,Tj,TfC,a,CAf,dt){
+  const CA=x[0],CB=x[1],T=clamp(x[2],250,520),Tf=x[3];
+  const r=1/P.Tref-1/T, r1=a*P.k1*Math.exp(P.E1*r)*CA, r2=a*P.k2*Math.exp(P.E2*r)*CB;
+  x[0]=CA+dt*(P.D*(CAf-CA)-r1);
+  x[1]=CB+dt*(-P.D*CB+r1-r2);
+  x[2]=T+dt*(P.D*(Tf-T)+P.J1*r1+P.J2*r2-P.UA*(T-Tj));
+  x[3]=Tf+dt*(TfC-Tf)/P.tauF;
+}
+const revenue=x=>cfg.pB*P.D*x[1];
+function energy(x,Tj){const q=P.UA*(x[2]-Tj);return P.E0+P.cH*P.D*Math.max(0,x[3]-300)+(q>0?P.cC*q:-P.cJ*q)}
+
+// ---- the plant's existing PI loop: reactor T -> jacket T ----
+function makePlant(){return{x:new Float64Array([0.5,0.4,OP.SP,OP.Tf]),pid:{I:340,Kp:2,Ki:1.3},Tj:340,TfC:OP.Tf}}
+function pidStep(p,dt){
+  const e=p.x[2]-OP.SP, u=p.pid.I-p.pid.Kp*e;
+  if(u>LIM.TjMin&&u<LIM.TjMax)p.pid.I-=p.pid.Ki*e*dt;       // conditional integration = anti-windup
+  return clamp(p.pid.I-p.pid.Kp*e,LIM.TjMin,LIM.TjMax);
+}
+function pidTrack(p){p.pid.I=p.Tj+p.pid.Kp*(p.x[2]-OP.SP)}  // hot standby: output equals the AI's move
+const sup=makePlant(), base=makePlant();
+
+// ---- supervisor state ----
+const S={mode:'shadow',shadowUntil:3,frozen:false,inject:false,forcePID:false,clean:0,acc:0,rej:0,fb:0};
+const est={a:1,resid:0,prev:null,sumTj:0,sumT:0};
+let lastBeat=performance.now(), lastChecks=null;
+
+function measure(x){return Float64Array.from([x[0]+0.003*randn(),x[1]+0.002*randn(),x[2]+0.1*randn(),x[3]+0.1*randn()])}
+
+// online model update: one-parameter kinetic activity fitted from the temperature residual
+function estimate(m){
+  if(est.prev&&est.sumT>0){
+    const x=Float64Array.from(est.prev), tj=est.sumTj/est.sumT;
+    for(let n=0;n<NSUB;n++)stepModel(x,tj,sup.TfC,est.a,world.CAf,DTC/NSUB);
+    est.resid=m[2]-x[2];
+    est.a=clamp(est.a+0.04*est.resid,0.5,1.8);
+  }
+  est.prev=m; est.sumTj=0; est.sumT=0;
+}
+
+// ---- MPPI ----
+const mp={U:null,fan:[],fanCost:[],best:null,ess:0};
+function stageCost(x,tj,tf,pj,pf){
+  let c=-revenue(x)+cfg.pE*energy(x,tj);
+  const over=x[2]-Math.min(cfg.Tlim,LIM.Talarm-3); if(over>0)c+=300*over*over;
+  const d1=tj-pj,d2=tf-pf; return c+0.3*d1*d1+0.1*d2*d2;
+}
+function feasible(u,pj,pf){
+  u[0]=clamp(clamp(u[0],pj-LIM.dTj,pj+LIM.dTj),LIM.TjMin,LIM.TjMax);
+  u[1]=clamp(clamp(u[1],pf-LIM.dTf,pf+LIM.dTf),LIM.TfMin,LIM.TfMax);
+}
+function mppi(m){
+  const K=cfg.K,H=cfg.H,a=est.a,CAf=world.CAf,dt=DTC/NSUB,u0=[sup.Tj,sup.TfC];
+  if(!mp.U)mp.U=[];
+  while(mp.U.length<H)mp.U.push((mp.U[mp.U.length-1]||u0).slice());
+  mp.U.length=H;
+  const E=new Float32Array(K*H*2), C=new Float64Array(K), nF=Math.min(K,60), fan=[], x=new Float64Array(4), u=[0,0];
+  for(let k=0;k<K;k++){
+    x.set(m); let pj=u0[0],pf=u0[1],s=0; const tr=k<nF?new Float32Array(H+1):null; if(tr)tr[0]=x[2];
+    for(let h=0;h<H;h++){
+      u[0]=mp.U[h][0]+2.0*randn(); u[1]=mp.U[h][1]+3.0*randn(); feasible(u,pj,pf);
+      const i=(k*H+h)*2; E[i]=u[0]-mp.U[h][0]; E[i+1]=u[1]-mp.U[h][1];
+      for(let n=0;n<NSUB;n++)stepModel(x,u[0],u[1],a,CAf,dt);
+      s+=stageCost(x,u[0],u[1],pj,pf)*DTC; pj=u[0]; pf=u[1];
+      if(tr)tr[h+1]=x[2];
+    }
+    C[k]=s; if(tr)fan.push(tr);
+  }
+  let mn=Infinity; for(let k=0;k<K;k++)if(C[k]<mn)mn=C[k];
+  const w=new Float64Array(K); let W=0,W2=0;
+  for(let k=0;k<K;k++){w[k]=Math.exp(-(C[k]-mn)/cfg.lam);W+=w[k];W2+=w[k]*w[k]}
+  for(let h=0;h<H;h++){let a1=0,a2=0;for(let k=0;k<K;k++){const i=(k*H+h)*2;a1+=w[k]*E[i];a2+=w[k]*E[i+1]}mp.U[h][0]+=a1/W;mp.U[h][1]+=a2/W}
+  const best=new Float32Array(H+1); x.set(m); best[0]=x[2]; let pj=u0[0],pf=u0[1];
+  for(let h=0;h<H;h++){feasible(mp.U[h],pj,pf);for(let n=0;n<NSUB;n++)stepModel(x,mp.U[h][0],mp.U[h][1],a,CAf,dt);best[h+1]=x[2];pj=mp.U[h][0];pf=mp.U[h][1]}
+  mp.fan=fan; mp.fanCost=Array.from(C.subarray(0,nF)); mp.best=best; mp.ess=W*W/W2;
+  const plan=mp.U.map(v=>v.slice());
+  mp.U.shift(); mp.U.push(mp.U[mp.U.length-1].slice());          // warm start next cycle
+  return {prop:plan[0].slice(),plan};
+}
+
+// ---- trust arbiter: every move is checked before it reaches the plant ----
+function arbiter(prop,plan,m){
+  const ck=[]; let ok=true,reason='';
+  const add=(name,pass,detail)=>{ck.push({name,pass,detail});if(!pass&&ok){ok=false;reason=name.toLowerCase()+': '+detail}};
+  add('Finite',prop.every(Number.isFinite),'no NaN / Inf in the move');
+  add('Bounds',prop[0]>=LIM.TjMin&&prop[0]<=LIM.TjMax&&prop[1]>=LIM.TfMin&&prop[1]<=LIM.TfMax,`Tj ${prop[0].toFixed(1)} in [${LIM.TjMin}, ${LIM.TjMax}]`);
+  const dj=prop[0]-sup.Tj,df=prop[1]-sup.TfC;
+  add('Rate',Math.abs(dj)<=LIM.dTj+1e-9&&Math.abs(df)<=LIM.dTf+1e-9,`dTj ${dj>=0?'+':''}${dj.toFixed(2)} K (max ${LIM.dTj})`);
+  const x=Float64Array.from(m); let peak=x[2];
+  if(ok){const aw=est.a*1.15,n=Math.min(8,plan.length);
+    for(let h=0;h<n;h++){for(let s=0;s<NSUB;s++)stepModel(x,plan[h][0],plan[h][1],aw,world.CAf,DTC/NSUB);peak=Math.max(peak,x[2])}
+    add('Envelope',peak<=LIM.Talarm,`2-min peak ${peak.toFixed(1)} K at 1.15x kinetics (max ${LIM.Talarm})`);
+  }else ck.push({name:'Envelope',pass:null,detail:'skipped, move already rejected'});
+  add('Live temp',m[2]<=LIM.Talarm,`${m[2].toFixed(1)} K measured`);
+  return {ok,ck,reason};
+}
+
+function log(cls,msg){
+  const d=document.createElement('div'); d.className=cls; d.textContent=`t=${world.t.toFixed(2).padStart(6)}  ${msg}`;
+  const L=$('log'); L.prepend(d); while(L.childNodes.length>60)L.lastChild.remove();
+}
+function fallback(label,detail,gapMs){
+  const t0=performance.now();
+  S.mode='pid'; S.clean=0; S.fb++;
+  pidTrack(sup); sup.Tj=pidStep(sup,0); sup.TfC=OP.Tf;       // PID owns the valve from this instant
+  const total=(gapMs||0)+(performance.now()-t0);
+  const txt=gapMs?`no heartbeat for ${gapMs.toFixed(1)} ms, PID in control ${total.toFixed(1)} ms after the last beat`:`PID in control ${total.toFixed(2)} ms after detection`;
+  log('bad',`FAILSAFE -> PID. ${label}${detail?' ('+detail+')':''}. ${txt}`);
+  $('failmsg').textContent=`last failover: ${label}, ${total.toFixed(gapMs?1:2)} ms`;
+}
+function engage(why){S.mode='ai';S.clean=0;log('ok',`AI layer engaged (${why})`)}
+
+function controlCycle(){
+  const m=measure(sup.x);
+  estimate(m);
+  if(S.frozen)return;                                       // a hung process computes nothing
+  const {prop,plan}=mppi(m);
+  if(S.inject){S.inject=false;prop[0]=sup.Tj+17;log('bad',`fault injected: proposal jumps Tj to ${prop[0].toFixed(1)} K`)}
+  const r=arbiter(prop,plan,m); lastChecks=r;
+  if(S.mode==='ai'){
+    if(r.ok){sup.Tj=prop[0];sup.TfC=prop[1];S.acc++}
+    else{S.rej++;fallback('arbiter rejected the move',r.reason,0)}
+  }else{
+    if(!r.ok){S.rej++;S.clean=0;log('bad',`${S.mode}: would reject, ${r.reason}`)}else S.clean++;
+    if(S.forcePID)return;
+    if(S.mode==='shadow'&&world.t>=S.shadowUntil&&S.clean>=4)engage('shadow period passed, 4 clean proposals');
+    else if(S.mode==='pid'&&S.clean>=REARM)engage(`${REARM} clean proposals in a row`);
+  }
+}
+
+// ---- simulation loop ----
+const hist=[]; let recAcc=0,ctrlAcc=0,simAcc=0,lastFrame=null;
+function physics(){
+  if(S.mode==='ai'){pidTrack(sup);if(sup.x[2]>LIM.Talarm)fallback('high-temperature alarm',sup.x[2].toFixed(1)+' K',0)}
+  else sup.Tj=pidStep(sup,DT);
+  base.Tj=pidStep(base,DT);
+  stepModel(sup.x,sup.Tj,sup.TfC,world.a,world.CAf,DT);
+  stepModel(base.x,base.Tj,base.TfC,world.a,world.CAf,DT);
+  est.sumTj+=sup.Tj*DT; est.sumT+=DT;
+  world.t+=DT; recAcc+=DT; ctrlAcc+=DT;
+  if(ctrlAcc>=DTC-1e-9){ctrlAcc=0;controlCycle()}
+  if(recAcc>=0.05-1e-9){recAcc=0;hist.push({t:world.t,Ta:sup.x[2],Tb:base.x[2],Ya:sup.x[1]/world.CAf,Yb:base.x[1]/world.CAf,
+    Ea:energy(sup.x,sup.Tj),Eb:energy(base.x,base.Tj),Ra:revenue(sup.x),Rb:revenue(base.x),Tj:sup.Tj,Tf:sup.x[3],Tjb:base.Tj,mode:S.mode});
+    if(hist.length>800)hist.shift()}
+}
+function warmup(){for(let i=0;i<16000;i++){sup.Tj=pidStep(sup,DT);base.Tj=pidStep(base,DT);stepModel(sup.x,sup.Tj,sup.TfC,1,1,DT);stepModel(base.x,base.Tj,base.TfC,1,1,DT)}}
+
+function frame(now){
+  if(lastFrame===null)lastFrame=now;
+  const dtReal=Math.min(0.1,(now-lastFrame)/1000); lastFrame=now;
+  simAcc+=dtReal*cfg.speed;
+  while(simAcc>=DT){simAcc-=DT;physics()}
+  draw();
+  if(!S.frozen)lastBeat=performance.now();                 // heartbeat after the work is done
+  requestAnimationFrame(frame);
+}
+setInterval(()=>{                                           // wall-clock watchdog, independent of the optimizer
+  if(document.hidden)return;
+  const gap=performance.now()-lastBeat;
+  if(S.mode==='ai'&&gap>WD_MS)fallback('watchdog','',gap);
+},4);
+document.addEventListener('visibilitychange',()=>{lastBeat=performance.now();lastFrame=null});
+
+// ---- drawing ----
+function surf(cv){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1,w=Math.round(r.width*d),h=Math.round(r.height*d);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const c=cv.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,r.width,r.height);return[c,r.width,r.height]}
+function axes(c,W,H,y0,y1,x0,x1,fmtX){
+  const L=42,R=8,T=6,B=18,pw=W-L-R,ph=H-T-B;
+  const X=v=>L+(v-x0)/(x1-x0)*pw, Y=v=>T+(1-(v-y0)/(y1-y0))*ph;
+  c.font='10.5px ui-monospace,Menlo,monospace';c.fillStyle='#6a6e67';c.strokeStyle='#ece6d8';c.lineWidth=1;
+  for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,y=Y(v);c.beginPath();c.moveTo(L,y);c.lineTo(W-R,y);c.stroke();c.fillText(v.toFixed(y1-y0<1?3:1),2,y+3)}
+  for(let i=0;i<=5;i++){const v=x0+(x1-x0)*i/5;c.fillText(fmtX(v),X(v)-12,H-4)}
+  return{X,Y,L,R,T,B,pw,ph};
+}
+function range(keys,t0,extra){let lo=Infinity,hi=-Infinity;for(const h of hist)if(h.t>=t0)for(const k of keys){lo=Math.min(lo,h[k]);hi=Math.max(hi,h[k])}
+  for(const v of extra||[]){lo=Math.min(lo,v);hi=Math.max(hi,v)}const pad=Math.max((hi-lo)*0.12,1e-3);return[lo-pad,hi+pad]}
+function series(c,g,key,t0,color,w,dash){c.strokeStyle=color;c.lineWidth=w;c.setLineDash(dash||[]);c.beginPath();let first=true;
+  for(const h of hist){if(h.t<t0)continue;const x=g.X(h.t),y=g.Y(h[key]);first?c.moveTo(x,y):c.lineTo(x,y);first=false}c.stroke();c.setLineDash([])}
+function hline(c,g,W,v,color,label){const y=g.Y(v);c.strokeStyle=color;c.setLineDash([4,4]);c.lineWidth=1;c.beginPath();c.moveTo(g.L,y);c.lineTo(W-g.R,y);c.stroke();c.setLineDash([]);c.fillStyle=color;c.fillText(label,W-g.R-c.measureText(label).width-2,y-3)}
+function bands(c,g,t0){for(const h of hist){if(h.t<t0||h.mode==='ai')continue;c.fillStyle=h.mode==='pid'?'rgba(196,82,26,.14)':'rgba(120,120,110,.10)';
+  c.fillRect(g.X(h.t),g.T,Math.max(1,g.pw*0.05/30)+0.5,g.ph)}}
+
+function draw(){
+  if(hist.length<2)return;
+  const t1=Math.max(world.t,30),t0=t1-30,fx=v=>v.toFixed(0)+'m';
+  {const[c,W,H]=surf($('cT'));const[y0,y1]=range(['Ta','Tb'],t0,[cfg.Tlim,LIM.Talarm+0.5]);const g=axes(c,W,H,y0,y1,t0,t1,fx);
+    bands(c,g,t0);hline(c,g,W,LIM.Talarm,'#c4521a','alarm '+LIM.Talarm);hline(c,g,W,cfg.Tlim,'#0e7468','soft limit');hline(c,g,W,OP.SP,'#a08f72','PID setpoint');
+    series(c,g,'Tb',t0,'#a08f72',1.6);series(c,g,'Ta',t0,'#0e7468',2)}
+  {const[c,W,H]=surf($('cY'));const[y0,y1]=range(['Ya','Yb'],t0);const g=axes(c,W,H,y0,y1,t0,t1,fx);bands(c,g,t0);
+    series(c,g,'Yb',t0,'#a08f72',1.6);series(c,g,'Ya',t0,'#0e7468',2)}
+  {const[c,W,H]=surf($('cU'));const[y0,y1]=range(['Tj','Tf','Tjb'],t0);const g=axes(c,W,H,y0,y1,t0,t1,fx);bands(c,g,t0);
+    series(c,g,'Tjb',t0,'#a08f72',1.4,[3,3]);series(c,g,'Tf',t0,'#6b4fa0',1.8);series(c,g,'Tj',t0,'#0e7468',2)}
+  drawFan(); drawStatus();
+}
+function drawFan(){
+  const[c,W,H]=surf($('cF'));if(!mp.best)return;
+  const n=mp.best.length-1,hor=n*DTC;let lo=Infinity,hi=-Infinity;
+  for(const tr of mp.fan)for(const v of tr){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  lo=Math.min(lo,cfg.Tlim)-0.5;hi=Math.max(hi,LIM.Talarm)+0.5;
+  const g=axes(c,W,H,lo,hi,0,hor,v=>'+'+v.toFixed(1));
+  const cs=mp.fanCost,cmin=Math.min(...cs),cmax=Math.max(...cs)||1;
+  mp.fan.forEach((tr,k)=>{const q=1-(cs[k]-cmin)/(cmax-cmin+1e-9);c.strokeStyle=`rgba(${Math.round(196-180*q)},${Math.round(82+34*q)},${Math.round(26+78*q)},${0.12+0.3*q})`;
+    c.lineWidth=1;c.beginPath();tr.forEach((v,h)=>h?c.lineTo(g.X(h*DTC),g.Y(v)):c.moveTo(g.X(0),g.Y(v)));c.stroke()});
+  hline(c,g,W,LIM.Talarm,'#c4521a','alarm');hline(c,g,W,cfg.Tlim,'#0e7468','soft limit');
+  c.strokeStyle='#1c211f';c.lineWidth=2.4;c.beginPath();mp.best.forEach((v,h)=>h?c.lineTo(g.X(h*DTC),g.Y(v)):c.moveTo(g.X(0),g.Y(v)));c.stroke();
+  $('ess').textContent=`ESS ${mp.ess.toFixed(0)} / ${cfg.K} · horizon ${hor.toFixed(1)} min`;
+}
+function avg(key,t0){let s=0,n=0;for(const h of hist)if(h.t>=t0){s+=h[key];n++}return n?s/n:0}
+function kpi(id,a,b,fmt,goodUp){const d=(a-b)/b*100,cl=Math.abs(d)<0.05?'':(d>=0)===goodUp?'up':'down';$(id).innerHTML=`${fmt(a)} <span class="${cl}" style="font-size:14px">${d>=0?'+':''}${d.toFixed(1)}%</span>`;$(id+'s').textContent=`baseline ${fmt(b)}`}
+let lastStatus=0;
+function drawStatus(){
+  const gap=performance.now()-lastBeat,dead=S.frozen||gap>WD_MS*2;   // measured mid-frame, so allow this frame's own work
+  $('dot').className='dot'+(dead?' dead':'');$('dot').style.opacity=(Math.floor(performance.now()/250)%2||dead)?1:.45;
+  $('hbtxt').textContent=dead?`heartbeat lost ${(gap/1000).toFixed(1)} s`:`heartbeat ${gap.toFixed(0)} ms ago`;
+  const p=$('pill');p.className='pill '+S.mode;
+  p.textContent=S.mode==='ai'?'AI IN CONTROL':S.forcePID?'PID ONLY · operator':S.mode==='pid'?(S.frozen?'PID FALLBACK · AI HUNG':`PID FALLBACK · re-arm ${S.clean}/${REARM}`):`SHADOW · observing`;
+  $('phase').textContent=`t = ${world.t.toFixed(1)} min · catalyst ${world.a.toFixed(2)} · feed ${world.CAf.toFixed(2)}`;
+  if(performance.now()-lastStatus<250)return;lastStatus=performance.now();
+  const t0=world.t-10;
+  kpi('kY',avg('Ya',t0)*100,avg('Yb',t0)*100,v=>v.toFixed(2)+'%',true);
+  kpi('kE',avg('Ea',t0),avg('Eb',t0),v=>v.toFixed(1)+' kW',false);
+  kpi('kM',avg('Ra',t0)-avg('Ea',t0),avg('Rb',t0)-avg('Eb',t0),v=>'$'+v.toFixed(1),true);
+  $('kA').textContent=`${S.acc} / ${S.rej}`;$('kAs').textContent=`accepted / rejected · ${S.fb} failover${S.fb===1?'':'s'}`;
+  $('model').textContent=`model activity ${est.a.toFixed(3)} · residual ${est.resid>=0?'+':''}${est.resid.toFixed(2)} K`;
+  if(mp.U)$('plan').textContent=`next: Tj ${sup.Tj.toFixed(1)} K, Tf cmd ${sup.TfC.toFixed(1)} K · plan end Tj ${mp.U[mp.U.length-1][0].toFixed(1)}, Tf ${mp.U[mp.U.length-1][1].toFixed(1)}`;
+  const rows=[];if(lastChecks)for(const k of lastChecks.ck)rows.push(`<span class="${k.pass===null?'':k.pass?'p':'f'}">${k.pass===null?'-':k.pass?'✓':'✗'}</span><span>${k.name}</span><span>${k.detail}</span>`);
+  rows.push(`<span class="${dead?'f':'p'}">${dead?'✗':'✓'}</span><span>Heartbeat</span><span>${dead?'missed, deadline '+WD_MS+' ms':'last beat '+gap.toFixed(0)+' ms ago'}</span>`);
+  $('checks').innerHTML=rows.join('');
+}
+
+// ---- controls ----
+const sliders=[['sK','oK','K',v=>v],['sH','oH','H',v=>v],['sL','oL','lam',v=>v.toFixed(1)],['sT','oT','Tlim',v=>v.toFixed(1)],['sB','oB','pB',v=>v],['sS','oS','speed',v=>v.toFixed(1)+'x']];
+for(const[s,o,k,f]of sliders){const el=$(s),upd=()=>{cfg[k]=+el.value;$(o).textContent=f(cfg[k])};el.addEventListener('input',upd);upd()}
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{world.a=+b.dataset.a;log('dist',`disturbance: catalyst activity -> ${world.a} (controller is not told)`)});
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{world.CAf=+b.dataset.f;log('dist',`disturbance: feed concentration -> ${world.CAf} mol/L (feed analyzer reading)`)});
+$('bFreeze').onclick=()=>{S.frozen=!S.frozen;S.inject=false;$('bFreeze').classList.toggle('on',S.frozen);$('bFreeze').textContent=S.frozen?'Restore the AI process':'Stall the AI process';
+  if(S.frozen)log('bad','fault injected: optimizer process hung (no more heartbeats)');else{lastBeat=performance.now();S.clean=0;log('ok','optimizer process restored, re-arming from shadow checks')}};
+$('bBad').onclick=()=>{if(S.mode==='ai'&&!S.frozen)S.inject=true;else log('dist','bad-move fault only applies while the AI is in control')};
+$('bMode').onclick=()=>{S.forcePID=!S.forcePID;$('bMode').classList.toggle('on',S.forcePID);$('bMode').textContent=S.forcePID?'Release to AI':'Force PID only';
+  if(S.forcePID&&S.mode==='ai'){S.mode='pid';sup.TfC=OP.Tf;log('dist','operator took the loop back: PID only, recipe restored')}else if(!S.forcePID)log('dist','operator released the loop, AI re-arms after clean checks');
+  S.clean=0};
+
+warmup();
+log('ok','plants at steady state on the operator recipe (SP 345 K, preheat 325 K). Shadow mode for 3 min.');
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

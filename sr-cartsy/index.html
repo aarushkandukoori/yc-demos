@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Peek &amp; Pick - a toy shoppable-post matching engine</title>
+<style>
+:root{--bg:#0e1014;--panel:#161920;--panel2:#1e222b;--line:#2b303b;--text:#ebeae4;--mute:#949ba7;--acc:#c6f432;--acc2:#7cc4ff;--warn:#ffb454}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:18px 24px 4px;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+header h1{margin:0;font-size:21px;letter-spacing:-.01em}
+header h1 b{color:var(--acc)}
+header p{margin:0;color:var(--mute);max-width:760px}
+main{display:grid;grid-template-columns:290px 370px minmax(0,1fr);gap:18px;padding:14px 24px 20px;align-items:start}
+@media(max-width:1150px){main{grid-template-columns:1fr 1fr}.insp{grid-column:1/-1}}
+@media(max-width:740px){main{grid-template-columns:1fr}}
+.col-h{font-size:11px;text-transform:uppercase;letter-spacing:.13em;color:var(--mute);margin:0 0 8px}
+.feed{max-height:calc(100vh - 110px);overflow:auto;padding-right:4px}
+.post{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.post svg{display:block;width:100%;aspect-ratio:1}
+.post .meta{padding:10px 12px 12px}
+.handle{font-weight:650}
+.cap{color:var(--mute);font-size:13px;margin:2px 0 9px}
+button{font:inherit;cursor:pointer;color:inherit}
+button:disabled{opacity:.45;cursor:default}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.btn:hover:not(:disabled){border-color:var(--acc)}
+.btn.pri{background:var(--acc);color:#121407;border-color:var(--acc);font-weight:650}
+.phone{background:#08090b;border:1px solid var(--line);border-radius:32px;padding:10px;position:sticky;top:12px}
+.screen{background:var(--panel);border-radius:24px;height:660px;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.bar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.av{width:32px;height:32px;border-radius:50%;background:conic-gradient(var(--acc),var(--acc2),var(--acc));display:grid;place-items:center;color:#111;font-weight:800;font-size:13px}
+.bar .t{flex:1}.bar small{display:block;color:var(--mute);font-size:11px}
+.thread{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:86%;padding:8px 11px;border-radius:16px;background:var(--panel2);animation:in .25s ease-out}
+.msg.me{align-self:flex-end;background:#2c3753}
+.msg.wide{max-width:100%;width:100%;background:none;padding:0}
+.msg.bare{background:none;padding:0}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.shared{width:170px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--panel)}
+.shared svg{display:block;width:100%;aspect-ratio:1}
+.shared div{padding:6px 8px;font-size:12px;color:var(--mute)}
+.shared b{color:var(--text)}
+.dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--mute);animation:bob 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes bob{50%{transform:translateY(-4px);opacity:.4}}
+.cards{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.card{flex:0 0 212px;scroll-snap-align:start;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;transition:border-color .15s}
+.card.sel{border-color:var(--acc)}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
+.chip i{width:10px;height:10px;border-radius:3px;border:1px solid rgba(255,255,255,.25)}
+.badge{float:right;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px}
+.badge.ok{background:rgba(198,244,50,.16);color:var(--acc)}
+.badge.sim{background:rgba(255,180,84,.15);color:var(--warn)}
+.badge.q{background:rgba(124,196,255,.15);color:var(--acc2)}
+.pn{font-weight:650;margin-top:6px}.pb{color:var(--mute);font-size:12px}
+.offers{margin:7px 0;font-size:12.5px}
+.offers div{display:flex;justify-content:space-between;color:var(--mute)}
+.offers div.lo{color:var(--text);font-weight:650}
+.offers div.lo span:last-child::after{content:" lowest";font-size:10px;color:var(--acc);font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute)}
+.compose{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
+.compose input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:8px 12px;color:var(--text);font:inherit;outline:none}
+.compose input:focus{border-color:var(--acc2)}
+.ex{display:flex;gap:6px;overflow-x:auto;padding:0 10px 10px}
+.ex button{white-space:nowrap;font-size:12px;background:none;border:1px dashed var(--line);border-radius:999px;padding:3px 10px;color:var(--mute)}
+.ex button:hover{color:var(--text);border-color:var(--acc2)}
+.cartov{position:absolute;inset:56px 0 0;background:rgba(14,16,20,.97);padding:16px;overflow:auto;display:none}
+.cartov.on{display:block}
+.store{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px}
+.store h4{margin:0 0 6px;display:flex;justify-content:space-between}
+.store .li{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0}
+.x{background:none;border:none;color:var(--mute);padding:0 4px}
+.insp{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;min-height:300px}
+.pipe{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.step{flex:1 1 120px;border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:12px;color:var(--mute);transition:all .2s}
+.step b{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.step.run{border-color:var(--acc2);color:var(--text)}
+.step.done{border-color:rgba(198,244,50,.5);color:var(--text)}
+.step.done b{color:var(--acc)}
+.split{display:grid;grid-template-columns:230px minmax(0,1fr);gap:14px;margin-bottom:14px}
+@media(max-width:600px){.split{grid-template-columns:1fr}}
+.det-view svg{width:100%;border-radius:12px;display:block}
+.det{cursor:pointer;animation:pop .35s ease-out both}
+@keyframes pop{from{opacity:0}}
+pre{margin:0;background:#0b0d11;border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;color:#cfd5de}
+.k{color:var(--acc2)}.s{color:#e6c07b}.n{color:var(--acc)}
+.ctrl{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:13px;margin-bottom:10px;padding:10px;border:1px dashed var(--line);border-radius:10px}
+.ctrl label{display:flex;gap:7px;align-items:center}
+.ctrl input[type=range]{accent-color:var(--acc);width:120px}
+.ctrl input[type=checkbox]{accent-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.07em;padding:6px 6px;border-bottom:1px solid var(--line)}
+td{padding:6px;border-bottom:1px solid #20242d;vertical-align:middle}
+tr.top td{background:rgba(198,244,50,.05)}
+tr.pick td:first-child{box-shadow:inset 3px 0 var(--acc2)}
+.mb{display:flex;align-items:center;gap:5px;min-width:70px}
+.mb i{display:block;height:6px;border-radius:3px;background:var(--acc2)}
+.mb.sc i{background:var(--acc)}
+.mb em{font-style:normal;color:var(--mute);font-size:11px}
+.verdict{margin-top:10px;font-size:13px;padding:9px 11px;border-radius:10px;background:var(--panel2)}
+.empty{color:var(--mute);padding:30px 6px;text-align:center}
+footer{padding:14px 24px 26px;color:var(--mute);font-size:12.5px;border-top:1px solid var(--line);margin:0 24px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Peek <b>&amp;</b> Pick</h1>
+  <p>A toy of the "send a post to a DM, get the products back" loop. Synthetic posts, a 40-SKU fake catalog and four fictional stores. Detection output is pre-baked; attribute matching, caption priors, exact-vs-similar gating and offer ranking all run live in this page.</p>
+</header>
+<main>
+  <section>
+    <p class="col-h">1 · Feed (sample posts)</p>
+    <div class="feed" id="feed"></div>
+  </section>
+  <section>
+    <p class="col-h">2 · The DM thread</p>
+    <div class="phone"><div class="screen">
+      <div class="bar"><div class="av">P</div><div class="t"><b>peekpick.bot</b><small>shopping assistant · replies in seconds</small></div><button class="btn" id="cartBtn">Cart 0</button></div>
+      <div class="thread" id="thread"></div>
+      <div class="ex" id="ex"></div>
+      <form class="compose" id="compose"><input id="q" placeholder="Describe it: 'white leather sneakers under 100'" autocomplete="off"><button class="btn pri">Send</button></form>
+      <div class="cartov" id="cartov"></div>
+    </div></div>
+  </section>
+  <section class="insp">
+    <p class="col-h">3 · Engine inspector</p>
+    <div class="pipe" id="pipe"></div>
+    <div id="ibody"><div class="empty">Tap <b>Send to DM</b> on a post, or type a request, to watch the engine run.</div></div>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Cartsy. Not affiliated with Cartsy. All people, brands, stores, products and prices here are made up.</footer>
+<script>
+const STORES=['Brightshelf','Corner Rack','Parcel & Pine','Dockside Goods'];
+const HEX={white:'#f2f1ec',cream:'#ece0c2',beige:'#d6c29e',black:'#1f2024',charcoal:'#464a52',olive:'#6c7144',sage:'#9db398',brown:'#7a5232',walnut:'#5a3b24',terracotta:'#c4694a',red:'#bf3a2e',orange:'#e8762c',blue:'#3d6fa8',lightblue:'#9dbde2',navy:'#24375e',steel:'#aab2ba'};
+const FAM={white:'neutral',cream:'neutral',beige:'neutral',black:'dark',charcoal:'dark',olive:'earth',sage:'earth',brown:'earth',walnut:'earth',terracotta:'earth',red:'warm',orange:'warm',blue:'cool',lightblue:'cool',navy:'cool',steel:'metal'};
+const W={color:.4,material:.25,style:.35}, CAPTION_BOOST=.25, MARGIN=.08;
+let thr=.8, useCaption=true;
+
+// cat | name | brand | color | material | styles | store:price offers
+const CATALOG=`jacket|Field Utility Jacket|Halden|olive|canvas|utility,workwear|0:128,1:119,3:134
+jacket|Chore Coat No.4|Pilgrim|sage|canvas|utility,oversized,workwear|1:98,2:104
+jacket|Ripstop Overshirt|Okto|olive|nylon|utility,technical|0:89,3:92
+jacket|Wool Car Coat|Basalt|charcoal|wool|tailored,minimal|2:210
+jeans|90s Straight Jean|Pilgrim|lightblue|denim|straight,vintage|0:78,1:72,2:80
+jeans|Everyday Straight|Halden|blue|denim|straight,minimal|1:64,3:59
+jeans|Wide Leg Carpenter|Okto|lightblue|denim|wide,workwear|0:85
+jeans|Slim Black Jean|Basalt|black|denim|slim,minimal|2:70
+sneakers|Cloudstep Low|Fernway|white|leather|chunky,retro|0:115,2:109,3:120
+sneakers|Runner 2 Leather|Okto|white|leather|chunky,sporty|1:99,3:95
+sneakers|Court Classic|Halden|cream|leather|minimal,retro|0:88,1:84
+sneakers|Trail Knit|Basalt|charcoal|mesh|sporty,technical|2:130
+dutch-oven|5qt Round Dutch Oven|Halden|red|enamel|round,classic|0:149,2:139,3:155
+dutch-oven|Braiser 3.5qt|Fernway|red|enamel|shallow,classic|1:119
+dutch-oven|Stoneware Cocotte|Pilgrim|terracotta|ceramic|round,rustic|2:89,3:84
+dutch-oven|Pro Round Oven|Okto|orange|enamel|round,classic|0:129,1:124
+apron|Crossback Linen Apron|Pilgrim|sage|linen|minimal,crossback|0:42,2:38
+apron|Chef Bib Apron|Halden|olive|canvas|workwear|1:35,3:32
+apron|Waxed Shop Apron|Okto|brown|canvas|workwear,rustic|3:58
+board|End-Grain Block|Basalt|walnut|wood|rustic,thick|0:96,3:88
+board|Edge-Grain Board|Halden|walnut|wood|rustic,minimal|1:64,2:69
+board|Composite Prep Board|Okto|black|composite|minimal|2:29
+lamp|Arc Task Lamp|Okto|black|metal|minimal,arm|0:74,1:69,2:79
+lamp|Clamp Lamp|Halden|black|metal|industrial,arm|3:45
+lamp|Paper Dome Lamp|Pilgrim|white|paper|soft,minimal|2:52
+keyboard|Retro 75 Keyboard|Fernway|cream|plastic|retro,compact|0:139,1:129
+keyboard|Low-Profile 60|Okto|white|aluminum|minimal,compact|2:99,3:105
+keyboard|Typewriter Keys|Basalt|beige|plastic|retro|1:89
+mug|Speckle Mug|Pilgrim|terracotta|ceramic|handmade,rustic|0:28,2:26
+mug|Diner Mug|Halden|white|ceramic|classic|1:14,3:12
+mug|Glaze Pour Mug|Basalt|brown|stoneware|handmade|3:34
+backpack|Rolltop 28L|Okto|orange|nylon|technical,rolltop|0:165,2:158,3:170
+backpack|Daypack 22|Halden|red|nylon|technical|1:110
+backpack|Canvas Rucksack|Pilgrim|olive|canvas|rustic,rolltop|2:95
+cap|Six-Panel Cap|Halden|black|cotton|classic|0:28,1:25
+cap|Trucker Cap|Okto|black|mesh|sporty|3:22
+cap|Wool Ballcap|Basalt|charcoal|wool|classic|2:40
+bottle|Insulated Bottle 750|Fernway|steel|steel|insulated,minimal|0:36,1:32,2:34
+bottle|Trail Flask|Okto|steel|steel|insulated,sporty|3:29
+bottle|Glass Bottle|Pilgrim|white|glass|minimal|1:24`.split('\n').map((l,i)=>{
+  const [cat,name,brand,color,material,st,of]=l.split('|');
+  return {id:'p'+i,cat,name,brand,color,material,style:st.split(','),
+    offers:of.split(',').map(x=>{const [s,p]=x.split(':');return {store:STORES[+s],price:+p}}).sort((a,b)=>a.price-b.price)};
+});
+const best=p=>p.offers[0];
+
+// "Vision model output" for each post: pre-baked, as if a multimodal model had tagged it.
+const POSTS=[
+ {id:'a',handle:'@mara.fits',caption:'thrifted this jacket, sneakers from @fernway. jeans are old faves',bg:['#ecdcc8','#c8b298'],
+  deco:[[42,1,16,13,8,'#b48b68']],
+  items:[{cat:'jacket',color:'olive',material:'canvas',style:['utility','oversized'],conf:.94,box:[22,15,56,34],rx:8},
+   {cat:'jeans',color:'lightblue',material:'denim',style:['straight','vintage'],conf:.91,box:[30,50,40,32],rx:4},
+   {cat:'sneakers',color:'white',material:'leather',style:['chunky'],conf:.88,box:[24,84,52,11],rx:5}]},
+ {id:'b',handle:'@kitchen.theo',caption:'sunday sauce. board by @basalt, the pot was a wedding gift',bg:['#f2ece2','#dcd0bf'],
+  deco:[[0,72,100,28,0,'#c9b9a2']],
+  items:[{cat:'dutch-oven',color:'red',material:'enamel',style:['round','classic'],conf:.96,box:[12,40,42,30],rx:11},
+   {cat:'apron',color:'sage',material:'linen',style:['minimal'],conf:.83,box:[62,8,26,54],rx:4},
+   {cat:'board',color:'walnut',material:'wood',style:['rustic'],conf:.9,box:[10,77,66,13],rx:3}]},
+ {id:'c',handle:'@jun.desk',caption:'desk refresh, finally. nothing sponsored, all bought myself',bg:['#e1e6ec','#c3cdd8'],
+  deco:[[0,70,100,30,0,'#a68c6d']],
+  items:[{cat:'lamp',color:'black',material:'metal',style:['minimal','arm'],conf:.92,box:[8,18,16,52],rx:3},
+   {cat:'keyboard',color:'cream',material:'plastic',style:['retro'],conf:.89,box:[32,58,42,10],rx:2},
+   {cat:'mug',color:'terracotta',material:'ceramic',style:['handmade'],conf:.86,box:[80,53,12,15],rx:3}]},
+ {id:'d',handle:'@ola.outdoors',caption:'ridge day. pack from @okto, the cap was free at a race',bg:['#c3dcea','#93b4a3'],
+  deco:[[0,78,100,22,0,'#6f8a5c']],
+  items:[{cat:'cap',color:'black',material:'cotton',style:['classic'],conf:.87,box:[36,4,26,12],rx:6},
+   {cat:'backpack',color:'orange',material:'nylon',style:['technical','rolltop'],conf:.95,box:[27,20,42,54],rx:10},
+   {cat:'bottle',color:'steel',material:'steel',style:['insulated'],conf:.84,box:[77,44,10,32],rx:4}]}
+];
+
+const S={ctx:null,sel:0,reply:null,cart:[],busy:false};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const f2=x=>x.toFixed(2);
+let gid=0;
+
+function postSVG(p,boxes){
+  const g='g'+(gid++);
+  let s=`<svg viewBox="0 0 100 100" role="img" aria-label="sample post by ${p.handle}"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.bg[0]}"/><stop offset="1" stop-color="${p.bg[1]}"/></linearGradient></defs><rect width="100" height="100" fill="url(#${g})"/>`;
+  p.deco.forEach(d=>s+=`<rect x="${d[0]}" y="${d[1]}" width="${d[2]}" height="${d[3]}" rx="${d[4]}" fill="${d[5]}"/>`);
+  p.items.forEach(it=>{const [x,y,w,h]=it.box;s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${it.rx}" fill="${HEX[it.color]}" stroke="rgba(0,0,0,.2)" stroke-width=".6"/>`});
+  if(boxes) p.items.forEach((it,i)=>{
+    const [x,y,w,h]=it.box, on=i===S.sel, col=on?'#c6f432':'#7cc4ff', lab=`${it.cat} ${Math.round(it.conf*100)}%`;
+    const ly=y>7?y-5.2:y+h+.6, lw=lab.length*1.85+3;
+    s+=`<g class="det" data-i="${i}" style="animation-delay:${i*.18}s"><rect x="${x-1.2}" y="${y-1.2}" width="${w+2.4}" height="${h+2.4}" rx="2" fill="rgba(0,0,0,0.001)" stroke="${col}" stroke-width="${on?1.1:.7}" stroke-dasharray="${on?'':'2 1.2'}"/><rect x="${x-1.2}" y="${ly}" width="${lw}" height="4.8" rx="1" fill="${col}"/><text x="${x+.3}" y="${ly+3.5}" font-size="3.3" font-family="ui-monospace,monospace" fill="#111">${lab}</text></g>`;
+  });
+  return s+'</svg>';
+}
+
+// ---------- matching engine ----------
+function brandsIn(caption){return [...new Set(CATALOG.map(p=>p.brand))].filter(b=>caption.toLowerCase().includes(b.toLowerCase()))}
+function score(q,p,caption){
+  const parts={};let num=0,den=0;
+  if(q.color){parts.color=q.color===p.color?1:FAM[q.color]===FAM[p.color]?.6:0;num+=W.color*parts.color;den+=W.color}
+  if(q.material){parts.material=q.material===p.material?1:0;num+=W.material*parts.material;den+=W.material}
+  if(q.style&&q.style.length){const b=new Set(p.style),inter=q.style.filter(x=>b.has(x)).length,uni=new Set([...q.style,...p.style]).size;
+    parts.style=inter/uni;num+=W.style*parts.style;den+=W.style}
+  const base=den?num/den:.5;
+  const hit=!!(caption&&useCaption&&caption.toLowerCase().includes(p.brand.toLowerCase()));
+  parts.caption=caption?(hit?1:0):null;
+  return {p,parts,base,hit,score:Math.min(1,base+(hit?CAPTION_BOOST:0))};
+}
+function match(q,caption){
+  const r=CATALOG.filter(p=>p.cat===q.cat&&(!q.maxPrice||best(p).price<=q.maxPrice))
+    .map(p=>score(q,p,caption)).sort((a,b)=>b.score-a.score||best(a.p).price-best(b.p).price);
+  const margin=r.length>1?r[0].score-r[1].score:1;
+  return {r,margin,exact:!!r.length&&r[0].score>=thr&&margin>=MARGIN};
+}
+
+// ---------- text request parser (stand-in for the LLM step) ----------
+const CAT_SYN={'dutch-oven':['dutch oven','cocotte','braiser','pot'],board:['cutting board','chopping board','board'],sneakers:['sneakers','sneaker','shoes','shoe','trainers'],
+ jacket:['jacket','coat','overshirt'],jeans:['jeans','jean'],apron:['apron'],lamp:['lamp'],keyboard:['keyboard'],mug:['mug','cup'],
+ backpack:['backpack','rucksack','pack','bag'],cap:['cap','hat'],bottle:['bottle','flask']};
+const COLOR_SYN={grey:'charcoal',gray:'charcoal',tan:'beige',green:'olive',silver:'steel',wood:null};
+const MATS=[...new Set(CATALOG.map(p=>p.material))], STYLES=[...new Set(CATALOG.flatMap(p=>p.style))];
+const has=(t,w)=>new RegExp('\\b'+w+'\\b').test(t);
+function parse(text){
+  let t=' '+text.toLowerCase().replace(/light blue/g,'lightblue').replace(/[^a-z0-9$ .<-]/g,' ')+' ';
+  const q={style:[]};
+  for(const [c,ws] of Object.entries(CAT_SYN)) if(ws.some(w=>has(t,w))){q.cat=c;break}
+  q.color=Object.keys(HEX).find(c=>has(t,c))||Object.entries(COLOR_SYN).filter(([w,c])=>c&&has(t,w)).map(e=>e[1])[0];
+  q.material=MATS.find(m=>has(t,m)&&!(m===q.color));
+  q.style=STYLES.filter(s=>has(t,s));
+  const m=t.match(/(?:under|below|less than|max|<)\s*\$?\s*(\d+)/);if(m)q.maxPrice=+m[1];
+  return q;
+}
+
+// ---------- chat ----------
+function addMsg(who,html,cls=''){
+  const d=document.createElement('div');d.className=`msg ${who==='me'?'me':''} ${cls}`;d.innerHTML=html;
+  $('thread').appendChild(d);$('thread').scrollTop=1e9;return d;
+}
+function typing(){return addMsg('bot','<span class="dots"><span></span><span></span><span></span></span>')}
+function setBusy(b){S.busy=b;document.querySelectorAll('.share,#compose button,.ex button').forEach(x=>x.disabled=b)}
+
+const STEPS_POST=[['share','Receive post',[2,5]],['vision','Detect items',[380,520]],['attrs','Attributes + caption',[90,160]],['match','Match 40 SKUs',[12,28]],['offers','Rank 4 stores',[2,6]]];
+const STEPS_TEXT=[['msg','Receive text',[1,3]],['llm','Parse request',[210,340]],['attrs','Build query',[4,9]],['match','Match 40 SKUs',[12,28]],['offers','Rank 4 stores',[2,6]]];
+async function runPipe(steps){
+  $('pipe').innerHTML=steps.map(s=>`<div class="step"><b>${s[0]}</b>${s[1]}<br><span>queued</span></div>`).join('');
+  const els=[...$('pipe').children];let total=0;
+  for(let i=0;i<steps.length;i++){
+    els[i].className='step run';els[i].lastChild.textContent='running';await wait(170);
+    const [a,b]=steps[i][2],ms=Math.round(a+Math.random()*(b-a));total+=ms;
+    els[i].className='step done';els[i].lastChild.textContent=ms+' ms';
+  }
+  return total;
+}
+
+async function sharePost(p){
+  if(S.busy)return;setBusy(true);
+  addMsg('me',`<div class="shared">${postSVG(p)}<div><b>${esc(p.handle)}</b> ${esc(p.caption)}</div></div>`,'bare');
+  const t=typing();const ms=await runPipe(STEPS_POST);t.remove();
+  S.ctx={kind:'post',post:p};S.sel=0;
+  addMsg('bot',`Found ${p.items.length} items in ${esc(p.handle)}'s post (${ms} ms). Tap a card to see why it got its label.`);
+  S.reply=addMsg('bot','','wide');renderReply();renderInspector();setBusy(false);
+}
+
+async function ask(text){
+  if(S.busy||!text.trim())return;setBusy(true);
+  addMsg('me',esc(text));const q=parse(text);const t=typing();
+  if(!q.cat){await wait(500);t.remove();
+    addMsg('bot',`I couldn't tell what kind of item that is. The toy catalog has: ${Object.keys(CAT_SYN).map(c=>c.replace('-',' ')).join(', ')}.`);setBusy(false);return}
+  await runPipe(STEPS_TEXT);t.remove();
+  S.ctx={kind:'text',q,text};S.sel=0;
+  const m=match(q,null);
+  if(!m.r.length){addMsg('bot',`Nothing in the catalog fits ${esc(describe(q))}. Try a higher price cap.`);S.reply=null;renderInspector();setBusy(false);return}
+  addMsg('bot',`Looking for ${esc(describe(q))}. Top ${Math.min(3,m.r.length)}:`);
+  S.reply=addMsg('bot','','wide');renderReply();renderInspector();setBusy(false);
+}
+function describe(q){return [q.color,q.material,...q.style,q.cat.replace('-',' ')].filter(Boolean).join(' ')+(q.maxPrice?` under $${q.maxPrice}`:'')}
+
+function offerHTML(p){
+  return p.offers.map((o,i)=>`<div class="${i?'':'lo'}"><span>${o.store}</span><span>$${o.price}</span></div>`).join('')+
+    (p.offers.length>1?`<div><span>save vs priciest</span><span>$${p.offers.at(-1).price-p.offers[0].price}</span></div>`:'');
+}
+function cardHTML(i,cat,color,res,badge){
+  const p=res.p;
+  return `<div class="card ${i===S.sel?'sel':''}" data-i="${i}"><span class="chip"><i style="background:${HEX[color]||'#555'}"></i>${cat.replace('-',' ')}</span>${badge}
+    <div class="pn">${esc(p.name)}</div><div class="pb">${esc(p.brand)} · score ${f2(res.score)}</div>
+    <div class="offers">${offerHTML(p)}</div>
+    <div class="row"><span>${p.offers.length} store${p.offers.length>1?'s':''}</span><button class="btn pri add" data-id="${p.id}">Add $${best(p).price}</button></div></div>`;
+}
+function renderReply(){
+  if(!S.reply||!S.ctx)return;let h='';
+  if(S.ctx.kind==='post'){
+    const p=S.ctx.post;
+    p.items.forEach((it,i)=>{const m=match(it,p.caption);
+      h+=cardHTML(i,it.cat,it.color,m.r[0],m.exact?'<span class="badge ok">Exact match</span>':'<span class="badge sim">Similar look</span>')});
+  }else{
+    const m=match(S.ctx.q,null);
+    m.r.slice(0,3).forEach((res,i)=>h+=cardHTML(i,S.ctx.q.cat,res.p.color,res,`<span class="badge q">#${i+1}</span>`));
+  }
+  S.reply.innerHTML=`<div class="cards">${h}</div>`;
+}
+
+// ---------- inspector ----------
+function json(o){
+  return esc(JSON.stringify(o,null,1)).replace(/&quot;([^&]+)&quot;:/g,'<span class="k">"$1"</span>:')
+    .replace(/: &quot;([^&]*)&quot;/g,': <span class="s">"$1"</span>').replace(/: ([\d.]+)/g,': <span class="n">$1</span>');
+}
+function bar(v,cls=''){return v==null?'<span class="mb"><em>n/a</em></span>':`<span class="mb ${cls}"><i style="width:${Math.max(2,v*46)}px"></i><em>${f2(v)}</em></span>`}
+function renderInspector(){
+  if(!S.ctx){$('ibody').innerHTML='<div class="empty">Nothing matched. Try another request.</div>';return}
+  let left,attrs,q,caption=null,m;
+  if(S.ctx.kind==='post'){
+    const p=S.ctx.post;q=p.items[S.sel];caption=p.caption;m=match(q,caption);
+    left=`<div class="det-view">${postSVG(p,true)}</div><p class="cap" style="margin-top:6px">Click a box to inspect that item.</p>`;
+    attrs=json({item:S.sel+1,category:q.cat,color:q.color,material:q.material,style:q.style,confidence:q.conf,bbox:q.box,
+      caption_brands:brandsIn(caption),caption_prior:useCaption?'on':'off'});
+  }else{
+    q=S.ctx.q;m=match(q,null);
+    left=`<pre>${esc('user: "'+S.ctx.text+'"')}</pre><p class="cap" style="margin-top:6px">Text requests skip vision. Fields the user didn't say are left out of the score, not guessed.</p>`;
+    attrs=json({category:q.cat,color:q.color||null,material:q.material||null,style:q.style,max_price:q.maxPrice||null});
+  }
+  const pickId=S.ctx.kind==='text'&&m.r[S.sel]?m.r[S.sel].p.id:null;
+  const rows=m.r.map((r,i)=>`<tr class="${i?'':'top'} ${r.p.id===pickId?'pick':''}"><td><b>${esc(r.p.name)}</b><br><span class="cap">${esc(r.p.brand)} · ${r.p.color} ${r.p.material} · ${r.p.style.join(', ')}</span></td>
+    <td>${bar(r.parts.color)}</td><td>${bar(r.parts.material)}</td><td>${bar(r.parts.style)}</td><td>${r.parts.caption==null?bar(null):r.hit?'<b style="color:var(--acc)">+'+CAPTION_BOOST+'</b>':'<em class="cap">0</em>'}</td>
+    <td>${bar(r.score,'sc')}</td><td>$${best(r.p).price}</td></tr>`).join('');
+  let verdict='';
+  if(S.ctx.kind==='post'&&m.r.length){
+    const t=m.r[0].score,okT=t>=thr,okM=m.margin>=MARGIN;
+    verdict=`<div class="verdict">Top score <b>${f2(t)}</b> ${okT?'≥':'<'} threshold ${f2(thr)} ${okT?'✓':'✗'} &nbsp;·&nbsp; margin over #2 <b>${f2(m.margin)}</b> ${okM?'≥':'<'} ${MARGIN} ${okM?'✓':'✗'}
+      &nbsp;→&nbsp; <b style="color:${m.exact?'var(--acc)':'var(--warn)'}">${m.exact?'Exact match':'Similar look'}</b>${!okM&&!m.r[0].hit&&brandsIn(caption).length===0?'<br><span class="cap">Visual attributes alone tie here. Nothing in the caption breaks the tie, so the bot hedges.</span>':''}${!okM&&!useCaption&&brandsIn(caption).length?'<br><span class="cap">The caption names a brand. Turn the caption prior back on and watch this flip.</span>':''}</div>`;
+  }
+  $('ibody').innerHTML=`<div class="split"><div>${left}</div><div><p class="col-h">${S.ctx.kind==='post'?'Extracted attributes (model output)':'Parsed query'}</p><pre>${attrs}</pre></div></div>
+   <div class="ctrl"><label><input type="checkbox" id="capT" ${useCaption?'checked':''}> Use caption / tagged brand as a prior (+${CAPTION_BOOST})</label>
+   <label>Exact threshold <input type="range" id="thrR" min="0.6" max="0.98" step="0.01" value="${thr}"> <b id="thrV">${f2(thr)}</b></label>
+   <span class="cap" style="margin:0">score = Σ w·sim over known fields (color ${W.color}, material ${W.material}, style ${W.style} Jaccard), renormalized</span></div>
+   <table><thead><tr><th>Candidate (${m.r.length} in "${q.cat}")</th><th>color</th><th>material</th><th>style</th><th>caption</th><th>score</th><th>best</th></tr></thead><tbody>${rows}</tbody></table>${verdict}`;
+  $('capT').onchange=e=>{useCaption=e.target.checked;renderReply();renderInspector()};
+  $('thrR').oninput=e=>{thr=+e.target.value;$('thrV').textContent=f2(thr);renderReply()};
+  $('thrR').onchange=()=>renderInspector();
+}
+
+// ---------- cart ----------
+function renderCart(){
+  $('cartBtn').textContent='Cart '+S.cart.length;
+  const by={};S.cart.forEach((p,i)=>{const o=best(p);(by[o.store]=by[o.store]||[]).push({p,o,i})});
+  const stores=Object.keys(by);let total=0;
+  $('cartov').innerHTML=`<div class="row" style="margin-bottom:10px"><b style="color:var(--text);font-size:15px">Your cart</b><button class="btn" id="cartClose">Close</button></div>`+
+   (stores.length?stores.map(s=>{const sub=by[s].reduce((a,x)=>a+x.o.price,0);total+=sub;
+     return `<div class="store"><h4><span>${s}</span><span>$${sub}</span></h4>${by[s].map(x=>`<div class="li"><span>${esc(x.p.name)} <span class="cap">${esc(x.p.brand)}</span></span><span>$${x.o.price}<button class="x" data-rm="${x.i}" aria-label="remove">✕</button></span></div>`).join('')}</div>`}).join('')+
+     `<div class="row" style="color:var(--text)"><span>${stores.length} store checkout${stores.length>1?'s':''} (each at the lowest offer)</span><b>$${total}</b></div><p class="cap" style="margin-top:10px">You'd pay each store directly. This toy never takes payment.</p>`
+   :'<p class="cap">Empty. Hit "Add" on any card.</p>');
+  $('cartClose').onclick=()=>$('cartov').classList.remove('on');
+}
+
+// ---------- wiring ----------
+$('feed').innerHTML=POSTS.map(p=>`<div class="post">${postSVG(p)}<div class="meta"><div class="handle">${esc(p.handle)}</div><div class="cap">${esc(p.caption)}</div><button class="btn pri share" data-p="${p.id}">Send to DM</button></div></div>`).join('');
+$('feed').onclick=e=>{const b=e.target.closest('.share');if(b)sharePost(POSTS.find(p=>p.id===b.dataset.p))};
+$('compose').onsubmit=e=>{e.preventDefault();const v=$('q').value;$('q').value='';ask(v)};
+const EX=['white leather sneakers under 100','black minimal lamp','linen apron','orange rolltop backpack','handmade mug under 30'];
+$('ex').innerHTML=EX.map(x=>`<button>${x}</button>`).join('');
+$('ex').onclick=e=>{if(e.target.tagName==='BUTTON')ask(e.target.textContent)};
+$('thread').onclick=e=>{
+  const add=e.target.closest('.add');
+  if(add){e.stopPropagation();S.cart.push(CATALOG.find(p=>p.id===add.dataset.id));renderCart();add.textContent='Added ✓';return}
+  const c=e.target.closest('.card');
+  if(c&&S.reply&&S.reply.contains(c)){S.sel=+c.dataset.i;S.reply.querySelectorAll('.card').forEach(x=>x.classList.toggle('sel',x===c));renderInspector()}
+};
+$('ibody').onclick=e=>{const g=e.target.closest('.det');if(g){S.sel=+g.dataset.i;renderReply();renderInspector()}};
+$('cartBtn').onclick=()=>{renderCart();$('cartov').classList.toggle('on')};
+$('cartov').onclick=e=>{const r=e.target.closest('[data-rm]');if(r){S.cart.splice(+r.dataset.rm,1);renderCart()}};
+$('pipe').innerHTML=STEPS_POST.map(s=>`<div class="step"><b>${s[0]}</b>${s[1]}<br><span>idle</span></div>`).join('');
+addMsg('bot',"Hi! Send me any post from the feed and I'll find what's in it, or just describe what you want.");
+renderCart();
+</script>
+</body>
+</html>

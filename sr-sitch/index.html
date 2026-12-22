@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tandem - a toy AI matchmaker</title>
+<style>
+:root{--ink:#1d2321;--muted:#6b7570;--bg:#f6f3ec;--card:#fffdf8;--line:#e4ded1;--sage:#3f6b5a;--sage2:#e1ebe4;--clay:#c0643f;--clay2:#f6e2d8;--amber:#a87516;--amber2:#f7ecd4}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:18px 28px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;max-width:1240px;margin:0 auto}
+header h1{margin:0;font:600 24px/1 Georgia,serif}
+header p{margin:0;color:var(--muted)}
+header button{margin-left:auto}
+main{display:grid;grid-template-columns:minmax(320px,1fr) minmax(360px,1.15fr);gap:20px;padding:20px 28px;max-width:1240px;margin:0 auto}
+@media(max-width:880px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column}
+.panel h2{margin:0;padding:12px 18px;border-bottom:1px solid var(--line);font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);display:flex;justify-content:space-between;gap:10px}
+#chat{height:430px;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:9px}
+.msg{max-width:86%;padding:9px 13px;border-radius:14px;white-space:pre-wrap;animation:pop .18s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.mm{background:var(--sage2);align-self:flex-start;border-bottom-left-radius:4px}
+.me{background:var(--ink);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.why{font-size:12px;color:var(--muted);align-self:flex-start;margin:-3px 0 2px 6px;max-width:86%}
+.why b{color:var(--sage)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px 4px;min-height:46px}
+.chip{border:1px solid var(--sage);color:var(--sage);background:transparent;border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:14px}
+.chip:hover{background:var(--sage);color:#fff}
+.chip.star{border-color:var(--line);color:var(--muted);font-size:12.5px}
+.chip.star.on{background:var(--clay);border-color:var(--clay);color:#fff}
+form.say{display:flex;gap:8px;padding:10px 18px 14px}
+form.say input{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+button.primary{background:var(--sage);color:#fff;border:0;border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+button.primary:disabled{opacity:.4;cursor:default}
+button.ghost{background:transparent;border:1px solid var(--line);border-radius:10px;padding:8px 14px;font:inherit;cursor:pointer;color:var(--ink)}
+button.ghost:hover{border-color:var(--ink)}
+.findbar{padding:0 18px 14px}
+.findbar button{width:100%}
+.funnel{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:14px 18px 6px}
+.stage{background:var(--bg);border-radius:10px;padding:8px 8px 7px;text-align:center}
+.stage b{display:block;font:600 20px/1.1 Georgia,serif;transition:color .3s}
+.stage span{font-size:11px;color:var(--muted);line-height:1.2;display:block;margin-top:3px}
+.stage.last{background:var(--sage2)}
+.stage.flash b{color:var(--clay)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);padding:6px 18px 0}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+#short{padding:4px 18px 10px}
+td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.rk{width:22px;color:var(--muted);font-variant-numeric:tabular-nums}
+td.dl{width:36px;font-size:11.5px;text-align:right}
+.up{color:var(--sage)}.down{color:var(--clay)}.new{color:var(--amber)}
+.nm small{color:var(--muted);display:block;font-size:12px}
+.bars{width:34%}
+.bar{height:6px;border-radius:3px;background:var(--line);margin:3px 0;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;transition:width .4s}
+.a i{background:var(--sage)}.b i{background:var(--clay)}
+td.pct{width:48px;text-align:right;font:600 15px Georgia,serif}
+.empty{color:var(--muted);padding:14px 0;font-size:14px}
+#match{padding:0 18px 16px}
+.mcard{border:1px solid var(--sage);border-radius:12px;padding:14px 16px;background:#fff;animation:pop .25s ease-out}
+.mhead{display:flex;gap:12px;align-items:center}
+.avatar{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:600 20px Georgia,serif;color:#fff;background:var(--sage)}
+.mhead .sub{color:var(--muted);font-size:13px}
+.mhead .big{margin-left:auto;font:600 28px Georgia,serif;color:var(--sage)}
+.bio{margin:10px 0;color:#3a423e;font-style:italic}
+.dir{display:grid;grid-template-columns:110px 1fr 42px;gap:8px;align-items:center;font-size:13px}
+.dir .bar{height:8px}
+h4{margin:12px 0 5px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+ul.l{margin:0;padding-left:0;list-style:none;font-size:14px}
+ul.l li{padding:3px 0 3px 22px;position:relative}
+ul.l li:before{position:absolute;left:2px;top:3px;font-weight:700}
+li.ok:before{content:"\2713";color:var(--sage)}
+li.warn:before{content:"!";color:var(--amber);left:6px}
+li.plus:before{content:"+";color:var(--sage)}
+li.minus:before{content:"\2212";color:var(--clay)}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.outcome{margin-top:12px;padding:10px 12px;border-radius:10px;font-size:14px}
+.outcome.yes{background:var(--sage2)}.outcome.no{background:var(--clay2)}.outcome.wait{background:var(--amber2)}
+.intro{background:#fff;border-left:3px solid var(--sage);padding:6px 10px;margin:8px 0;font-size:13.5px}
+details{padding:0 18px 14px;font-size:13.5px;color:#3a423e}
+summary{cursor:pointer;color:var(--sage);font-weight:600}
+details p{margin:6px 0}
+code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:12.5px}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:6px 20px 26px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tandem</h1>
+  <p>A toy matchmaker: a few sharp questions, one person, and both sides have to want it.</p>
+  <button class="ghost" id="reset">Start over</button>
+</header>
+<main>
+  <section class="panel">
+    <h2><span>Intake with Juniper (AI matchmaker)</span><span id="progress">0 / 7 traits</span></h2>
+    <div id="chat" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form class="say" id="say"><input id="txt" autocomplete="off" placeholder="Tap an answer or type your own..."><button class="primary">Send</button></form>
+    <div class="findbar"><button class="primary" id="find" disabled>Find my person</button></div>
+  </section>
+  <section class="panel">
+    <h2><span>Synthetic member pool (live)</span><span id="poolnote"></span></h2>
+    <div class="funnel" id="funnel"></div>
+    <div class="legend"><span><i class="sw" style="background:var(--sage)"></i>how well they fit you</span><span><i class="sw" style="background:var(--clay)"></i>how well you fit them</span><span>% = mutual score</span></div>
+    <div id="short"></div>
+    <div id="match"></div>
+    <details>
+      <summary>How this toy works</summary>
+      <p><b>Two-sided score.</b> Each candidate has their own traits and their own preferences. <code>fitYou</code> compares their traits to yours with your weights; <code>fitThem</code> compares you to what they want with their weights. Mutual = <code>sqrt(fitYou * fitThem)</code>, so a lopsided pair can't ride on one strong side. Unanswered traits use a 0.6 prior.</p>
+      <p><b>Adaptive questions.</b> Before each question, Juniper simulates every possible answer to every unasked question and picks the one whose answer would reshuffle your current top 5 the most. Questions that wouldn't change who you meet don't get asked.</p>
+      <p><b>Human check.</b> The pick goes to a reviewer with flags (confidence, balance, close calls). Intros are double opt-in; the other side's yes is simulated from their <code>fitThem</code> score.</p>
+      <p>All 500 members are randomly generated from a fixed seed. Nothing leaves this page.</p>
+    </details>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Sitch. Not affiliated with Sitch.</footer>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// ---------- seeded synthetic pool ----------
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R = mulberry32(20261222);
+const pick = a => a[Math.floor(R()*a.length)];
+const wpick = (opts, w) => { let r = R()*w.reduce((x,y)=>x+y,0); for (let i=0;i<opts.length;i++){ r-=w[i]; if(r<=0) return opts[i]; } return opts[opts.length-1]; };
+
+const CITIES = ["New York","San Francisco","Los Angeles","Chicago","Austin"];
+const HOODS = {"New York":["Fort Greene","Astoria","West Village","Bed-Stuy","Upper West Side"],"San Francisco":["Mission","Inner Sunset","Noe Valley","Hayes Valley"],"Los Angeles":["Silver Lake","Echo Park","Venice","Highland Park"],"Chicago":["Logan Square","Wicker Park","Hyde Park","Andersonville"],"Austin":["East Austin","Zilker","Mueller","Travis Heights"]};
+const NAMES = {w:["Maya","Priya","Elena","Jordan","Aisha","Sofia","Hannah","Mei","Lauren","Zoe","Grace","Nadia","Camila","Tess","Imani","Ruth","Leah","Noor","Clara","Daniela"],
+               m:["Theo","Marcus","Daniel","Arjun","Leo","Samuel","Kenji","Omar","Ethan","Mateo","Isaac","Julian","Andre","Felix","Nate","Diego","Caleb","Rohan","Simon","Ben"],
+               nb:["River","Sky","Avery","Rowan","Quinn","Sage","Ellis","Remy"]};
+const JOBS = ["Product designer","ER nurse","Data scientist","High school teacher","Line cook","Civil engineer","Public defender","Startup founder","Architect","Physical therapist","Musician","Grad student","Product manager","Veterinarian","Journalist","Pastry chef"];
+
+// The traits Juniper can ask about. sim = how compatible two values are (0..1).
+const ord3 = o => Object.fromEntries(o.map((a,i)=>[a,Object.fromEntries(o.map((b,j)=>[b,1-Math.abs(i-j)/2]))]));
+const DIMS = {
+  kids:   {q:"Kids someday?", hard:true, opts:{want:"Yes, I want kids",open:"Open to it",no:"Not for me"},
+           kw:{want:["yes","want","definitely","family","someday"],open:["maybe","open","unsure","not sure","depends"],no:["no","never","not for me","childfree","don't","dont","do not want","don't want","dont want"]},
+           sim:{want:{want:1,open:.6,no:0},open:{want:.6,open:1,no:.6},no:{want:0,open:.6,no:1}}},
+  faith:  {q:"How much does faith or spirituality shape your life?", opts:{core:"It's central",some:"A little",none:"Not at all"},
+           kw:{core:["central","religious","church","faith","pray","temple","mosque","synagogue"],some:["little","some","somewhat","spiritual","sometimes"],none:["not at all","no","none","atheist","agnostic","secular","not religious","not spiritual","not really","not much"]}},
+  energy: {q:"Friday night after a long week, you are...", opts:{home:"Home, recharging",mix:"Depends on the week",out:"Out with people"},
+           kw:{home:["home","recharge","couch","quiet","introvert","stay in"],mix:["depends","mix","both","either"],out:["out","bar","party","friends","social","extrovert"]}},
+  weekend:{q:"Pick a perfect Saturday.", opts:{outdoors:"Trailhead by 9am",culture:"Museum, then a long lunch",cozy:"Farmers market, cook dinner",night:"Late dinner, then dancing"},
+           kw:{outdoors:["hike","trail","outdoor","outdoors","climb","run","bike","nature"],culture:["museum","gallery","art","show","theater","books"],cozy:["cook","market","cozy","bake","garden"],night:["dance","dancing","club","late","concert"]},
+           sim:{outdoors:{outdoors:1,culture:.35,cozy:.55,night:.25},culture:{outdoors:.35,culture:1,cozy:.6,night:.5},cozy:{outdoors:.55,culture:.6,cozy:1,night:.25},night:{outdoors:.25,culture:.5,cozy:.25,night:1}}},
+  drive:  {q:"Where is work in your life right now?", opts:{all:"All in, building something",bal:"Ambitious, but evenings are mine",chill:"Work is work, life is elsewhere"},
+           kw:{all:["startup","founder","all in","grind","building","ambitious"],bal:["balance","balanced","evenings","both"],chill:["chill","just a job","work is work","relaxed"]}},
+  humor:  {q:"What makes you laugh?", opts:{dry:"Dry, deadpan",silly:"Silly, goofy bits",sharp:"Quick banter",warm:"Long, warm stories"},
+           kw:{dry:["dry","deadpan","sarcasm","sarcastic","irony"],silly:["silly","goofy","dumb","absurd","puns"],sharp:["banter","quick","witty","sharp","roast"],warm:["stories","story","warm","wholesome"]},
+           sim:{dry:{dry:1,silly:.4,sharp:.7,warm:.45},silly:{dry:.4,silly:1,sharp:.5,warm:.7},sharp:{dry:.7,silly:.5,sharp:1,warm:.4},warm:{dry:.45,silly:.7,sharp:.4,warm:1}}},
+  smoke:  {q:"Do you smoke?", hard:true, opts:{no:"No",some:"Socially",yes:"Yes"},
+           kw:{no:["no","never","don't","nope","don't smoke","dont smoke","do not smoke","not a smoker","non-smoker","nonsmoker"],some:["social","socially","sometimes","occasionally"],yes:["yes","smoke","daily"]}}
+};
+for (const d in DIMS) if (!DIMS[d].sim) DIMS[d].sim = ord3(Object.keys(DIMS[d].opts));
+const ADAPT = Object.keys(DIMS);
+const LABEL = {kids:"kids",faith:"faith",energy:"social energy",weekend:"weekends",drive:"work",humor:"humor",smoke:"smoking"};
+const sim = (d,a,b) => DIMS[d].sim[a][b];
+const PRIOR = 0.6;
+
+const POOL = [];
+for (let i=0;i<500;i++){
+  const gender = wpick(["w","m","nb"],[46,46,8]);
+  const seek = gender==="w" ? wpick(["m","any","w"],[80,12,8]) : gender==="m" ? wpick(["w","any","m"],[82,10,8]) : wpick(["any","w","m"],[70,15,15]);
+  const age = 23 + Math.floor(R()*18);
+  const traits = {}, pref = {}, weight = {};
+  for (const d of ADAPT){
+    const o = Object.keys(DIMS[d].opts);
+    traits[d] = d==="kids" ? wpick(o,[45,35,20]) : d==="smoke" ? wpick(o,[78,16,6]) : pick(o);
+    pref[d] = R()<.7 ? traits[d] : pick(o);   // most people want someone like them, not everyone
+    weight[d] = 1;
+  }
+  weight[pick(ADAPT)] = 2; weight[pick(ADAPT)] = 2;
+  const city = pick(CITIES);
+  POOL.push({ id:i, gender, seek, age, city, traits, pref, weight,
+    name: pick(NAMES[gender]) + " " + "ABCDEFGHJKLMNPRSTVW"[Math.floor(R()*19)] + ".",
+    amin: Math.max(21, age-3-Math.floor(R()*4)), amax: age+3+Math.floor(R()*5),
+    deal: { kids: traits.kids!=="open" && R()<.35, smoke: traits.smoke==="no" && R()<.5 },
+    job: pick(JOBS), hood: pick(HOODS[city]) });
+}
+
+// ---------- matching ----------
+const wants = (seek,g) => seek==="any" || seek===g;
+function dealOK(c,u){
+  const k = u.traits.kids, s = u.traits.smoke;
+  if (k && sim("kids",k,c.traits.kids)===0 && (u.deal.kids || c.deal.kids)) return false;
+  if (u.deal.smoke && c.traits.smoke!=="no") return false;
+  if (s && c.deal.smoke && s!=="no") return false;
+  return true;
+}
+const STAGES = [
+  ["In your city",       (c,u)=> !u.city || c.city===u.city],
+  ["Mutual interest",    (c,u)=> (!u.seek || wants(u.seek,c.gender)) && (!u.gender || wants(c.seek,u.gender))],
+  ["Ages fit both ways", (c,u)=> !u.age || (u.age>=c.amin && u.age<=c.amax && Math.abs(c.age-u.age)<=5)],
+  ["No dealbreakers",    dealOK]
+];
+function score(c,u){
+  let a=0, aw=0, b=0, bw=0;
+  for (const d of ADAPT){
+    const t = u.traits[d], uw = u.weight[d]||1;
+    if (t){ a += uw*sim(d,t,c.traits[d]); aw += uw; b += c.weight[d]*sim(d,c.pref[d],t); }
+    else  { a += PRIOR; aw += 1; b += c.weight[d]*PRIOR; }
+    bw += c.weight[d];
+  }
+  const ageFit = u.age ? 1 - Math.abs(c.age-u.age)/10 : .8;
+  a = .9*a/aw + .1*ageFit; b = .9*b/bw + .1*ageFit;
+  return { a, b, m: Math.sqrt(a*b) };
+}
+function ranked(u){
+  return POOL.filter(c => !excluded.has(c.id) && STAGES.every(s=>s[1](c,u)))
+             .map(c => ({c, ...score(c,u)}))
+             .sort((x,y)=> y.m-x.m || x.c.id-y.c.id);
+}
+// Pick the unasked trait whose answer would reshuffle the current top 5 the most.
+function nextQuestion(){
+  const base = ranked(you).slice(0,5).map(r=>r.c.id);
+  let best = null;
+  for (const d of ADAPT){
+    if (you.traits[d]) continue;
+    const opts = Object.keys(DIMS[d].opts);
+    let moved = 0;
+    for (const o of opts){
+      const trial = {...you, traits:{...you.traits,[d]:o}};
+      const top = ranked(trial).slice(0,5).map(r=>r.c.id);
+      moved += base.filter(id=>!top.includes(id)).length;
+    }
+    const avg = moved/opts.length;
+    if (!best || avg > best.avg + 1e-9) best = {d, avg};
+  }
+  return best;
+}
+
+// ---------- state ----------
+let you, excluded, stage, bi, cur, star, prevRank, current, findReady, gen = 0;  // gen invalidates pending timers on Start over
+const BASICS = [
+  {k:"name",   q:"Hi, I'm Juniper. I'll be your matchmaker for the next few minutes. What should I call you?", opts:{Alex:"Alex",Sam:"Sam",Jess:"Jess"}},
+  {k:"city",   q:"Which city are you dating in?", opts:Object.fromEntries(CITIES.map(c=>[c,c]))},
+  {k:"gender", q:"How do you identify?", opts:{w:"Woman",m:"Man",nb:"Nonbinary"}},
+  {k:"seek",   q:"Who would you like to meet?", opts:{w:"Women",m:"Men",any:"Everyone"}},
+  {k:"age",    q:"And your age? (I'll look about five years either way.)", opts:{25:"25",28:"28",31:"31",34:"34",37:"37"}}
+];
+const ACKS = ["Got it.","Noted.","Love that.","Good to know.","Helpful.","That tells me a lot."];
+
+function reset(){
+  gen++;
+  you = {traits:{}, weight:{}, deal:{}};
+  excluded = new Set(); stage = "basics"; bi = 0; cur = null; star = false; prevRank = {}; current = null; findReady = false;
+  $("#chat").innerHTML = ""; $("#match").innerHTML = ""; $("#find").disabled = true;
+  render(); ask();
+}
+
+// ---------- chat ----------
+function say(text, who="mm", cls){
+  const el = document.createElement("div");
+  el.className = cls || "msg " + who; el.innerHTML = text;
+  $("#chat").appendChild(el); $("#chat").scrollTop = 1e9;
+}
+function chips(opts, starLabel){
+  const box = $("#chips"); box.innerHTML = "";
+  for (const [k,label] of Object.entries(opts)){
+    const b = document.createElement("button"); b.className = "chip"; b.textContent = label;
+    b.onclick = () => answer(k, label); box.appendChild(b);
+  }
+  if (starLabel){
+    const s = document.createElement("button"); s.className = "chip star" + (star?" on":""); s.textContent = "\u2605 " + starLabel;
+    s.title = "Toggle before answering"; s.onclick = () => { star = !star; s.classList.toggle("on", star); };
+    box.appendChild(s);
+  }
+}
+function ask(){
+  star = false;
+  if (stage === "basics"){ const B = BASICS[bi]; say(esc(B.q)); chips(B.opts); return; }
+  if (stage !== "adaptive") return;
+  const nq = nextQuestion();
+  if (!nq){ say("That's everything I wanted to ask. Let me find your person."); chips({}); const g = gen; setTimeout(()=>{ if (g===gen && stage==="adaptive") propose(); }, 500); return; }
+  cur = nq.d;
+  say(esc(DIMS[cur].q));
+  const left = ADAPT.filter(d=>!you.traits[d]).length;
+  say(nq.avg >= .05
+      ? `Why this question: depending on your answer, <b>${nq.avg.toFixed(1)} of your top 5</b> would change. Picked over ${left-1} other${left===2?"":"s"}.`
+      : `Why this question: nothing left would change your top 5 much, so this one is just for confidence.`, "", "why");
+  chips(DIMS[cur].opts, DIMS[cur].hard ? (cur==="smoke" ? "Dealbreaker: no smokers" : "Dealbreaker") : "This matters a lot");
+}
+function parse(text){
+  const t = text.toLowerCase().trim();
+  if (stage === "basics"){
+    const k = BASICS[bi].k;
+    if (k==="name"){ const n = text.trim().replace(/^(hi|hey|hello)\b[,!.\s]*/i,"").replace(/^(i'm|i am|im|my name is|call me|it's|its|this is)\s+/i,"").split(/\s+/)[0].replace(/[^\p{L}'-]/gu,""); return n ? [n.charAt(0).toUpperCase()+n.slice(1), n] : null; }
+    if (k==="age"){ const n = parseInt(t,10); return n>=21 && n<=70 ? [n, String(n)] : null; }
+    const al = {city:{"New York":["new york","nyc","ny","brooklyn","manhattan"],"San Francisco":["san francisco","sf","bay"],"Los Angeles":["los angeles","la"],"Chicago":["chicago","chi"],"Austin":["austin","atx"]},
+                gender:{w:["woman","female","f"],m:["man","male","m"],nb:["nonbinary","non-binary","nb","enby"]},
+                seek:{w:["women","woman","girls"],m:["men","man","guys"],any:["everyone","anyone","both","all","either","men and women","women and men"]}}[k];
+    return best(t, al, BASICS[bi].opts);
+  }
+  const r = best(t, DIMS[cur].kw, DIMS[cur].opts);
+  if (r && /\b(must|really|crucial|important|dealbreaker|deal breaker|non-negotiable|absolutely)\b/.test(t)) star = true;
+  return r;
+}
+function best(t, kw, opts){
+  let win = null, len = 0;
+  for (const [k,words] of Object.entries(kw)){
+    for (const w of [...words, opts[k].toLowerCase()]){
+      if (new RegExp("(^|[^a-z'])" + w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&") + "($|[^a-z'])").test(t) && w.length > len){ win = k; len = w.length; }
+    }
+  }
+  return win ? [win, opts[win]] : null;
+}
+function answer(key, label, typed){
+  say(esc(typed || label), "me");
+  const before = ranked(you);
+  const beforeTop = before.slice(0,5).map(r=>r.c.id);
+  if (stage === "basics"){
+    const k = BASICS[bi].k;
+    you[k] = k==="age" ? Number(key) : key;
+    bi++;
+    if (bi >= BASICS.length){
+      stage = "adaptive";
+      const n = ranked(you).length;
+      say(`Thanks, ${esc(you.name)}. ${n} members in ${esc(you.city)} clear the basics on both sides. Instead of a fixed quiz, I'll only ask what actually changes who you'd meet.`);
+      findReady = true; $("#find").disabled = false;
+    }
+  } else {
+    you.traits[cur] = key;
+    if (star){ if (DIMS[cur].hard) you.deal[cur] = true; else you.weight[cur] = 2; }
+    const after = ranked(you), top = after.slice(0,5).map(r=>r.c.id);
+    const changed = beforeTop.filter(id=>!top.includes(id)).length;
+    const tag = star ? (DIMS[cur].hard ? " Marked as a dealbreaker." : " Weighted double.") : "";
+    say(`${pick(ACKS)}${tag} ` + (after.length !== before.length
+        ? `That took you from ${before.length} to ${after.length} people in play.`
+        : changed ? `Still ${after.length} in play, but ${changed} of your top 5 changed.` : `Your top 5 held steady.`));
+  }
+  render(); ask();
+}
+$("#say").onsubmit = e => {
+  e.preventDefault();
+  const v = $("#txt").value; if (!v.trim()) return;
+  if (stage !== "basics" && stage !== "adaptive"){ $("#txt").value = ""; say(esc(v),"me"); say("I've made my pick for now. Check the card on the right, or start over."); return; }
+  const r = parse(v);
+  if (!r){ say(esc(v),"me"); say("I didn't quite catch that. Tap one of the options or say it another way."); $("#txt").value = ""; return; }
+  $("#txt").value = ""; answer(r[0], r[1], v);
+};
+
+// ---------- right panel ----------
+function render(){
+  $("#progress").textContent = `${ADAPT.filter(d=>you.traits[d]).length} / 7 traits`;
+  // funnel
+  let pool = POOL.filter(c=>!excluded.has(c.id));
+  const counts = [pool.length];
+  for (const [,f] of STAGES){ pool = pool.filter(c=>f(c,you)); counts.push(pool.length); }
+  const labels = ["Members", ...STAGES.map(s=>s[0])];
+  const old = [...document.querySelectorAll(".stage b")].map(b=>b.textContent);
+  $("#funnel").innerHTML = counts.map((n,i)=>`<div class="stage${i===4?" last":""}${old[i]!==undefined && +old[i]!==n?" flash":""}"><b>${n}</b><span>${labels[i]}</span></div>`).join("");
+  setTimeout(()=>document.querySelectorAll(".stage.flash").forEach(s=>s.classList.remove("flash")), 700);
+  $("#poolnote").textContent = excluded.size ? `${excluded.size} already passed` : "500 synthetic people";
+  // shortlist
+  const list = ranked(you).slice(0,6);
+  if (!list.length){ $("#short").innerHTML = `<div class="empty">No one clears every filter on both sides. Try a different answer or start over.</div>`; return; }
+  const rows = list.map((r,i)=>{
+    const p = prevRank[r.c.id];
+    const dl = p===undefined ? `<span class="new">new</span>` : p>i ? `<span class="up">\u25B2${p-i}</span>` : p<i ? `<span class="down">\u25BC${i-p}</span>` : "";
+    return `<tr><td class="rk">${i+1}</td><td class="nm">${esc(r.c.name)}, ${r.c.age}<small>${esc(r.c.job)} \u00B7 ${esc(r.c.hood)}</small></td>
+      <td class="bars"><div class="bar a"><i style="width:${r.a*100}%"></i></div><div class="bar b"><i style="width:${r.b*100}%"></i></div></td>
+      <td class="pct">${Math.round(r.m*100)}%</td><td class="dl">${dl}</td></tr>`;
+  }).join("");
+  $("#short").innerHTML = `<table>${rows}</table>`;
+  prevRank = {}; ranked(you).slice(0,30).forEach((r,i)=>prevRank[r.c.id]=i);
+}
+
+// ---------- the pick, human review, double opt-in ----------
+const LINES = {outdoors:"Usually somewhere with a trail map.",culture:"Has opinions about the new wing at the museum.",cozy:"Will feed you if you stay long enough.",night:"Knows which places are still open at 1am."};
+const DATES = {outdoors:"an easy Saturday morning hike, coffee after",culture:"a gallery walk and a late lunch",cozy:"the Sunday farmers market, then cooking together",night:"dinner at 8, then wherever the night goes"};
+function first(name){ return name.split(" ")[0]; }
+function propose(){
+  stage = "match"; chips({}); $("#find").disabled = true;
+  const list = ranked(you);
+  if (!list.length){ say("No one left who clears both sides' filters. Loosening a dealbreaker is the fastest fix."); $("#match").innerHTML = ""; return; }
+  const r = list[0], c = r.c, f = first(c.name), runner = list[1];
+  current = r;
+  const known = ADAPT.filter(d=>you.traits[d]);
+  const pros = known.map(d=>({d, s:sim(d,you.traits[d],c.traits[d]) + sim(d,c.pref[d],you.traits[d])})).sort((x,y)=>y.s-x.s);
+  const why = pros.filter(p=>p.s>=1.6 && you.traits[p.d]===c.traits[p.d]).slice(0,3).map(p=>`<li class="plus">${esc(DIMS[p.d].q.replace(/\?|\.\.\.|\.$/g,""))}: you both said <b>${esc(DIMS[p.d].opts[c.traits[p.d]])}</b></li>`);
+  const weak = pros.length ? pros[pros.length-1] : null;
+  if (weak && weak.s < 1.2) why.push(`<li class="minus">Gap: ${esc(DIMS[weak.d].opts[you.traits[weak.d]])} (you) vs ${esc(DIMS[weak.d].opts[c.traits[weak.d]])} (${esc(f)})</li>`);
+  if (!why.length) why.push(`<li class="plus">Few answers yet, so this leans on age fit and their preferences being broad.</li>`);
+  const flags = [];
+  const unk = ADAPT.filter(d=>!you.traits[d]);
+  flags.push(unk.length <= 2 ? `<li class="ok">Confidence: ${7-unk.length} of 7 traits known.</li>`
+                             : `<li class="warn">Low confidence: still guessing on ${unk.map(d=>LABEL[d]).join(", ")}.</li>`);
+  const gap = r.a - r.b;
+  flags.push(Math.abs(gap) < .1 ? `<li class="ok">Balanced: both directions within ${Math.round(Math.abs(gap)*100)} points.</li>`
+    : `<li class="warn">One-sided: ${gap>0 ? `you'd likely be keener on ${esc(f)} than the reverse` : `${esc(f)} would likely be keener than you`} (${Math.round(Math.abs(gap)*100)} pts).</li>`);
+  if (runner) flags.push(runner.m > r.m - .015 ? `<li class="warn">Close call with ${esc(runner.c.name)} (${Math.round(runner.m*100)}%). Reviewer's judgment matters here.</li>`
+                                               : `<li class="ok">Clear lead over the runner-up (${Math.round((r.m-runner.m)*100)} pts).</li>`);
+  $("#match").innerHTML = `<h4 style="margin-top:4px">This week's pick</h4><div class="mcard">
+    <div class="mhead"><div class="avatar">${esc(c.name[0])}</div><div><b>${esc(c.name)}, ${c.age}</b><div class="sub">${esc(c.job)} \u00B7 ${esc(c.hood)}, ${esc(c.city)}</div></div><div class="big">${Math.round(r.m*100)}%</div></div>
+    <p class="bio">${esc(LINES[c.traits.weekend])} Laughs at ${esc(DIMS.humor.opts[c.traits.humor].toLowerCase())}.</p>
+    <div class="dir"><span>${esc(f)} fits you</span><div class="bar a"><i style="width:${r.a*100}%"></i></div><b>${Math.round(r.a*100)}%</b></div>
+    <div class="dir"><span>You fit ${esc(f)}</span><div class="bar b"><i style="width:${r.b*100}%"></i></div><b>${Math.round(r.b*100)}%</b></div>
+    <h4>Why this pairing</h4><ul class="l">${why.join("")}</ul>
+    <h4>Matchmaker review (human)</h4><ul class="l">${flags.join("")}</ul>
+    <div class="actions"><button class="primary" id="approve">Approve intro</button><button class="ghost" id="veto">Veto, next pick</button></div>
+    <div id="outcome"></div></div>`;
+  say(`I'd set you up with <b>${esc(c.name)}</b>. A human matchmaker reviews every pick before an intro goes out, so it's on the right for approval.`);
+  $("#approve").onclick = approve;
+  $("#veto").onclick = () => { say(`Reviewer vetoed ${esc(c.name)}. Pulling the next best person.`); excluded.add(c.id); render(); propose(); };
+}
+function approve(){
+  const r = current, c = r.c, f = first(c.name);
+  $("#approve").disabled = true; $("#veto").disabled = true;
+  const out = $("#outcome");
+  out.className = "outcome wait"; out.textContent = `Intro sent to ${f}. Waiting for them to opt in...`;
+  const p = Math.min(.95, Math.max(.1, (r.b - .45) * 2.2));
+  const g = gen;
+  setTimeout(()=>{
+    if (g !== gen || current !== r) return;
+    if (Math.random() < p){
+      const shared = c.traits.weekend === you.traits.weekend ? c.traits.weekend : (you.traits.weekend || c.traits.weekend);
+      out.className = "outcome yes";
+      out.innerHTML = `<b>${esc(f)} said yes.</b> (simulated, chance was ${Math.round(p*100)}%)
+        <div class="intro">"${esc(you.name)}, meet ${esc(f)}. You both said yes, and I think you'll get along. My suggestion: ${DATES[shared]}, this Thursday or Saturday. Tell me how it goes."</div>
+        <button class="ghost" id="again">Start over</button>`;
+      $("#again").onclick = reset;
+      say(`Good news: ${esc(f)} opted in too. I sent you both an intro.`);
+    } else {
+      const known = ADAPT.filter(d=>you.traits[d]);
+      const hes = known.map(d=>({d,s:sim(d,c.pref[d],you.traits[d])})).sort((x,y)=>x.s-y.s)[0];
+      out.className = "outcome no";
+      out.innerHTML = `<b>${esc(f)} passed this time</b> (simulated, chance of yes was ${Math.round(p*100)}%).` +
+        (hes && hes.s < 1 ? ` Likely reason: they're hoping for <b>${esc(DIMS[hes.d].opts[c.pref[hes.d]].toLowerCase())}</b> on "${esc(DIMS[hes.d].q)}"` : "") +
+        `<div class="actions"><button class="primary" id="next">Next pick</button></div>`;
+      $("#next").onclick = () => { excluded.add(c.id); render(); propose(); };
+      say(`${esc(f)} passed. No hard feelings, that's what the double opt-in is for. Want the next pick?`);
+    }
+  }, 1400);
+}
+
+$("#find").onclick = () => { if (findReady && stage === "adaptive"){ say("Find my person", "me"); propose(); } };
+$("#reset").onclick = reset;
+reset();
+</script>
+</body>
+</html>
