@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stream Matcher - permit-aware lead finder for hazardous waste (toy demo)</title>
+<style>
+  :root {
+    --bg: #f5f3ee; --panel: #ffffff; --ink: #1c2220; --muted: #6b726f; --line: #e2ded5;
+    --accent: #a8481f; --fit: #2f7a4b; --fitbg: #e5f2ea; --warn: #9a6a00; --warnbg: #fbf1d8;
+    --bad: #a3322a; --badbg: #f8e3e1; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { padding: 22px 28px 10px; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); max-width: 720px; margin-top: 4px; }
+  .kpis { display: flex; gap: 10px; flex-wrap: wrap; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 120px; }
+  .kpi b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .kpi small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  main { display: grid; grid-template-columns: 300px 1fr 360px; gap: 14px; padding: 10px 28px 18px; align-items: start; }
+  @media (max-width: 1180px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card + .card { margin-top: 14px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 0 0 10px; }
+  .fac { border-top: 1px solid var(--line); padding: 10px 0; }
+  .fac:first-of-type { border-top: 0; padding-top: 0; }
+  .fac-name { font-weight: 600; display: flex; justify-content: space-between; }
+  .meth { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .chip { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); background: #faf9f6; color: #9aa09d; cursor: pointer; user-select: none; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .chip:hover { border-color: var(--accent); }
+  .cap { height: 6px; background: #eeebe4; border-radius: 3px; margin-top: 8px; overflow: hidden; display: flex; }
+  .cap i { display: block; height: 100%; }
+  .cap .u { background: #b9b4a8; } .cap .w { background: var(--accent); }
+  .capt { font-size: 11px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  label.ctl { display: block; margin: 8px 0; font-size: 13px; }
+  label.ctl output { float: right; font-family: var(--mono); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+  td { padding: 7px 8px; border-bottom: 1px solid #f0ede6; vertical-align: top; font-variant-numeric: tabular-nums; }
+  tr.row { cursor: pointer; } tr.row:hover td { background: #faf8f3; } tr.sel td { background: #f3ece4 !important; }
+  td.num, th.num { text-align: right; }
+  .gen { font-weight: 600; } .desc { color: var(--muted); font-size: 12px; }
+  .code { font-family: var(--mono); font-size: 11px; padding: 1px 4px; border-radius: 3px; background: #f0eee8; margin-right: 3px; display: inline-block; }
+  .code.miss { background: var(--badbg); color: var(--bad); text-decoration: line-through; }
+  .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+  .tag.fit { background: var(--fitbg); color: var(--fit); } .tag.partial { background: var(--warnbg); color: var(--warn); } .tag.nofit { background: var(--badbg); color: var(--bad); }
+  .tag.pipe { background: #ece6f5; color: #5b3f8c; }
+  .why { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 10px; flex-wrap: wrap; }
+  .toolbar label { font-size: 13px; color: var(--muted); }
+  svg { width: 100%; height: auto; display: block; background: #fbfaf7; border: 1px solid var(--line); border-radius: 8px; }
+  .matrix td, .matrix th { padding: 4px 6px; text-align: center; font-size: 12px; cursor: default; }
+  .matrix td:first-child, .matrix th:first-child { text-align: left; }
+  .ok { color: var(--fit); font-weight: 700; } .no { color: var(--bad); font-weight: 700; }
+  .best { background: var(--fitbg); }
+  .econ { display: grid; grid-template-columns: 1fr auto auto; gap: 3px 12px; font-size: 13px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .econ .h { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+  .econ .t { border-top: 1px solid var(--line); padding-top: 3px; font-weight: 600; }
+  button { font: inherit; border: 1px solid var(--ink); background: var(--ink); color: #fff; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--ink); }
+  button:disabled { opacity: .4; cursor: default; }
+  .pipe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 28px 18px; }
+  @media (max-width: 900px) { .pipe { grid-template-columns: 1fr 1fr; } }
+  .lane { background: #efece5; border-radius: 10px; padding: 10px; min-height: 90px; }
+  .lane h3 { margin: 0 0 8px; font-size: 12px; display: flex; justify-content: space-between; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .pc { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; margin-bottom: 6px; font-size: 12.5px; cursor: pointer; }
+  .pc:hover { border-color: var(--accent); }
+  .pc .stale { color: var(--bad); font-size: 11px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .log { font-family: var(--mono); font-size: 11.5px; color: var(--muted); max-height: 110px; overflow: auto; margin-top: 8px; white-space: pre-wrap; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 16px 28px 28px; border-top: 1px solid var(--line); margin: 0 28px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Stream Matcher <span>/</span> permit-aware lead finder</h1>
+    <div class="sub">A toy for a hazardous waste disposal operator: scan generator waste streams (synthetic, manifest-style records), check every waste code against each of your facilities' permits, treatment method and spare capacity, then rank who you can actually win on landed cost. Click a permit code to add or drop it and watch the list re-rank.</div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>Your facilities - click codes to edit permits</h2>
+      <div id="facs"></div>
+    </div>
+    <div class="card">
+      <h2>Commercial levers</h2>
+      <label class="ctl">Price vs market rate <output id="adjOut"></output>
+        <input type="range" id="adj" min="-20" max="20" step="1" value="0"></label>
+      <label class="ctl">Freight, $ per ton-mile <output id="frOut"></output>
+        <input type="range" id="fr" min="0.08" max="0.45" step="0.01" value="0.22"></label>
+      <div class="hint">Win odds come from the generator's landed-cost saving (disposal price + freight) versus its current receiving facility. Incumbency is sticky: at zero saving the odds are about 29%.</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <h2 style="margin:0">Opportunities <span id="count" class="hint"></span></h2>
+      <label><input type="checkbox" id="onlyFit"> only streams you can take today</label>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Generator / stream</th><th>Codes</th><th class="num">Tons/yr</th><th>Fit</th>
+        <th class="num">Saving</th><th class="num">Win</th><th class="num">Exp. $/yr</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Map (synthetic region, miles)</h2>
+      <svg id="map" viewBox="0 0 400 260" aria-label="Map of facilities and generators"></svg>
+      <div class="hint" style="margin-top:6px">Filled squares: your facilities. Hollow: competitors. Dots: generators (green fit, amber partial, red no fit). Dashed line: where the stream goes today.</div>
+    </div>
+    <div class="card" id="detail"><div class="hint">Select a stream to see the permit check and quote math.</div></div>
+  </section>
+</main>
+
+<div class="pipe" id="pipe"></div>
+<div style="padding:0 28px 14px"><div class="card"><h2>Activity</h2><div class="log" id="log">Ready. 18 synthetic streams loaded.</div></div></div>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Colmez. Not affiliated with Colmez. All generators, facilities, prices and tonnages are made up.</footer>
+
+<script>
+// ---------- Synthetic reference data ----------
+const CODES = {
+  D001: 'Ignitable', D002: 'Corrosive', D003: 'Reactive', D007: 'Chromium', D008: 'Lead',
+  F001: 'Halogenated degreasing solvent', F002: 'Halogenated solvent', F003: 'Non-halogenated solvent',
+  F005: 'Non-halogenated solvent (toluene, MEK)', F006: 'Electroplating sludge', K061: 'EAF dust',
+  P081: 'Acute hazardous (lab pack)', U154: 'Methanol', U220: 'Toluene'
+};
+const METHODS = {
+  H040: { name: 'Incineration', rate: 950 },
+  H061: { name: 'Fuel blending', rate: 380 },
+  H111: { name: 'Stabilization + landfill', rate: 260 },
+  H121: { name: 'Neutralization', rate: 300 }
+};
+const FACS = [
+  { id: 'F1', name: 'Ridgeway Thermal', x: 120, y: 95, method: 'H040', cap: 6000, used: 4300,
+    permits: new Set(['D001', 'F001', 'F002', 'F003', 'F005', 'U154', 'U220', 'P081']) },
+  { id: 'F2', name: 'Lakeside Blend Terminal', x: 300, y: 70, method: 'H061', cap: 9000, used: 6900,
+    permits: new Set(['D001', 'F003', 'F005', 'U154', 'U220']) },
+  { id: 'F3', name: 'Mesa Stabilization Cell', x: 235, y: 205, method: 'H111', cap: 15000, used: 11200,
+    permits: new Set(['D002', 'D007', 'D008', 'K061', 'F006']) }
+];
+const COMP = {
+  C1: { name: 'Competitor A (thermal)', x: 22, y: 40, factor: 1.08 },
+  C2: { name: 'Competitor B (landfill)', x: 388, y: 245, factor: 0.95 },
+  C3: { name: 'Competitor C (blending)', x: 45, y: 232, factor: 1.0 }
+};
+// methods = acceptable management methods for the stream, first one = what the incumbent does today
+const STREAMS = [
+  { id: 1, gen: 'Halvorsen Coatings', desc: 'Spent paint thinner', x: 160, y: 140, codes: ['F003', 'F005', 'D001'], methods: ['H061', 'H040'], tons: 340, inc: 'C3' },
+  { id: 2, gen: 'Brightwater Pharma', desc: 'Off-spec process solvents', x: 255, y: 120, codes: ['U154', 'F003', 'D001'], methods: ['H040', 'H061'], tons: 120, inc: 'C1' },
+  { id: 3, gen: 'Kestrel Data Campus', desc: 'UPS battery acid sludge', x: 290, y: 170, codes: ['D002', 'D008'], methods: ['H111', 'H121'], tons: 60, inc: 'C2' },
+  { id: 4, gen: 'Ironbend Steel', desc: 'Electric arc furnace dust', x: 180, y: 235, codes: ['K061'], methods: ['H111'], tons: 2400, inc: 'C2' },
+  { id: 5, gen: 'Copperline Plating', desc: 'Chrome plating sludge', x: 140, y: 200, codes: ['F006', 'D007'], methods: ['H111'], tons: 520, inc: 'C2' },
+  { id: 6, gen: 'Ardent Aerospace', desc: 'Vapor degreaser bottoms', x: 85, y: 130, codes: ['F001', 'F002'], methods: ['H040'], tons: 85, inc: 'C1' },
+  { id: 7, gen: 'Ridgeline Labs', desc: 'Mixed lab packs', x: 210, y: 55, codes: ['P081', 'U220', 'D001', 'D003'], methods: ['H040'], tons: 22, inc: 'C1' },
+  { id: 8, gen: 'Sable Ordnance Depot', desc: 'Reactive propellant scrap', x: 345, y: 120, codes: ['D003'], methods: ['H040'], tons: 15, inc: 'C1' },
+  { id: 9, gen: 'Granite Printworks', desc: 'Press wash solvent', x: 330, y: 35, codes: ['F005', 'D001'], methods: ['H061'], tons: 210, inc: 'C3' },
+  { id: 10, gen: 'Northgate Battery Recycling', desc: 'Acid neutralization sludge', x: 365, y: 195, codes: ['D002', 'D008'], methods: ['H111', 'H121'], tons: 900, inc: 'C2' },
+  { id: 11, gen: 'Tidewater Chem Works', desc: 'Mixed halogenated solvents', x: 60, y: 70, codes: ['F002', 'F003', 'F005', 'D001'], methods: ['H040'], tons: 410, inc: 'C1' },
+  { id: 12, gen: 'Mill Creek Foundry', desc: 'Lead-bearing foundry sand', x: 270, y: 240, codes: ['D008'], methods: ['H111'], tons: 1800, inc: 'C2' },
+  { id: 13, gen: 'Cobalt Ridge Pharma', desc: 'Toluene wash', x: 210, y: 160, codes: ['U220', 'D001'], methods: ['H061', 'H040'], tons: 160, inc: 'C3' },
+  { id: 14, gen: 'Pinecrest Auto Body', desc: 'Gun wash with chromate primer', x: 105, y: 180, codes: ['F003', 'F005', 'D001', 'D007'], methods: ['H061', 'H040'], tons: 95, inc: 'C3' },
+  { id: 15, gen: 'Harbor Point Shipyard', desc: 'Spent blast grit', x: 330, y: 230, codes: ['D008', 'D007'], methods: ['H111'], tons: 700, inc: 'C2' },
+  { id: 16, gen: 'Valence Semiconductor', desc: 'Spent etch acids', x: 240, y: 90, codes: ['D002'], methods: ['H121'], tons: 300, inc: 'C2' },
+  { id: 17, gen: 'Summit Medical Devices', desc: 'Degreasing rags and solvent', x: 150, y: 40, codes: ['F001', 'D001'], methods: ['H040'], tons: 40, inc: 'C1' },
+  { id: 18, gen: 'Lowell Coil Coating', desc: 'Off-spec MEK and toluene', x: 375, y: 95, codes: ['F005', 'U220', 'D001'], methods: ['H061', 'H040'], tons: 480, inc: 'C3' }
+];
+const STAGES = ['Identified', 'Profile requested', 'Quoted', 'Won'];
+const STAGE_P = [0.1, 0.25, 0.5, 1];
+
+const state = { adj: 0, freight: 0.22, onlyFit: false, sel: null, pipe: {} }; // pipe[id] = {stage, fac}
+
+// ---------- Core engine ----------
+const roadMiles = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * 1.25;
+const winProb = s => 0.08 + 0.84 / (1 + Math.exp(-14 * (s - 0.08)));
+const money = n => '$' + Math.round(n).toLocaleString();
+const pct = n => (n >= 0 ? '+' : '') + (n * 100).toFixed(1) + '%';
+
+function committed(fac, exceptId) {
+  let t = 0;
+  for (const s of STREAMS) {
+    const p = state.pipe[s.id];
+    if (p && p.stage === 3 && p.fac === fac.id && s.id !== exceptId) t += s.tons;
+  }
+  return t;
+}
+
+function evaluate(s) {
+  const c = COMP[s.inc];
+  const incPrice = METHODS[s.methods[0]].rate * c.factor;
+  const incMiles = roadMiles(s, c);
+  const incLanded = incPrice + state.freight * incMiles;
+  const options = FACS.map(f => {
+    const missing = s.codes.filter(code => !f.permits.has(code));
+    const methodOk = s.methods.includes(f.method);
+    const remaining = f.cap - f.used - committed(f, s.id);
+    const capOk = remaining >= s.tons;
+    const miles = roadMiles(s, f);
+    const price = METHODS[f.method].rate * (1 + state.adj / 100);
+    const landed = price + state.freight * miles;
+    const saving = (incLanded - landed) / incLanded;
+    const p = winProb(saving);
+    const ok = !missing.length && methodOk && capOk;
+    const gap = missing.length + (methodOk ? 0 : 3) + (capOk ? 0 : 1);
+    return { f, missing, methodOk, capOk, remaining, miles, price, landed, saving, p, ev: s.tons * price * p, ok, gap };
+  });
+  const fits = options.filter(o => o.ok).sort((a, b) => b.ev - a.ev);
+  const nearest = options.slice().sort((a, b) => a.gap - b.gap || a.miles - b.miles)[0];
+  let status, why;
+  if (fits.length) { status = 'fit'; why = 'Best: ' + fits[0].f.name; }
+  else if (nearest.methodOk) {
+    status = 'partial';
+    const bits = [];
+    if (nearest.missing.length) bits.push('permit lacks ' + nearest.missing.join(', '));
+    if (!nearest.capOk) bits.push('only ' + Math.max(0, nearest.remaining).toLocaleString() + ' t/yr free');
+    why = nearest.f.name + ': ' + bits.join('; ');
+  } else {
+    status = 'nofit';
+    why = 'No facility runs ' + s.methods.map(m => m + ' ' + METHODS[m].name.toLowerCase()).join(' or ');
+  }
+  return { s, inc: { c, price: incPrice, miles: incMiles, landed: incLanded }, options, best: fits[0] || null, nearest, status, why };
+}
+
+// ---------- Rendering ----------
+const $ = id => document.getElementById(id);
+function log(msg) {
+  const el = $('log');
+  const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  el.textContent = t + '  ' + msg + '\n' + el.textContent;
+}
+
+function renderFacs() {
+  $('facs').innerHTML = FACS.map(f => {
+    const won = committed(f, -1);
+    const usedPct = f.used / f.cap * 100, wonPct = won / f.cap * 100;
+    const chips = Object.keys(CODES).map(c =>
+      `<span class="chip ${f.permits.has(c) ? 'on' : ''}" data-fac="${f.id}" data-code="${c}" title="${CODES[c]}">${c}</span>`).join('');
+    return `<div class="fac">
+      <div class="fac-name">${f.name}<span class="meth">${f.method} ${METHODS[f.method].name}</span></div>
+      <div class="chips">${chips}</div>
+      <div class="cap"><i class="u" style="width:${usedPct}%"></i><i class="w" style="width:${wonPct}%"></i></div>
+      <div class="capt">${(f.used + won).toLocaleString()} / ${f.cap.toLocaleString()} t/yr booked (${won.toLocaleString()} won here), ${(f.cap - f.used - won).toLocaleString()} free</div>
+    </div>`;
+  }).join('');
+}
+
+function renderRows(evals) {
+  const order = { fit: 0, partial: 1, nofit: 2 };
+  const list = evals.filter(e => !state.onlyFit || e.status === 'fit')
+    .sort((a, b) => order[a.status] - order[b.status] || (b.best ? b.best.ev : 0) - (a.best ? a.best.ev : 0) || b.s.tons - a.s.tons);
+  $('count').textContent = `${list.length} shown, ranked by expected revenue`;
+  $('rows').innerHTML = list.map(e => {
+    const s = e.s, b = e.best, ref = b || e.nearest;
+    const codes = s.codes.map(c => `<span class="code ${!b && ref.missing.includes(c) ? 'miss' : ''}" title="${CODES[c]}">${c}</span>`).join('');
+    const p = state.pipe[s.id];
+    const label = { fit: 'Fit', partial: 'Partial', nofit: 'No fit' }[e.status];
+    return `<tr class="row ${state.sel === s.id ? 'sel' : ''}" data-id="${s.id}">
+      <td><div class="gen">${s.gen}</div><div class="desc">${s.desc}</div></td>
+      <td>${codes}</td>
+      <td class="num">${s.tons.toLocaleString()}</td>
+      <td><span class="tag ${e.status}">${label}</span> ${p ? `<span class="tag pipe">${STAGES[p.stage]}</span>` : ''}<div class="why">${e.why}</div></td>
+      <td class="num" style="color:${b ? (b.saving >= 0 ? 'var(--fit)' : 'var(--bad)') : 'var(--muted)'}">${b ? pct(b.saving) : '-'}</td>
+      <td class="num">${b ? Math.round(b.p * 100) + '%' : '-'}</td>
+      <td class="num"><b>${b ? money(b.ev) : '-'}</b></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderMap(evals) {
+  const col = { fit: '#2f7a4b', partial: '#c79400', nofit: '#a3322a' };
+  let h = '';
+  for (let i = 40; i < 400; i += 40) h += `<line x1="${i}" y1="0" x2="${i}" y2="260" stroke="#eeebe4"/>`;
+  for (let i = 40; i < 260; i += 40) h += `<line x1="0" y1="${i}" x2="400" y2="${i}" stroke="#eeebe4"/>`;
+  const sel = evals.find(e => e.s.id === state.sel);
+  if (sel) {
+    const c = sel.inc.c;
+    h += `<line x1="${sel.s.x}" y1="${sel.s.y}" x2="${c.x}" y2="${c.y}" stroke="#8a8f8c" stroke-dasharray="4 3" stroke-width="1.5"/>`;
+    if (sel.best) h += `<line x1="${sel.s.x}" y1="${sel.s.y}" x2="${sel.best.f.x}" y2="${sel.best.f.y}" stroke="#a8481f" stroke-width="2.2"/>`;
+  }
+  for (const k in COMP) { const c = COMP[k];
+    h += `<rect x="${c.x - 6}" y="${c.y - 6}" width="12" height="12" fill="#fff" stroke="#555" stroke-width="1.5"/><text x="${c.x > 250 ? c.x - 9 : c.x + 9}" y="${c.y + 4}" text-anchor="${c.x > 250 ? 'end' : 'start'}" font-size="8" fill="#6b726f">${c.name}</text>`; }
+  for (const f of FACS)
+    h += `<rect x="${f.x - 7}" y="${f.y - 7}" width="14" height="14" fill="#1c2220"/><text x="${f.x > 250 ? f.x - 10 : f.x + 10}" y="${f.y + 4}" text-anchor="${f.x > 250 ? 'end' : 'start'}" font-size="9" font-weight="600" fill="#1c2220">${f.name}</text>`;
+  for (const e of evals) {
+    const r = 3 + Math.sqrt(e.s.tons) / 9, on = e.s.id === state.sel;
+    h += `<circle class="dot" data-id="${e.s.id}" cx="${e.s.x}" cy="${e.s.y}" r="${r.toFixed(1)}" fill="${col[e.status]}" fill-opacity="${on ? 1 : .6}" stroke="${on ? '#1c2220' : '#fff'}" stroke-width="${on ? 2 : 1}" style="cursor:pointer"><title>${e.s.gen}</title></circle>`;
+  }
+  $('map').innerHTML = h;
+}
+
+function renderDetail(evals) {
+  const e = evals.find(x => x.s.id === state.sel);
+  if (!e) { $('detail').innerHTML = '<div class="hint">Select a stream to see the permit check and quote math.</div>'; return; }
+  const s = e.s, b = e.best;
+  const head = '<tr><th></th>' + e.options.map(o => `<th class="${b && b.f === o.f ? 'best' : ''}">${o.f.name.split(' ')[0]}</th>`).join('') + '</tr>';
+  const codeRows = s.codes.map(c => `<tr><td><span class="code">${c}</span> <span class="desc">${CODES[c]}</span></td>` +
+    e.options.map(o => `<td class="${b && b.f === o.f ? 'best' : ''}">${o.missing.includes(c) ? '<span class="no">x</span>' : '<span class="ok">ok</span>'}</td>`).join('') + '</tr>').join('');
+  const mk = (lbl, fn) => `<tr><td class="desc">${lbl}</td>` + e.options.map(o => `<td class="${b && b.f === o.f ? 'best' : ''}">${fn(o)}</td>`).join('') + '</tr>';
+  const rows = codeRows +
+    mk('Method', o => o.methodOk ? `<span class="ok">${o.f.method}</span>` : `<span class="no">${o.f.method}</span>`) +
+    mk('Free capacity', o => `<span class="${o.capOk ? 'ok' : 'no'}">${Math.max(0, o.remaining).toLocaleString()}</span>`) +
+    mk('Road miles', o => Math.round(o.miles));
+  let econ = '';
+  if (b) {
+    const incFr = state.freight * e.inc.miles, ourFr = state.freight * b.miles;
+    econ = `<div class="econ">
+      <span class="h">per ton</span><span class="h">${e.inc.c.name.split(' (')[0]}</span><span class="h">You</span>
+      <span>Disposal price</span><span>${money(e.inc.price)}</span><span>${money(b.price)}</span>
+      <span>Freight (${Math.round(e.inc.miles)} vs ${Math.round(b.miles)} mi)</span><span>${money(incFr)}</span><span>${money(ourFr)}</span>
+      <span class="t">Landed cost to generator</span><span class="t">${money(e.inc.landed)}</span><span class="t">${money(b.landed)}</span>
+    </div>
+    <p style="margin:10px 0 6px">Saving ${pct(b.saving)}, win odds ${Math.round(b.p * 100)}%, expected <b>${money(b.ev)}/yr</b> on ${money(s.tons * b.price)} gross.</p>`;
+  } else {
+    econ = `<p class="why" style="font-size:13px;margin:10px 0">${e.why}. Edit a permit on the left or free up capacity to make this stream winnable.</p>`;
+  }
+  const p = state.pipe[s.id];
+  const btn = p ? `<button class="ghost" id="adv" ${p.stage === 3 ? 'disabled' : ''}>Advance to ${STAGES[Math.min(3, p.stage + 1)]}</button> <button class="ghost" id="drop">Remove</button>`
+    : `<button id="add" ${b ? '' : 'disabled'}>Add to pipeline</button>`;
+  $('detail').innerHTML = `<h2>Stream #${s.id}</h2>
+    <div class="gen" style="font-size:16px">${s.gen}</div>
+    <div class="desc">${s.desc} - ${s.tons.toLocaleString()} t/yr - goes to ${e.inc.c.name} today via ${s.methods[0]} ${METHODS[s.methods[0]].name.toLowerCase()}</div>
+    <table class="matrix" style="margin-top:10px">${head}${rows}</table>${econ}${btn}`;
+}
+
+function renderPipe(evals) {
+  const byId = Object.fromEntries(evals.map(e => [e.s.id, e]));
+  $('pipe').innerHTML = STAGES.map((st, i) => {
+    const items = STREAMS.filter(s => state.pipe[s.id] && state.pipe[s.id].stage === i);
+    let total = 0;
+    const cards = items.map(s => {
+      const e = byId[s.id], fac = FACS.find(f => f.id === state.pipe[s.id].fac);
+      const val = s.tons * METHODS[fac.method].rate * (1 + state.adj / 100);
+      total += val * STAGE_P[i];
+      const stale = !e.best || e.best.f.id !== fac.id;
+      return `<div class="pc" data-id="${s.id}"><b>${s.gen}</b><br>${s.tons.toLocaleString()} t to ${fac.name.split(' ')[0]} - ${money(val)}/yr
+        ${stale && i < 3 ? `<div class="stale">${e.best ? 'Better route now: ' + e.best.f.name : 'No longer fits: ' + e.why}</div>` : ''}</div>`;
+    }).join('') || '<div class="hint">empty</div>';
+    return `<div class="lane"><h3>${st}<span>${money(total)} wtd</span></h3>${cards}</div>`;
+  }).join('');
+}
+
+function renderKpis(evals) {
+  const fits = evals.filter(e => e.status === 'fit');
+  const open = fits.filter(e => !state.pipe[e.s.id]).reduce((a, e) => a + e.best.ev, 0);
+  let weighted = 0, won = 0;
+  for (const s of STREAMS) { const p = state.pipe[s.id]; if (!p) continue;
+    const v = s.tons * METHODS[FACS.find(f => f.id === p.fac).method].rate * (1 + state.adj / 100);
+    if (p.stage === 3) won += v; else weighted += v * STAGE_P[p.stage]; }
+  $('kpis').innerHTML = [
+    ['Streams scanned', STREAMS.length], ['Winnable today', fits.length + ' / ' + STREAMS.length],
+    ['Unworked exp. $/yr', money(open)], ['Pipeline (wtd)', money(weighted)], ['Won ARR', money(won)]
+  ].map(([k, v]) => `<div class="kpi"><small>${k}</small><b>${v}</b></div>`).join('');
+}
+
+function render() {
+  const evals = STREAMS.map(evaluate);
+  renderFacs(); renderRows(evals); renderMap(evals); renderDetail(evals); renderPipe(evals); renderKpis(evals);
+  $('adjOut').textContent = (state.adj > 0 ? '+' : '') + state.adj + '%';
+  $('frOut').textContent = '$' + state.freight.toFixed(2);
+}
+
+// ---------- Interaction ----------
+function select(id) { state.sel = id; render(); }
+document.addEventListener('click', ev => {
+  const chip = ev.target.closest('.chip');
+  if (chip) {
+    const f = FACS.find(x => x.id === chip.dataset.fac), c = chip.dataset.code;
+    const before = STREAMS.map(evaluate).filter(e => e.status === 'fit').length;
+    if (f.permits.has(c)) f.permits.delete(c); else f.permits.add(c);
+    const after = STREAMS.map(evaluate).filter(e => e.status === 'fit').length;
+    log(`Permit ${f.permits.has(c) ? 'added' : 'dropped'}: ${c} at ${f.name}. Winnable streams ${before} -> ${after}.`);
+    render(); return;
+  }
+  const row = ev.target.closest('tr.row, .dot, .pc');
+  if (row) { select(+row.dataset.id); return; }
+  if (ev.target.id === 'add') {
+    const e = evaluate(STREAMS.find(s => s.id === state.sel));
+    state.pipe[state.sel] = { stage: 0, fac: e.best.f.id };
+    log(`Added ${e.s.gen} to pipeline, routed to ${e.best.f.name}. Next: request a waste profile.`);
+    render();
+  } else if (ev.target.id === 'adv') {
+    const s = STREAMS.find(x => x.id === state.sel), p = state.pipe[s.id];
+    if (p.stage === 2) {
+      const e = evaluate(s);
+      if (!e.best) { log(`Cannot mark ${s.gen} won: ${e.why}.`); return; }
+      p.fac = e.best.f.id; // re-route to the best facility at signing time
+    }
+    p.stage++;
+    log(`${s.gen} -> ${STAGES[p.stage]}${p.stage === 3 ? `. ${s.tons} t/yr now booked at ${FACS.find(f => f.id === p.fac).name}; other streams re-checked against what is left.` : ''}`);
+    render();
+  } else if (ev.target.id === 'drop') {
+    log(`Removed ${STREAMS.find(s => s.id === state.sel).gen} from pipeline.`);
+    delete state.pipe[state.sel]; render();
+  }
+});
+$('adj').addEventListener('input', e => { state.adj = +e.target.value; render(); });
+$('fr').addEventListener('input', e => { state.freight = +e.target.value; render(); });
+$('onlyFit').addEventListener('change', e => { state.onlyFit = e.target.checked; render(); });
+
+state.sel = 1;
+render();
+</script>
+</body>
+</html>

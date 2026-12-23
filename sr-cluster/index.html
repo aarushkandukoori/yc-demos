@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fanout Desk - one tool call, many GTM sources (toy)</title>
+<style>
+  :root{
+    --bg:#f6f4ef; --panel:#fffdf8; --ink:#1d1b18; --mute:#6f6a60; --line:#e3ded2;
+    --acc:#d4561c; --acc2:#2f6f5e; --warn:#b8860b; --bad:#a33a3a; --chip:#efe9dc;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{padding:22px 28px 10px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px;letter-spacing:-.3px}
+  header h1 b{color:var(--acc)}
+  header p{margin:0;color:var(--mute);max-width:760px}
+  main{display:grid;grid-template-columns:360px 1fr;gap:16px;padding:10px 28px 20px}
+  @media (max-width:980px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute)}
+  label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
+  textarea{width:100%;min-height:74px;font:13px var(--mono);border:1px solid var(--line);border-radius:7px;padding:8px;background:#fff;color:var(--ink);resize:vertical}
+  .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .presets button,.seg button{font:12px system-ui;border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:4px 10px;cursor:pointer;color:var(--ink)}
+  .presets button:hover{border-color:var(--acc)}
+  .row{display:flex;align-items:center;gap:10px}
+  input[type=range]{flex:1;accent-color:var(--acc)}
+  .val{font:12px var(--mono);min-width:28px;text-align:right}
+  .seg{display:flex;gap:4px}
+  .seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  ol.wf{list-style:none;margin:0;padding:0}
+  ol.wf li{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:4px;background:#fff;font-size:13px}
+  ol.wf li .n{font:11px var(--mono);color:var(--mute);width:14px}
+  ol.wf li .meta{margin-left:auto;font:11px var(--mono);color:var(--mute)}
+  ol.wf li button{border:0;background:none;cursor:pointer;color:var(--mute);font-size:13px;padding:0 2px}
+  ol.wf li button:hover{color:var(--acc)}
+  .go{margin-top:14px;width:100%;padding:10px;border:0;border-radius:8px;background:var(--acc);color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+  .go:disabled{opacity:.5;cursor:wait}
+  pre{margin:0;font:11.5px/1.5 var(--mono);background:#1f1d1a;color:#e9e3d6;border-radius:8px;padding:10px;overflow:auto;max-height:230px}
+  pre .k{color:#f0a978} pre .s{color:#a8d5b8} pre .c{color:#8b857a}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+  @media (max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat .l{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+  .stat .v{font:600 20px var(--mono);margin-top:2px}
+  .stat .s{font-size:11.5px;color:var(--mute)}
+  .lanes{display:grid;gap:3px;font-size:12px}
+  .lane{display:grid;grid-template-columns:150px repeat(5,1fr);gap:3px;align-items:stretch}
+  .lane.hd div{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);padding:2px 6px}
+  .lane .nm{padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+  .cell{border-radius:4px;padding:3px 6px;background:#eeeae1;color:var(--mute);font:11px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:22px;transition:background .2s}
+  .cell.run{background:#fde3d3;color:var(--acc);animation:pulse 1s infinite}
+  .cell.ok{background:#d9ebe3;color:var(--acc2)}
+  .cell.miss{background:#f3e5c8;color:var(--warn)}
+  .cell.skip{background:#eadede;color:var(--bad)}
+  @keyframes pulse{50%{opacity:.6}}
+  .bars{margin-top:12px;display:grid;gap:8px}
+  .bar{display:grid;grid-template-columns:170px 1fr 90px;gap:10px;align-items:center;font-size:12px}
+  .bar .t{height:14px;background:#eeeae1;border-radius:4px;overflow:hidden}
+  .bar .t i{display:block;height:100%;background:var(--acc);transition:width .4s}
+  .bar .t i.b{background:#9a9384}
+  .bar .x{font:12px var(--mono);text-align:right}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);padding:6px;border-bottom:1px solid var(--line)}
+  td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+  tbody tr{cursor:pointer} tbody tr:hover{background:#faf5ea} tbody tr.sel{background:#fbeadf}
+  .src{display:inline-block;font:10px var(--mono);background:var(--chip);border-radius:4px;padding:0 4px;margin-left:4px;color:var(--mute)}
+  .score{font:600 12px var(--mono);padding:1px 6px;border-radius:4px;background:#d9ebe3;color:var(--acc2)}
+  .score.lo{background:#f3e5c8;color:var(--warn)}
+  .detail{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  @media (max-width:900px){.detail{grid-template-columns:1fr}}
+  .trace div{font:11.5px var(--mono);padding:2px 0;white-space:pre}
+  .trace .h{color:var(--acc2)} .trace .m{color:var(--warn)}
+  .draft{background:#fff;border:1px dashed var(--line);border-radius:8px;padding:10px;font-size:13px;white-space:pre-wrap}
+  .muted{color:var(--mute);font-size:12px}
+  footer{padding:16px 28px 28px;color:var(--mute);font-size:12px;border-top:1px solid var(--line);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>Fanout</b> Desk</h1>
+  <p>A toy GTM tool server for agents: one tool call from your agent fans out into parallel subagents that search, enrich through a provider waterfall, pull signals, score and draft, then hand back one merged record per lead with field-level provenance.</p>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>1 - Agent asks for a play</h2>
+      <textarea id="prompt"></textarea>
+      <div class="presets" id="presets"></div>
+      <label>Accounts to work <span class="muted">(sample size)</span></label>
+      <div class="row"><input type="range" id="nAcc" min="4" max="24" value="12"><span class="val" id="nAccV">12</span></div>
+      <label>Max subagents in flight</label>
+      <div class="row"><input type="range" id="conc" min="1" max="12" value="6"><span class="val" id="concV">6</span></div>
+      <label>Email lookup strategy</label>
+      <div class="seg" id="mode"><button data-m="waterfall" class="on">Waterfall (stop on first hit)</button><button data-m="parallel">Query all, then merge</button></div>
+      <label>Email provider order <span class="muted">(click arrows to reorder)</span></label>
+      <ol class="wf" id="wf"></ol>
+      <button class="go" id="go">Run play</button>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>2 - The single tool call the agent sends</h2>
+      <pre id="req"></pre>
+    </div>
+  </section>
+
+  <section>
+    <div class="stats">
+      <div class="stat"><div class="l">Leads ready</div><div class="v" id="sDone">0/0</div><div class="s" id="sSkip">0 skipped (already in CRM)</div></div>
+      <div class="stat"><div class="l">Provider calls</div><div class="v" id="sCalls">0</div><div class="s" id="sCred">0 credits</div></div>
+      <div class="stat"><div class="l">Wall time (sim)</div><div class="v" id="sWall">0.0s</div><div class="s" id="sFly">0 subagents in flight</div></div>
+      <div class="stat"><div class="l">Tokens back to agent</div><div class="v" id="sTok">0</div><div class="s" id="sRaw">raw payloads would be 0</div></div>
+    </div>
+
+    <div class="card">
+      <h2>3 - Subagent lanes</h2>
+      <div class="lanes" id="lanes"><div class="muted">Press "Run play" to fan out.</div></div>
+      <div class="bars" id="bars"></div>
+      <p class="muted" style="margin:10px 0 0">Comparison: the same provider calls made by an agent that stitches separate tools itself, one round trip per call (each adds a model turn of ~1.2s and drops the full raw payload into context). Toy cost model, synthetic latencies.</p>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <h2>4 - Merged records returned (click a row)</h2>
+      <table><thead><tr><th>Account</th><th>Contact</th><th>Email</th><th>Signals</th><th>Fit</th></tr></thead><tbody id="tbody"><tr><td colspan="5" class="muted">Nothing yet.</td></tr></tbody></table>
+      <div class="detail" id="detail"></div>
+    </div>
+  </section>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Cluster. Not affiliated with Cluster. All companies, people and providers are synthetic; every address uses a reserved .example domain. Nothing leaves this page.</footer>
+
+<script>
+// ---------- deterministic randomness: same account + provider always gives the same answer ----------
+function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rnd(key){let t=hash(key)+0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}
+const pick=(arr,key)=>arr[Math.floor(rnd(key)*arr.length)];
+const between=(lo,hi,key)=>Math.round(lo+(hi-lo)*rnd(key));
+
+// ---------- synthetic providers ----------
+const EMAIL_SOURCES={
+  peopledb:{label:"People index",lat:[250,600],cost:1,hit:.38},
+  mailfind:{label:"Mail finder",lat:[350,900],cost:2,hit:.62},
+  pattern:{label:"Pattern + verify",lat:[700,1500],cost:3,hit:.74},
+  social:{label:"Social profile scrape",lat:[500,1300],cost:2,hit:.18}
+};
+const SIGNAL_SOURCES={
+  firmo:{label:"Firmographics",lat:[200,500],cost:1},
+  stack:{label:"Tech-stack crawler",lat:[400,1100],cost:1},
+  jobs:{label:"Job-board feed",lat:[300,800],cost:1},
+  posts:{label:"Public posts",lat:[500,1300],cost:2}
+};
+let order=["peopledb","mailfind","pattern","social"];
+let mode="waterfall";
+const TURN_MS=1200, SCALE=0.45; // model turn overhead for the stitched baseline; animation speed
+
+const PRESETS=[
+  "Find heads of sales at Series A fintechs that are hiring SDRs, and draft a first touch.",
+  "Find VPs of engineering at devtools companies running Postgres that raised in the last 90 days.",
+  "Healthtech companies where a new VP Sales started recently; find them and draft an opener."
+];
+const NAMES=["Brightloom","Quarrystone","Tidewell","Corvel","Halcyon Labs","Pinefold","Vantly","Meridia","Kestrel Works","Ironbark","Solace Health","Fenwick Data","Arborline","Cobalt Ledger","Juniper Pay","Nimbuspoint","Larkspur","Emberly","Glasswing","Hollow Oak","Mosaica","Riverbend","Saltbox","Orrery"];
+const FIRST=["Dana","Priya","Marcus","Lena","Tomas","Aisha","Kenji","Rosa","Owen","Ifeoma","Sven","Maya","Diego","Hana","Felix","Nadia"];
+const LAST=["Okafor","Lindqvist","Reyes","Tanaka","Brennan","Haddad","Novak","Mensah","Castillo","Park","Duarte","Whitfield","Iyer","Moreau"];
+const STACKS=["Postgres","Snowflake","MongoDB","BigQuery","MySQL","Redis"];
+const ROUNDS=["Seed","Series A","Series B","Series C"];
+
+// ---------- parse the free-text play into a structured tool request ----------
+function parsePlay(text){
+  const t=text.toLowerCase();
+  const industry=/fintech|payments?/.test(t)?"fintech":/health/.test(t)?"healthtech":/devtool|developer/.test(t)?"devtools":"b2b saas";
+  const role=/vp(s)? of eng|engineering|\bcto\b/.test(t)?"VP Engineering":/vp sales|vp of sales/.test(t)?"VP Sales":/revops|revenue op/.test(t)?"Head of RevOps":"Head of Sales";
+  const signals=[];
+  const m=t.match(/series ([abc])/); if(m) signals.push({type:"funding",value:"Series "+m[1].toUpperCase()});
+  else if(/raised|funding/.test(t)) signals.push({type:"funding",value:"any round, last 90d"});
+  const h=t.match(/hiring (\w+)/); if(h) signals.push({type:"hiring",value:h[1].replace(/s$/,"").toUpperCase()});
+  const st=STACKS.find(s=>t.includes(s.toLowerCase())); if(st) signals.push({type:"tech_stack",value:st});
+  if(/new (vp|head|cro)|started recently|just joined/.test(t)) signals.push({type:"new_in_role",value:"< 90 days"});
+  return {industry,role,signals,draft:/draft|opener|first touch|message/.test(t)};
+}
+function requestFor(plan,n){
+  return {tool:"run_play",arguments:{icp:{industry:plan.industry,persona:plan.role},signals:plan.signals,
+    accounts:n,enrich:{email:{strategy:mode,providers:order}},dedupe_against:"crm",
+    max_parallel_subagents:+conc.value,return:"merged_records",draft_opener:plan.draft}};
+}
+function pretty(obj){
+  return JSON.stringify(obj,null,2).replace(/"(\w+)":/g,'<span class="k">"$1"</span>:').replace(/: "([^"]*)"/g,': <span class="s">"$1"</span>');
+}
+
+// ---------- synthetic accounts: hidden "truth" each provider may or may not find ----------
+function makeAccounts(plan,n){
+  const seed=plan.industry+plan.role;
+  const names=[...NAMES].sort((a,b)=>rnd(seed+a)-rnd(seed+b)).slice(0,n);
+  return names.map(name=>{
+    const k=seed+name, first=pick(FIRST,k+"f"), last=pick(LAST,k+"l");
+    const domain=name.toLowerCase().replace(/[^a-z]/g,"")+".example";
+    return {id:k,name,domain,person:first+" "+last,title:plan.role,
+      email:(first[0]+"."+last).toLowerCase()+"@"+domain,
+      headcount:between(18,420,k+"hc"),round:pick(ROUNDS,k+"r"),stack:pick(STACKS,k+"s"),
+      hiring:rnd(k+"hire")<.55?between(2,9,k+"hn"):0,hiringRole:pick(["SDR","AE","SE","BDR"],k+"hr"),
+      newInRole:rnd(k+"new")<.4,inCrm:rnd(k+"crm")<.14,
+      state:["idle","idle","idle","idle","idle"],label:["","","","",""],rec:null,trace:[],rawTok:0};
+  }).map(a=>{
+    // the search step is biased toward the play, but imperfect: enrichment has to verify each signal
+    plan.signals.forEach(s=>{
+      if(rnd(a.id+s.type+"bias")>=.6)return;
+      if(s.type==="funding"&&s.value.startsWith("Series"))a.round=s.value;
+      if(s.type==="hiring"){a.hiring=Math.max(a.hiring,2);a.hiringRole=s.value}
+      if(s.type==="tech_stack")a.stack=s.value;
+      if(s.type==="new_in_role")a.newInRole=true;
+    });
+    return a;
+  });
+}
+
+// ---------- simulated provider call ----------
+const S={};
+function resetStats(){Object.assign(S,{calls:0,credits:0,rawTok:0,mergedTok:0,baseMs:0,inFlight:0,done:0,skip:0,t0:0,wall:0})}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms*SCALE));
+const tok=o=>Math.ceil(JSON.stringify(o).length/4);
+function rawPayload(src,a,fields){
+  // what a provider API actually returns: the fields you wanted plus a lot you did not
+  return {request_id:"req_"+hash(a.id+src).toString(36),provider:src,status:"ok",credits_used:1,
+    query:{domain:a.domain,name:a.person},result:fields,
+    confidence:+rnd(a.id+src+"c").toFixed(2),last_refreshed:"2026-1"+between(0,2,a.id+src)+"-0"+between(1,9,a.id+src+"d"),
+    alt_matches:[1,2,3].map(i=>({name:pick(FIRST,a.id+src+i)+" "+pick(LAST,a.id+src+i+"x"),score:+rnd(a.id+src+i).toFixed(2)})),
+    employment_history:[{org:"Prior Co "+between(1,90,a.id+"p1"),years:between(1,6,a.id+"y1")},{org:"Prior Co "+between(1,90,a.id+"p2"),years:between(1,6,a.id+"y2")}],
+    meta:{rate_limit_remaining:between(10,900,a.id+src+"rl"),region:"us",schema_version:"3.4",cached:rnd(a.id+src+"ch")<.3}};
+}
+async function call(src,def,a,fields){
+  S.calls++;S.credits+=def.cost;
+  const ms=between(def.lat[0],def.lat[1],a.id+src+"lat");
+  await sleep(ms);
+  const t=tok(rawPayload(src,a,fields));
+  S.rawTok+=t;a.rawTok+=t;S.baseMs+=ms+TURN_MS;
+  return ms;
+}
+
+// ---------- one subagent works one account through five stages ----------
+async function subagent(a,plan){
+  S.inFlight++; a.mode=mode;
+  const set=(i,st,lb)=>{a.state[i]=st;a.label[i]=lb;paintLane(a)};
+  set(0,"run","search");
+  await call("peopledb",EMAIL_SOURCES.peopledb,a,{name:a.person,title:a.title});
+  set(0,"ok",a.person.split(" ")[0]+", "+a.title);
+  set(1,"run","crm lookup");
+  await call("crm",{lat:[120,300],cost:0},a,{owned:a.inCrm});
+  if(a.inCrm){set(1,"skip","owned by an AE");for(let i=2;i<5;i++)set(i,"skip","-");S.skip++;S.inFlight--;return}
+  set(1,"ok","net new");
+
+  // email: waterfall (sequential, stop on first hit) or fan out to all and merge by priority
+  let found=null;
+  if(a.mode==="waterfall"){
+    for(const s of order){
+      set(2,"run",EMAIL_SOURCES[s].label);
+      const ms=await call(s,EMAIL_SOURCES[s],a,{email:null});
+      const hit=rnd(a.id+s+"email")<EMAIL_SOURCES[s].hit;
+      a.trace.push({s,ms,hit});
+      if(hit){found=s;break}
+    }
+  }else{
+    set(2,"run","all "+order.length+" providers");
+    const res=await Promise.all(order.map(async s=>({s,ms:await call(s,EMAIL_SOURCES[s],a,{email:null}),hit:rnd(a.id+s+"email")<EMAIL_SOURCES[s].hit})));
+    a.trace=res; found=(res.find(r=>r.hit)||{}).s||null;
+  }
+  set(2,found?"ok":"miss",found?"via "+EMAIL_SOURCES[found].label:"no verified email");
+
+  // signals: independent, so always parallel inside the subagent
+  set(3,"run","4 feeds in parallel");
+  await Promise.all(Object.entries(SIGNAL_SOURCES).map(([k,d])=>call(k,d,a,{})));
+  const sig=[];
+  plan.signals.forEach(s=>{
+    if(s.type==="funding"&&(s.value.startsWith("any")||s.value===a.round))sig.push(a.round);
+    if(s.type==="hiring"&&a.hiring&&a.hiringRole===s.value)sig.push("hiring "+a.hiring+" "+a.hiringRole+"s");
+    if(s.type==="tech_stack"&&a.stack===s.value)sig.push("runs "+a.stack);
+    if(s.type==="new_in_role"&&a.newInRole)sig.push("new in role");
+  });
+  const matched=plan.signals.length?sig.length/plan.signals.length:.5; // share of requested signals present
+  if(!sig.length)sig.push((a.hiring?"hiring "+a.hiring+" "+a.hiringRole+"s":a.round)+" (off-play)");
+  set(3,sig.length&&matched?"ok":"miss",sig.join(", "));
+
+  set(4,"run","scoring");
+  await sleep(150);
+  let score=Math.round(35+50*matched+(a.headcount<200?10:4));
+  if(!found)score=Math.min(score,40);
+  a.rec={account:a.name,domain:a.domain,contact:{name:a.person,title:a.title,email:found?a.email:null},
+    signals:sig,headcount:a.headcount,fit:score,
+    provenance:{contact:"peopledb",email:found,funding:"firmo",stack:"stack",hiring:"jobs"},
+    opener:plan.draft&&found?draft(a,sig):null};
+  S.mergedTok+=tok(a.rec);
+  set(4,"ok","fit "+score);
+  S.done++;S.inFlight--;
+}
+function draft(a,sig){
+  const hook=sig.find(s=>s.startsWith("hiring"))?"saw you're "+sig.find(s=>s.startsWith("hiring"))+", so pipeline per rep is probably on your mind"
+    :sig.includes("new in role")?"congrats on the new role; the first 90 days usually means rebuilding the outbound motion"
+    :sig.find(s=>s.startsWith("runs"))?"noticed "+a.name+" "+sig.find(s=>s.startsWith("runs"))+", which is the exact setup we work with"
+    :"saw the "+a.round+" news, congrats";
+  return "Hi "+a.person.split(" ")[0]+",\n\nQuick one: "+hook+". Worth a 15 minute look at how teams at "+a.headcount+" people handle this?\n\n(synthetic draft for "+a.email+")";
+}
+
+// ---------- scheduler: a pool of N subagents pulling accounts off a queue ----------
+let accounts=[],plan=null,running=false,timer=null;
+async function run(){
+  if(running)return; running=true; go.disabled=true; resetStats();
+  plan=parsePlay(prompt.value);
+  const n=+nAcc.value; accounts=makeAccounts(plan,n);
+  req.innerHTML=pretty(requestFor(plan,n));
+  buildLanes(); detail.innerHTML=""; tbody.innerHTML='<tr><td colspan="5" class="muted">Working...</td></tr>';
+  S.t0=performance.now(); timer=setInterval(paintStats,100);
+  const queue=[...accounts];
+  const worker=async()=>{while(queue.length){await subagent(queue.shift(),plan)}};
+  await Promise.all(Array.from({length:+conc.value},worker));
+  clearInterval(timer); paintStats(); paintBars(); paintTable();
+  running=false; go.disabled=false;
+}
+
+// ---------- rendering ----------
+const $=id=>document.getElementById(id);
+const prompt=$("prompt"),nAcc=$("nAcc"),conc=$("conc"),go=$("go"),req=$("req"),tbody=$("tbody"),detail=$("detail");
+function buildLanes(){
+  $("lanes").innerHTML='<div class="lane hd"><div>Account</div><div>Find person</div><div>Dedupe</div><div>Email</div><div>Signals</div><div>Score</div></div>'+
+    accounts.map((a,i)=>'<div class="lane" id="ln'+i+'"><div class="nm">'+a.name+'</div>'+a.state.map(()=>'<div class="cell">queued</div>').join("")+'</div>').join("");
+  $("bars").innerHTML="";
+}
+function paintLane(a){
+  const el=$("ln"+accounts.indexOf(a)); if(!el)return;
+  [...el.querySelectorAll(".cell")].forEach((c,i)=>{c.className="cell "+(a.state[i]==="idle"?"":a.state[i]);c.textContent=a.label[i]||"queued";c.title=a.label[i]});
+}
+function paintStats(){
+  if(running)S.wall=(performance.now()-S.t0)/SCALE;
+  $("sDone").textContent=S.done+"/"+(accounts.length-S.skip);
+  $("sSkip").textContent=S.skip+" skipped (already in CRM)";
+  $("sCalls").textContent=S.calls;
+  $("sCred").textContent=S.credits+" credits";
+  $("sWall").textContent=(S.wall/1000).toFixed(1)+"s";
+  $("sFly").textContent=S.inFlight+" subagents in flight";
+  $("sTok").textContent=S.mergedTok.toLocaleString();
+  $("sRaw").textContent="raw payloads would be "+S.rawTok.toLocaleString();
+}
+function paintBars(){
+  const SCHEMA_ONE=450,SCHEMA_MANY=9*320; // tool definitions the model must carry in context
+  const rows=[
+    ["Wall time",S.wall/1000,S.baseMs/1000,"s"],
+    ["Model round trips",1,S.calls,""],
+    ["Context tokens",SCHEMA_ONE+S.mergedTok,SCHEMA_MANY+S.rawTok,""]
+  ];
+  $("bars").innerHTML=rows.map(([l,a,b,u])=>{const m=Math.max(a,b);const f=v=>u?v.toFixed(1)+u:Math.round(v).toLocaleString();
+    return '<div class="bar"><span>'+l+' <span class="muted">one call</span></span><div class="t"><i style="width:'+(100*a/m)+'%"></i></div><span class="x">'+f(a)+'</span></div>'+
+      '<div class="bar"><span class="muted">stitched tools</span><div class="t"><i class="b" style="width:'+(100*b/m)+'%"></i></div><span class="x">'+f(b)+' <span class="muted">('+(b/a).toFixed(1)+'x)</span></span></div>'}).join("");
+}
+function paintTable(){
+  const done=accounts.filter(a=>a.rec).sort((x,y)=>y.rec.fit-x.rec.fit);
+  tbody.innerHTML=done.map(a=>{const r=a.rec;return '<tr data-i="'+accounts.indexOf(a)+'"><td><b>'+r.account+'</b><div class="muted">'+r.headcount+' people</div></td><td>'+r.contact.name+'<span class="src">peopledb</span><div class="muted">'+r.contact.title+'</div></td><td>'+
+    (r.contact.email?r.contact.email+'<span class="src">'+r.provenance.email+'</span>':'<span class="muted">none verified</span>')+'</td><td>'+r.signals.join(", ")+'</td><td><span class="score'+(r.fit<60?" lo":"")+'">'+r.fit+'</span></td></tr>'}).join("")||'<tr><td colspan="5" class="muted">Every account was already in the CRM.</td></tr>';
+  if(done[0])showDetail(accounts.indexOf(done[0]));
+}
+function showDetail(i){
+  const a=accounts[i];
+  [...tbody.querySelectorAll("tr")].forEach(tr=>tr.classList.toggle("sel",+tr.dataset.i===i));
+  const tr=a.trace.map(t=>'<div class="'+(t.hit?"h":"m")+'">'+(t.hit?"HIT ":"miss")+"  "+EMAIL_SOURCES[t.s].label.padEnd(22," ")+t.ms+"ms  "+EMAIL_SOURCES[t.s].cost+"cr</div>").join("");
+  const wf=a.mode==="waterfall", saved=wf?order.length-a.trace.length:0;
+  detail.innerHTML='<div><h2 style="font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.8px">Email '+(wf?"waterfall":"fan-out")+' trace: '+a.name+'</h2><div class="trace">'+tr+'</div>'+
+    '<p class="muted">'+(wf?saved+" provider call"+(saved===1?"":"s")+" skipped by stopping early.":"All providers queried; first hit in your priority order wins.")+
+    ' Raw provider payloads for this lead: '+a.rawTok.toLocaleString()+' tokens. Merged record: '+tok(a.rec)+' tokens.</p>'+
+    '<h2 style="font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.8px;margin-top:12px">Drafted opener</h2><div class="draft">'+(a.rec.opener||"No draft: either no verified email or the play did not ask for one.")+'</div></div>'+
+    '<div><h2 style="font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.8px">What the agent actually receives</h2><pre>'+pretty(a.rec)+'</pre></div>';
+}
+tbody.addEventListener("click",e=>{const tr=e.target.closest("tr[data-i]");if(tr)showDetail(+tr.dataset.i)});
+
+function paintWf(){
+  $("wf").innerHTML=order.map((s,i)=>{const d=EMAIL_SOURCES[s];return '<li><span class="n">'+(i+1)+'</span>'+d.label+
+    '<span class="meta">'+Math.round(d.hit*100)+'% hit, '+d.cost+'cr</span><button data-u="'+i+'" title="Move up">&#9650;</button><button data-d="'+i+'" title="Move down">&#9660;</button></li>'}).join("");
+}
+$("wf").addEventListener("click",e=>{
+  const u=e.target.dataset.u,d=e.target.dataset.d;
+  if(u!==undefined&&+u>0)[order[+u-1],order[+u]]=[order[+u],order[+u-1]];
+  if(d!==undefined&&+d<order.length-1)[order[+d+1],order[+d]]=[order[+d],order[+d+1]];
+  paintWf();refreshReq();
+});
+$("mode").addEventListener("click",e=>{const m=e.target.dataset.m;if(!m)return;mode=m;
+  [...$("mode").children].forEach(b=>b.classList.toggle("on",b.dataset.m===m));refreshReq()});
+$("presets").innerHTML=PRESETS.map((p,i)=>'<button data-p="'+i+'">'+["Fintech SDR hiring","Devtools on Postgres","Healthtech new VP"][i]+'</button>').join("");
+$("presets").addEventListener("click",e=>{const p=e.target.dataset.p;if(p!==undefined){prompt.value=PRESETS[p];refreshReq()}});
+function refreshReq(){if(!running)req.innerHTML=pretty(requestFor(parsePlay(prompt.value),+nAcc.value))}
+nAcc.oninput=()=>{$("nAccV").textContent=nAcc.value;refreshReq()};
+conc.oninput=()=>{$("concV").textContent=conc.value;refreshReq()};
+prompt.oninput=refreshReq;
+go.onclick=run;
+prompt.value=PRESETS[0];paintWf();refreshReq();resetStats();
+</script>
+</body>
+</html>
