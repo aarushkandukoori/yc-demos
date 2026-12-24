@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trialbook · paired evaluation for robot policies (toy)</title>
+<style>
+  :root{
+    --paper:#f5f3ee; --card:#fffdf8; --ink:#1d2125; --mute:#6b6f76; --line:#ddd8cc;
+    --ok:#1f7a5a; --assist:#c07a12; --fail:#b3342b; --a:#3b5bdb; --b:#9c36b5;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{padding:18px 24px 10px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  header h1{margin:0;font-size:20px;letter-spacing:-.01em}
+  header p{margin:0;color:var(--mute)}
+  .tag{font:11px var(--mono);border:1px solid var(--line);padding:2px 6px;border-radius:4px;color:var(--mute)}
+  main{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px 24px}
+  @media (max-width:980px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+  .card h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+  .stack>*+*{margin-top:14px}
+  label{display:block;font-size:12px;color:var(--mute);margin-top:8px}
+  .row{display:flex;align-items:center;gap:8px}
+  .row input[type=range]{flex:1}
+  .val{font:12px var(--mono);width:38px;text-align:right}
+  input[type=text],input[type=number],select{width:100%;padding:5px 7px;border:1px solid var(--line);border-radius:5px;background:#fff;font:13px var(--mono)}
+  .pol{border-left:4px solid var(--a);padding-left:10px}
+  .pol.b{border-color:var(--b)}
+  .chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:13px;margin-top:6px}
+  button{font:600 13px system-ui;padding:8px 12px;border-radius:6px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+  button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  button:disabled{opacity:.5;cursor:default}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:1250px){.grid2{grid-template-columns:1fr}}
+  #pairs{display:flex;flex-wrap:wrap;gap:3px;min-height:40px}
+  .pair{display:flex;flex-direction:column;gap:2px;padding:1px;border-radius:3px;border:1px solid transparent}
+  .pair.disc{border-color:#1d212566}
+  .sq{width:13px;height:13px;border-radius:2px;cursor:pointer}
+  .sq.sel{outline:2px solid var(--ink);outline-offset:1px}
+  .s-success{background:var(--ok)} .s-assisted{background:var(--assist)} .s-fail{background:var(--fail)}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right}
+  td:first-child,th:first-child{text-align:left;color:var(--mute);font-weight:400}
+  th{font-size:12px}
+  td{font-family:var(--mono)}
+  .ci{position:relative;height:34px;margin:6px 0 2px}
+  .ci .axis{position:absolute;left:0;right:0;top:16px;height:1px;background:var(--line)}
+  .ci .bar{position:absolute;height:6px;border-radius:3px;opacity:.85}
+  .ci .pt{position:absolute;width:2px;height:12px;background:var(--ink)}
+  .ticks{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--mute)}
+  .verdict{font-size:16px;font-weight:650;margin:6px 0}
+  .verdict.good{color:var(--ok)} .verdict.bad{color:var(--fail)} .verdict.meh{color:var(--assist)}
+  .note{font-size:12px;color:var(--mute)}
+  .kv{font:13px var(--mono)}
+  #evidence{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+  @media (max-width:1100px){#evidence{grid-template-columns:1fr}}
+  canvas{width:100%;max-width:560px;aspect-ratio:560/300;background:#fbfaf6;border:1px solid var(--line);border-radius:6px;display:block}
+  #log{position:relative;font:12px var(--mono);max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+  #log div{padding:3px 8px;border-bottom:1px dashed #eee;cursor:pointer}
+  #log div.now{background:#fff4d6}
+  #log .t{color:var(--mute);display:inline-block;width:46px}
+  #log .bad{color:var(--fail)} #log .warn{color:var(--assist)}
+  .pill{font:600 11px var(--mono);padding:2px 6px;border-radius:10px;color:#fff}
+  #hist td{font-size:12px}
+  footer{padding:18px 24px 28px;color:var(--mute);font-size:12px;border-top:1px solid var(--line);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Trialbook</h1>
+  <p>Run two robot policies on the <b>same</b> warehouse scenes, then decide if the new one is actually better.</p>
+  <span class="tag">toy simulator · synthetic data · runs in your browser</span>
+</header>
+
+<main>
+  <aside class="stack">
+    <div class="card">
+      <h2>Task</h2>
+      <select id="task"><option>Inbound sort: scan item, place in tote, route unreadable labels to exceptions</option></select>
+      <label>Paired trials (scenes)</label>
+      <div class="row"><input type="range" id="n" min="10" max="300" step="10" value="60"><span class="val" id="nv">60</span></div>
+      <label>Time budget per trial (s)</label>
+      <div class="row"><input type="range" id="budget" min="35" max="80" step="1" value="50"><span class="val" id="budgetv">50</span></div>
+      <label>Scene seed</label>
+      <div class="row"><input type="number" id="seed" value="7"><button class="ghost" id="reseed" title="New scenes">↻</button></div>
+      <label>Perturbations</label>
+      <div class="chk"><input type="checkbox" id="pLabels"> Damaged labels (crumpled / missing)</div>
+      <div class="chk"><input type="checkbox" id="pDim"> Dim lighting at scanner</div>
+      <div class="chk"><input type="checkbox" id="pClutter"> Cluttered inbound bin</div>
+    </div>
+
+    <div class="card" id="polcards"></div>
+
+    <div class="btns">
+      <button id="run">Run evaluation</button>
+      <button class="ghost" id="dl" disabled>Download trial log</button>
+    </div>
+    <p class="note">Each scene is generated once from its seed. Both policies see the identical items, poses and labels, and the same random draws, so differences come from the policy, not luck.</p>
+  </aside>
+
+  <section class="stack">
+    <div class="card">
+      <h2>Trials · top row = A, bottom row = B · outlined pairs disagree</h2>
+      <div id="pairs"><span class="note">Press "Run evaluation".</span></div>
+      <div class="legend"><span><i class="s-success"></i>success, no help</span><span><i class="s-assisted"></i>finished, a human stepped in</span><span><i class="s-fail"></i>failed (misroute or timeout)</span><span>click any square to inspect the trial</span></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Scorecard</h2>
+        <table id="score"></table>
+        <div style="margin-top:12px" class="note">Unassisted success rate, 95% Wilson interval</div>
+        <div class="ci" id="ci"><div class="axis"></div></div>
+        <div class="ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+      </div>
+      <div class="card">
+        <h2>Is B different from A?</h2>
+        <div class="verdict" id="verdict">-</div>
+        <table id="cmp"></table>
+        <p class="note" id="explain"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Evidence · trial replay</h2>
+      <div class="kv" id="evhead">No trial selected.</div>
+      <div id="evidence" style="margin-top:10px">
+        <div>
+          <canvas id="cv" width="560" height="300"></canvas>
+          <div class="row" style="margin-top:8px">
+            <button class="ghost" id="play">▶ Play</button>
+            <input type="range" id="scrub" min="0" max="1000" value="0" style="flex:1">
+            <span class="val" id="tnow" style="width:56px">0.0s</span>
+            <button class="ghost" id="swap" title="Same scene, other policy">A ⇄ B</button>
+          </div>
+        </div>
+        <div id="log"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Run history</h2>
+      <table id="hist"><tr><th>#</th><th>Conditions</th><th>Trials</th><th>A</th><th>B</th><th>Paired p</th><th>Verdict</th></tr></table>
+    </div>
+  </section>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Coop. Not affiliated with Coop. All policies, scenes and numbers are synthetic and generated in this page.</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+// ---------- policies ----------
+const policies = [
+  {key:"A", name:"grip-v3 (baseline)",  grasp:.80, scan:.92, exc:.92, speed:1.00},
+  {key:"B", name:"grip-v4 (candidate)", grasp:.92, scan:.96, exc:.72, speed:.88},
+];
+const knobs = [
+  ["grasp","Grasp reliability",.5,1,.01],
+  ["scan","Label read rate",.5,1,.01],
+  ["exc","Knows when a label is unreadable",.3,1,.01],
+  ["speed","Time multiplier (lower = faster)",.6,1.4,.01],
+];
+function renderPolicies(){
+  $("polcards").innerHTML = "<h2>Policies</h2>" + policies.map((p,i)=>`
+    <div class="pol ${i?'b':''}" style="${i?'margin-top:14px':''}">
+      <input type="text" data-p="${i}" data-k="name" value="${p.name}">
+      ${knobs.map(([k,l,mn,mx,st])=>`<label>${l}</label><div class="row">
+        <input type="range" data-p="${i}" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${p[k]}">
+        <span class="val">${p[k].toFixed(2)}</span></div>`).join("")}
+    </div>`).join("");
+  $("polcards").querySelectorAll("input").forEach(el=>el.addEventListener("input",()=>{
+    const p = policies[+el.dataset.p], k = el.dataset.k;
+    if(k==="name"){ p.name = el.value || "policy " + p.key; return; }
+    p[k] = +el.value; el.nextElementSibling.textContent = p[k].toFixed(2);
+  }));
+}
+
+// ---------- seeded randomness ----------
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// A scene is everything the world decides: items, poses, labels, and the random draws used for every outcome.
+function makeScene(seed, cond){
+  const r = mulberry32(seed*9301 + 49297);
+  const n = 4 + Math.floor(r()*3), items = [];
+  const damaged = cond.labels ? .5 : .06;
+  for(let i=0;i<n;i++){
+    const x = r(), y = r();
+    items.push({
+      id:i,
+      kind:["box","pouch","tube"][Math.floor(r()*3)],
+      label: x < damaged*.6 ? "crumpled" : x < damaged ? "missing" : "clean",
+      pose: y < (cond.clutter ? .30 : .12) ? "stacked" : y < (cond.clutter ? .60 : .30) ? "tilted" : "flat",
+      tote: Math.floor(r()*3),
+      u:{g:[r(),r(),r()], scan:r(), route:r(), wrong:Math.floor(r()*3), drop:r(), t:[r(),r(),r(),r(),r()]}
+    });
+  }
+  return {seed, items};
+}
+
+// ---------- the trial simulator ----------
+function simulate(pol, scene, cond){
+  let t = 0, grip = "home", interventions = 0, falseExc = 0, misses = 0, drops = 0;
+  const ev = [], failures = [];
+  const step = (to, base, type, item, carry, note, cls, itemTo, jit=0) => {
+    const d = base * (type === "help" ? 1 : pol.speed) * (0.85 + 0.3*jit);  // operators work at their own pace
+    ev.push({t0:t, t1:t+d, type, from:grip, to, item, carry, note, cls, itemTo});
+    t += d; grip = to;
+  };
+  for(const it of scene.items){
+    const tag = `#${it.id+1} ${it.kind}`, u = it.u;
+    step("in", 1.4, "reach", it.id, false, `reach for ${tag} (${it.pose})`, "", null, u.t[0]);
+    let pG = pol.grasp * ({flat:1, tilted:.85, stacked:.7})[it.pose] * (it.kind==="pouch" ? .85 : 1);
+    let held = false;
+    for(let k=0;k<3 && !held;k++){
+      if(u.g[k] < pG){ held = true; step("in", 1.0, "grasp", it.id, false, `grasp ok on try ${k+1}`, "", null, u.t[1]); }
+      else { misses++; step("in", 1.6, "miss", it.id, false, `grasp slipped (try ${k+1})`, "warn", null, u.t[1]); }
+    }
+    if(!held){ interventions++; step("in", 9, "help", it.id, false, `operator hands ${tag} to gripper`, "bad"); }
+    step("scan", 1.5, "carry", it.id, true, "carry to scanner", "", null, u.t[2]);
+    const pRead = pol.scan * (cond.dim ? .82 : 1);
+    const read = it.label === "clean" && u.scan < pRead;
+    let dest, ok = true;
+    if(read){ dest = "t"+it.tote; step("scan", .9, "scan", it.id, true, `label read, tote ${"ABC"[it.tote]}`, "", null, u.t[3]); }
+    else if(u.route < pol.exc){
+      dest = "exc";
+      if(it.label === "clean"){ falseExc++; step("scan", 1.3, "scan", it.id, true, "clean label not read, sent to exceptions", "warn"); }
+      else step("scan", 1.3, "scan", it.id, true, `${it.label} label, sent to exceptions`, "");
+    } else {
+      dest = "t"+u.wrong; ok = false;
+      step("scan", 1.3, "scan", it.id, true, `${it.label==="clean"?"misread":it.label} label, guessed tote ${"ABC"[u.wrong]}`, "bad");
+    }
+    const pDrop = (it.kind==="pouch" ? .25 : .08) * (1 - pol.grasp);
+    if(u.drop < pDrop){
+      drops++; interventions++;
+      step("scan", .4, "drop", it.id, false, `${tag} dropped in transit`, "bad", "floor");
+      step(dest, 8, "help", it.id, false, `operator re-places ${tag}`, "bad", dest);
+    } else step(dest, 1.8, "place", it.id, true, dest==="exc" ? "place in exception bin" : `place in tote ${dest[1]==="0"?"A":dest[1]==="1"?"B":"C"}`, "", null, u.t[4]);
+    if(!ok) failures.push("misroute");
+  }
+  step("home", 1.2, "home", null, false, "return home", "");
+  if(t > cond.budget) failures.push("timeout");
+  const outcome = failures.length ? "fail" : interventions ? "assisted" : "success";
+  return {policy:pol.key, seed:scene.seed, outcome, time:t, interventions, falseExc, misses, drops, failures, events:ev, scene};
+}
+
+// ---------- statistics ----------
+function wilson(k,n,z=1.96){ if(!n) return [0,1]; const p=k/n, d=1+z*z/n, c=(p+z*z/(2*n))/d, h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; return [Math.max(0,c-h), Math.min(1,c+h)]; }
+function phi(x){ const t=1/(1+.2316419*Math.abs(x)), d=.3989423*Math.exp(-x*x/2), p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274)))); return x>0?1-p:p; }
+const lnF = (()=>{ const c=[0]; return n=>{ for(let i=c.length;i<=n;i++) c[i]=c[i-1]+Math.log(i); return c[n]; }; })();
+function mcnemarExact(b,c){ const n=b+c; if(!n) return 1; let s=0; for(let i=0;i<=Math.min(b,c);i++) s+=Math.exp(lnF(n)-lnF(i)-lnF(n-i)-n*Math.LN2); return Math.min(1,2*s); }
+function twoPropP(k1,k2,n){ const p=(k1+k2)/(2*n); if(p<=0||p>=1) return 1; const z=(k2/n-k1/n)/Math.sqrt(p*(1-p)*2/n); return 2*(1-phi(Math.abs(z))); }
+const pct = x => (100*x).toFixed(1) + "%";
+const fmtP = p => p < .001 ? "<0.001" : p.toFixed(3);
+const median = a => { if(!a.length) return NaN; const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+
+// ---------- run ----------
+let results = null, revealed = 0, sel = null, runNo = 0, anim = null;
+function conditions(){ return {labels:$("pLabels").checked, dim:$("pDim").checked, clutter:$("pClutter").checked, budget:+$("budget").value}; }
+function condText(c){ const a=[c.labels&&"damaged labels", c.dim&&"dim", c.clutter&&"clutter"].filter(Boolean); return a.length ? a.join(", ") : "nominal"; }
+
+function run(){
+  const cond = conditions(), N = +$("n").value, base = (+$("seed").value|0) * 1000;
+  results = {cond, N, A:[], B:[]};
+  for(let i=0;i<N;i++){
+    const sc = makeScene(base + i, cond);
+    results.A.push(simulate(policies[0], sc, cond));
+    results.B.push(simulate(policies[1], sc, cond));
+  }
+  revealed = 0; $("pairs").innerHTML = ""; $("run").disabled = true; runNo++;
+  const tick = () => {
+    const to = Math.min(N, revealed + Math.max(2, Math.ceil(N/40)));
+    for(let i=revealed;i<to;i++) addPair(i);
+    revealed = to; renderStats();
+    if(revealed < N) requestAnimationFrame(tick);
+    else { $("run").disabled = false; $("dl").disabled = false; addHistory(); if(!sel) select("B", 0); }
+  };
+  tick();
+}
+function addPair(i){
+  const d = document.createElement("div"), a = results.A[i], b = results.B[i];
+  d.className = "pair" + ((a.outcome==="success") !== (b.outcome==="success") ? " disc" : "");
+  for(const r of [a,b]){
+    const s = document.createElement("div");
+    s.className = "sq s-" + r.outcome; s.id = `sq-${r.policy}-${i}`;
+    s.title = `scene ${i+1} · ${r.policy} · ${r.outcome} · ${r.time.toFixed(1)}s`;
+    s.onclick = () => select(r.policy, i);
+    d.appendChild(s);
+  }
+  $("pairs").appendChild(d);
+}
+
+function summarize(list){
+  const n=list.length, k=list.filter(r=>r.outcome==="success").length;
+  const sum=f=>list.reduce((s,r)=>s+f(r),0);
+  return {n, k, rate:n?k/n:0, ci:wilson(k,n),
+    assisted:list.filter(r=>r.outcome==="assisted").length,
+    fail:list.filter(r=>r.outcome==="fail").length,
+    iv:sum(r=>r.interventions), mis:sum(r=>r.failures.includes("misroute")?1:0), to:sum(r=>r.failures.includes("timeout")?1:0),
+    fe:sum(r=>r.falseExc), gm:sum(r=>r.misses), med:median(list.filter(r=>r.outcome!=="fail").map(r=>r.time))};
+}
+function current(){
+  const A=results.A.slice(0,revealed), B=results.B.slice(0,revealed);
+  let b=0,c=0; for(let i=0;i<revealed;i++){ const x=A[i].outcome==="success", y=B[i].outcome==="success"; if(x&&!y) b++; if(!x&&y) c++; }
+  return {A, B, sa:summarize(A), sb:summarize(B), b, c};
+}
+
+function renderStats(){
+  const {sa, sb, b, c} = current(), n = sa.n;
+  const rows = [
+    ["Unassisted success", pct(sa.rate), pct(sb.rate)],
+    ["95% interval", `${pct(sa.ci[0])}-${pct(sa.ci[1])}`, `${pct(sb.ci[0])}-${pct(sb.ci[1])}`],
+    ["Finished with help", sa.assisted, sb.assisted],
+    ["Failed trials", sa.fail, sb.fail],
+    ["  misroutes", sa.mis, sb.mis],
+    ["  timeouts", sa.to, sb.to],
+    ["Interventions / 100 trials", (100*sa.iv/n).toFixed(0), (100*sb.iv/n).toFixed(0)],
+    ["Grasp retries / trial", (sa.gm/n).toFixed(2), (sb.gm/n).toFixed(2)],
+    ["False exceptions", sa.fe, sb.fe],
+    ["Median time, finished (s)", isNaN(sa.med) ? "-" : sa.med.toFixed(1), isNaN(sb.med) ? "-" : sb.med.toFixed(1)],
+  ];
+  $("score").innerHTML = `<tr><th></th><th style="color:var(--a)">A · ${esc(policies[0].name)}</th><th style="color:var(--b)">B · ${esc(policies[1].name)}</th></tr>` +
+    rows.map(r=>`<tr><td>${r[0].replace(/^  /,"&nbsp;&nbsp;↳ ")}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+  const ci = $("ci"); ci.querySelectorAll(".bar,.pt").forEach(e=>e.remove());
+  [[sa,"var(--a)",6],[sb,"var(--b)",20]].forEach(([s,col,top])=>{
+    const bar=document.createElement("div"); bar.className="bar";
+    bar.style.cssText=`left:${100*s.ci[0]}%;width:${100*(s.ci[1]-s.ci[0])}%;top:${top}px;background:${col}`;
+    const pt=document.createElement("div"); pt.className="pt"; pt.style.cssText=`left:calc(${100*s.rate}% - 1px);top:${top-3}px`;
+    ci.append(bar, pt);
+  });
+  const pPair = mcnemarExact(b,c), pUn = twoPropP(sa.k, sb.k, n), d = sb.rate - sa.rate;
+  let v, cls;
+  if(pPair < .05 && d > 0){ v = "B is better on these scenes"; cls = "good"; }
+  else if(pPair < .05 && d < 0){ v = "Regression: B is worse"; cls = "bad"; }
+  else { v = "Not distinguishable yet"; cls = "meh"; }
+  const vEl=$("verdict"); vEl.textContent = revealed < results.N ? "Running… " + v.toLowerCase() : v; vEl.className = "verdict " + cls;
+  const pd = (b+c)/n, needPaired = d ? Math.ceil(7.85*pd/(d*d)) : Infinity;
+  const needUn = d ? Math.ceil(7.85*(sa.rate*(1-sa.rate)+sb.rate*(1-sb.rate))/(d*d)) : Infinity;
+  const fmtN = x => isFinite(x) ? x.toLocaleString() : "n/a";
+  $("cmp").innerHTML = [
+    ["Difference (B - A)", (d>=0?"+":"") + (100*d).toFixed(1) + " pts"],
+    ["Scenes where only A succeeded", b],
+    ["Scenes where only B succeeded", c],
+    ["Paired test p (exact McNemar)", fmtP(pPair)],
+    ["Unpaired test p (two-proportion z)", fmtP(pUn)],
+    ["Scenes needed, paired (80% power)", fmtN(needPaired)],
+    ["Trials needed per policy, unpaired", fmtN(needUn)],
+  ].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
+  $("explain").textContent = (b+c) === 0 ? "No scene separated the two policies." :
+    `Only the ${b+c} scenes where the policies disagree carry information. Because both ran on identical scenes, the paired test ignores the ${n-b-c} scenes where they agree, which is why it can call a difference the unpaired test still sees as noise.`;
+}
+
+function addHistory(){
+  const {sa, sb, b, c} = current(), p = mcnemarExact(b,c), d = sb.rate - sa.rate;
+  const v = p < .05 ? (d > 0 ? "B better" : "regression") : "inconclusive";
+  const col = v==="B better" ? "var(--ok)" : v==="regression" ? "var(--fail)" : "var(--assist)";
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${runNo}</td><td>${condText(results.cond)}</td><td>${sa.n}</td><td>${pct(sa.rate)}</td><td>${pct(sb.rate)}</td><td>${fmtP(p)}</td><td><span class="pill" style="background:${col}">${v}</span></td>`;
+  $("hist").querySelector("tr").after(tr);
+}
+
+// ---------- evidence replay ----------
+const P = {home:[280,40], in:[80,150], scan:[280,150], t0:[480,62], t1:[480,150], t2:[480,238], exc:[280,262], floor:[360,205]};
+const ZONES = [["in","Inbound bin",110,90],["scan","Scanner",80,60],["t0","Tote A",80,56],["t1","Tote B",80,56],["t2","Tote C",80,56],["exc","Exceptions",110,44]];
+const cv = $("cv"), g = cv.getContext("2d");
+let trial = null, tNow = 0, playing = false, lastTs = 0;
+
+function select(policy, i){
+  if(!results) return;
+  document.querySelectorAll(".sq.sel").forEach(e=>e.classList.remove("sel"));
+  sel = {policy, i}; const sq = $(`sq-${policy}-${i}`); if(sq) sq.classList.add("sel");
+  trial = results[policy][i]; tNow = 0;
+  const pol = policies[policy==="A"?0:1], col = {success:"var(--ok)",assisted:"var(--assist)",fail:"var(--fail)"}[trial.outcome];
+  $("evhead").innerHTML = `Scene ${i+1} · seed ${trial.seed} · <b style="color:var(--${policy.toLowerCase()})">${policy} ${esc(pol.name)}</b> · <span class="pill" style="background:${col}">${trial.outcome}</span> · ${trial.time.toFixed(1)}s of ${results.cond.budget}s budget · ${trial.interventions} intervention${trial.interventions===1?"":"s"}${trial.failures.length ? " · failed: " + [...new Set(trial.failures)].join(", ") : ""}`;
+  $("log").innerHTML = trial.events.map((e,k)=>`<div data-k="${k}"><span class="t">${e.t0.toFixed(1)}s</span><span class="${e.cls}">${e.note}</span></div>`).join("");
+  $("log").querySelectorAll("div").forEach(d=>d.onclick=()=>{ tNow = trial.events[+d.dataset.k].t0 + 0.01; draw(); });
+  setPlaying(true); draw();
+}
+function setPlaying(on){ const start = on && !playing; playing = on; $("play").textContent = on ? "❚❚ Pause" : "▶ Play"; if(start){ lastTs = performance.now(); requestAnimationFrame(loop); } }
+function loop(ts){
+  if(!playing || !trial) return;
+  tNow += (ts - lastTs)/1000 * 4; lastTs = ts;
+  if(tNow >= trial.time){ tNow = trial.time; setPlaying(false); }
+  draw(); if(playing) requestAnimationFrame(loop);
+}
+const lerp = (a,b,f) => [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f];
+function gripperAt(t){
+  for(const e of trial.events) if(t < e.t1){ const f = Math.max(0,(t-e.t0)/(e.t1-e.t0)); return {pos: lerp(P[e.from],P[e.to], e.from===e.to?0:ease(f)), e}; }
+  const e = trial.events[trial.events.length-1]; return {pos:P[e.to], e:null};
+}
+const ease = f => f<.5 ? 2*f*f : 1-Math.pow(-2*f+2,2)/2;
+
+function draw(){
+  g.clearRect(0,0,560,300);
+  g.font = "11px system-ui"; g.textAlign = "center";
+  for(const [k,name,w,h] of ZONES){
+    const [x,y] = P[k]; g.strokeStyle = "#cfc8b8"; g.lineWidth = 1.5; g.setLineDash(k==="exc"?[4,3]:[]);
+    g.strokeRect(x-w/2, y-h/2, w, h); g.setLineDash([]); g.fillStyle = "#8a8578"; g.fillText(name, x, y-h/2-4);
+  }
+  if(!trial) return;
+  const {pos, e} = gripperAt(tNow);
+  // where is each item right now?
+  const loc = trial.scene.items.map(()=>"in");
+  for(const ev of trial.events){
+    if(ev.item == null || tNow < ev.t0) continue;
+    if(ev.carry) loc[ev.item] = tNow < ev.t1 ? "grip" : ev.to;
+    if(ev.itemTo && tNow >= ev.t1) loc[ev.item] = ev.itemTo;
+  }
+  const slots = {};
+  trial.scene.items.forEach((it,i)=>{
+    let xy;
+    if(loc[i]==="grip") xy = [pos[0], pos[1]+2];
+    else { const s = slots[loc[i]] = (slots[loc[i]]||0) + 1, base = P[loc[i]]; xy = [base[0] + ((s-1)%4)*16 - 24, base[1] + Math.floor((s-1)/4)*16 - 4]; }
+    g.fillStyle = it.label==="clean" ? "#5c6b7a" : it.label==="crumpled" ? "#d9a441" : "#b9b3a6";
+    g.fillRect(xy[0]-6, xy[1]-6, 12, 12);
+    if(it.label==="missing"){ g.strokeStyle="#6d675c"; g.lineWidth=1; g.beginPath(); g.moveTo(xy[0]-6,xy[1]+6); g.lineTo(xy[0]+6,xy[1]-6); g.stroke(); }
+    if(loc[i]==="floor"){ g.strokeStyle="#b3342b"; g.lineWidth=2; g.strokeRect(xy[0]-8,xy[1]-8,16,16); }
+    g.fillStyle = "#fff"; g.font = "bold 8px system-ui"; g.fillText(i+1, xy[0], xy[1]+3);
+  });
+  // gripper
+  const help = e && e.type==="help";
+  g.strokeStyle = help ? "#c07a12" : "#1d2125"; g.lineWidth = 2.5;
+  g.beginPath(); g.arc(pos[0], pos[1], 11, 0, Math.PI*2); g.stroke();
+  g.beginPath(); g.moveTo(P.home[0], 8); g.lineTo(pos[0], pos[1]-11); g.strokeStyle = "#1d212544"; g.lineWidth = 1; g.stroke();
+  if(help){ g.fillStyle="#c07a12"; g.font="bold 12px system-ui"; g.fillText("operator intervention", 280, 292); }
+  else if(e && e.cls==="bad"){ g.fillStyle="#b3342b"; g.font="bold 12px system-ui"; g.fillText(e.note, 280, 292); }
+  // timeline + budget
+  const T = Math.max(trial.time, results.cond.budget), W = 540;
+  g.fillStyle = "#e9e4d8"; g.fillRect(10, 4, W, 4);
+  g.fillStyle = trial.time > results.cond.budget ? "#b3342b" : "#1f7a5a"; g.fillRect(10, 4, W*tNow/T, 4);
+  g.fillStyle = "#1d2125"; g.fillRect(10 + W*results.cond.budget/T - 1, 1, 2, 10);
+  $("scrub").value = Math.round(1000*tNow/trial.time); $("tnow").textContent = tNow.toFixed(1) + "s";
+  const k = e ? trial.events.indexOf(e) : -1;
+  const log = $("log");
+  log.querySelectorAll("div").forEach((d,j)=>{ const now = j===k; if(now && !d.classList.contains("now")) log.scrollTop = Math.max(0, d.offsetTop - 120); d.classList.toggle("now", now); });
+}
+
+function esc(s){ return String(s).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[ch]); }
+
+// ---------- wiring ----------
+renderPolicies();
+[["n","nv"],["budget","budgetv"]].forEach(([a,b])=>$(a).addEventListener("input",()=>$(b).textContent=$(a).value));
+$("reseed").onclick = () => { $("seed").value = Math.floor(Math.random()*9000)+1; };
+$("run").onclick = () => { sel = null; run(); };
+$("play").onclick = () => { if(!trial) return; if(tNow >= trial.time) tNow = 0; setPlaying(!playing); };
+$("scrub").oninput = () => { if(!trial) return; setPlaying(false); tNow = trial.time * $("scrub").value/1000; draw(); };
+$("swap").onclick = () => { if(sel) select(sel.policy==="A"?"B":"A", sel.i); };
+$("dl").onclick = () => {
+  const strip = r => ({scene:r.seed, policy:r.policy, outcome:r.outcome, seconds:+r.time.toFixed(2), interventions:r.interventions, failures:r.failures,
+    events:r.events.map(e=>({t:+e.t0.toFixed(2), type:e.type, item:e.item, note:e.note}))});
+  const blob = new Blob([JSON.stringify({conditions:results.cond, policies, trials:[...results.A, ...results.B].map(strip)}, null, 2)], {type:"application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `trialbook-run-${runNo}.json`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+};
+draw();
+run();
+</script>
+</body>
+</html>

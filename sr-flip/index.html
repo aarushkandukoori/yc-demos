@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tally - a money expert you text (independent demo)</title>
+<style>
+:root{--ink:#1f1b16;--paper:#f3eee4;--card:#fffdf8;--line:#e0d6c3;--accent:#b8501d;--good:#2d6a57;--warn:#a1361b;--muted:#7b705f;--bot:#ebe3d3;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{max-width:1180px;margin:0 auto;padding:26px 22px 8px}
+header h1{margin:0;font-size:24px;letter-spacing:-.3px}
+header h1 span{color:var(--accent)}
+header p{margin:4px 0 0;color:var(--muted);max-width:760px}
+main{max-width:1180px;margin:0 auto;padding:14px 22px 20px;display:grid;grid-template-columns:390px 1fr;gap:26px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.phone{background:var(--ink);border-radius:40px;padding:12px;box-shadow:0 20px 50px #0003}
+.screen{background:var(--card);border-radius:30px;height:690px;display:flex;flex-direction:column;overflow:hidden}
+.top{padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700}
+.top b{display:block;font-size:15px}.top small{color:var(--muted);font-size:12px}
+#chat{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:84%;padding:8px 12px;border-radius:18px;font-size:14px;animation:pop .18s ease-out}
+.msg.bot{background:var(--bot);align-self:flex-start;border-bottom-left-radius:6px}
+.msg.me{background:var(--ink);color:#fff;align-self:flex-end;border-bottom-right-radius:6px}
+.msg.alert{border-left:3px solid var(--accent)}
+@keyframes pop{from{transform:translateY(6px);opacity:0}}
+.typing{align-self:flex-start;background:var(--bot);border-radius:18px;padding:10px 14px;display:flex;gap:4px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:blink 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes blink{50%{opacity:.25}}
+.fc{background:var(--card);border-radius:12px;padding:8px 10px;margin-top:7px}
+.fc b{display:block;font-size:13.5px}.fc p{margin:2px 0 4px;font-size:12.5px;color:#4b4338}
+.fc .yr{font-size:12px;color:var(--good);font-weight:600}
+.act{border:1px solid var(--ink);background:transparent;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;margin:4px 4px 0 0;color:var(--ink)}
+.act:hover{background:var(--ink);color:#fff}
+.mt{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}.mt td{padding:2px 0}.mt td:last-child{text-align:right}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}
+.chip{white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px;font-size:12.5px;cursor:pointer;color:var(--ink)}
+.chip:hover{border-color:var(--accent)}
+form{display:flex;gap:8px;padding:10px 12px 14px}
+form input{flex:1;border:1px solid var(--line);border-radius:999px;padding:10px 14px;font-size:14px;background:#fff;outline:none}
+form input:focus{border-color:var(--accent)}
+form button{border:0;background:var(--accent);color:#fff;border-radius:999px;padding:0 16px;font-weight:600;cursor:pointer}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat small{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
+.stat div{font-size:20px;font-weight:700;margin-top:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 6px}
+.btn{border:0;background:var(--ink);color:#fff;border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.4;cursor:default}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.tog{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.hint{font-size:12.5px;color:var(--muted);margin:2px 0 12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.tab{border:0;background:none;padding:8px 12px;cursor:pointer;color:var(--muted);font-weight:600;border-bottom:2px solid transparent}
+.tab.on{color:var(--ink);border-color:var(--accent)}
+#view{max-height:470px;overflow:auto}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+.t th{text-align:left;color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;padding:6px 4px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+.t td{padding:6px 4px;border-bottom:1px solid #f0e9dc;vertical-align:top}
+.raw{font-family:var(--mono);font-size:11.5px;color:#5d5446}
+.neg{color:var(--ink)}.pos{color:var(--good)}
+.badge{font-size:10.5px;padding:1px 6px;border-radius:6px;background:#f6e2c9;color:#8a4a12;font-weight:600}
+.badge.c{background:#e6e0d6;color:#6b6152}.badge.h{background:#f8d9cf;color:var(--warn)}
+.new td{animation:hl 1.6s ease-out}@keyframes hl{from{background:#fbe7c8}}
+#log{font-family:var(--mono);font-size:11.5px;white-space:pre-wrap;margin:0;color:#3f382f}
+#log .s{color:var(--good)}#log .w{color:var(--warn)}
+footer{max-width:1180px;margin:0 auto;padding:6px 22px 30px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tally <span>/</span> a money expert you text</h1>
+  <p>A toy agent that watches a set of clearly fake bank and card accounts, finds ways to save, and texts you. Chat on the left. On the right is what the agent sees: the raw transaction feed, what its detectors found, and the monitor log. Press <b>Advance a day</b> to stream December transactions in.</p>
+</header>
+<main>
+  <div class="phone"><div class="screen">
+    <div class="top"><div class="av">T</div><div><b>Tally</b><small id="sub">reading your sample accounts</small></div></div>
+    <div id="chat" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form id="f"><input id="in" autocomplete="off" placeholder="Text Tally..." aria-label="Message"><button>Send</button></form>
+  </div></div>
+  <section class="panel">
+    <div class="stats">
+      <div class="stat"><small>Checking</small><div id="sChk"></div></div>
+      <div class="stat"><small>Card used</small><div id="sUtil"></div></div>
+      <div class="stat"><small>Found / yr</small><div id="sFound"></div></div>
+      <div class="stat"><small>Kept / yr</small><div id="sSaved" style="color:var(--good)"></div></div>
+    </div>
+    <div class="ctl">
+      <button class="btn" id="adv">Advance a day</button>
+      <button class="btn ghost" id="rst">Reset</button>
+      <span id="today" style="font-size:13px;color:var(--muted)"></span>
+      <label class="tog"><input type="checkbox" id="naive"> Naive monitor (one alert per transaction ID)</label>
+    </div>
+    <p class="hint">Banks issue a <i>new</i> transaction ID when a pending charge posts. The default monitor links the two by the pending ID. Turn on naive mode, then advance past Dec 4: the Best Buy alert fires twice and December spending counts it twice.</p>
+    <div class="tabs"><button class="tab on" data-t="feed">Feed</button><button class="tab" data-t="det">Detectors</button><button class="tab" data-t="log">Monitor log</button></div>
+    <div id="view"></div>
+  </section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Flip. Not affiliated with Flip. All accounts, charges, people and rates here are synthetic sample data.</footer>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const round=n=>Math.round(n*100)/100;
+const DAY=864e5,MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const FULL=['january','february','march','april','may','june','july','august','september','october','november','december'];
+const isoOf=t=>new Date(t).toISOString().slice(0,10);
+const ymd=(m,d)=>`2026-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+const fd=iso=>`${MON[+iso.slice(5,7)-1]} ${+iso.slice(8)}`;
+const gap=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/DAY);
+const median=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ---------- merchant normalization: raw bank descriptors -> one merchant ---------- */
+const ALIASES=[[/NETFLIX/,'Netflix','video'],[/HULU/,'Hulu','video'],[/^MAX\b|HBO ?MAX/,'Max','video'],
+ [/SPOTIFY/,'Spotify','music'],[/YOUTUBE ?PREM/,'YouTube Premium','music'],[/PLANET ?FIT/,'Planet Fitness','fitness'],
+ [/CALMIFY/,'Calmify','wellness'],[/DASHPASS/,'DashPass','delivery'],[/DOORDASH/,'DoorDash'],[/TRADER JOE/,"Trader Joe's"],
+ [/SAFEWAY/,'Safeway'],[/BLUE BOTTLE/,'Blue Bottle'],[/CHIPOTLE/,'Chipotle'],[/UBER/,'Uber'],[/CLIPPER/,'Clipper'],
+ [/AMAZON|AMZN/,'Amazon'],[/TARGET/,'Target'],[/BEST ?BUY/,'Best Buy'],[/PAYROLL/,'Payroll'],[/ZELLE/,'Rent (Zelle)']];
+function normalize(desc){
+  const s=desc.toUpperCase().replace(/^(SQ|TST|SP|PY)\s?\*\s?/,'');
+  for(const [re,name,kind] of ALIASES) if(re.test(s)) return {name,kind:kind||null};
+  const base=s.split('*')[0].replace(/\.COM.*/,'').replace(/[#\d].*$/,'').trim();
+  return {name:base.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()),kind:null};
+}
+
+/* ---------- synthetic data ---------- */
+const SUBS=[ // day of month, raw descriptors per month (Sep..Dec), amounts per month, account
+ {d:4,desc:['NETFLIX.COM 866-579-7172','NETFLIX.COM LOS GATOS CA','NETFLIX.COM 866-579-7172','NETFLIX.COM LOS GATOS CA'],amt:[15.49,15.49,17.99,17.99],a:'crd'},
+ {d:12,desc:['SPOTIFY P2B1C9E4','Spotify USA','SPOTIFY P3D8E2A1','SPOTIFY P9K2L7Q0'],amt:[11.99,11.99,11.99,12.99],a:'crd'},
+ {d:10,desc:Array(4).fill('GOOGLE *YouTube Premium'),amt:[13.99,13.99,13.99,13.99],a:'crd'},
+ {d:7,desc:Array(4).fill('HULU 877-824-4858'),amt:[7.99,7.99,7.99,7.99],a:'crd'},
+ {d:20,desc:Array(4).fill('MAX.COM 855-442-6629'),amt:[9.99,9.99,9.99,9.99],a:'crd'},
+ {d:17,desc:['PLANET FIT*CLUB FEES','PLANET FITNESS #0412','PLANET FIT*CLUB FEES','PLANET FIT*CLUB FEES'],amt:[24.99,24.99,24.99,24.99],a:'chk'},
+ {d:8,desc:Array(4).fill('DOORDASH*DASHPASS'),amt:[9.99,9.99,9.99,9.99],a:'crd'}];
+const DEC={1:[['post','ACME PAYROLL DIRECT DEP',2450,'Income','chk'],['post','ZELLE TO R. ALVAREZ RENT',-1450,'Rent','chk'],['pend','p1','SQ *BLUE BOTTLE COFFEE',-6.75,'Dining','crd']],
+ 2:[['settle','p1',-6.75],['pend','p2',"TRADER JOE'S #127",-64.12,'Groceries','chk']],
+ 3:[['settle','p2',-64.12],['pend','p3','BESTBUY.COM 00011',-412.88,'Shopping','crd']],
+ 4:[['settle','p3',-412.88]],5:[['pend','p4','TST* NOPA',-48.20,'Dining','crd']],
+ 6:[['settle','p4',-57.84],['post','UBER *TRIP HELP.UBER',-18.40,'Transport','crd']],
+ 8:[['pend','p5','AMZN Mktp US*7Q2',-34.50,'Shopping','crd']],9:[['settle','p5',-34.50]],
+ 11:[['post','SAFEWAY #1843',-71.06,'Groceries','chk']]};
+const LAST_SIM_DAY=12;
+let TX,seq,bal,cancelled,today,simDay,pendMap,alerted,naive=false,savedAnnual,awaiting,logLines,newIds,tab='feed',q;
+
+function mk(date,desc,amt,cat,acct,extra){const n=normalize(desc);
+  return Object.assign({id:'tx_'+(seq++),date,desc,amt:round(amt),cat,acct,status:'posted',pendingId:null,merchant:n.name,kind:n.kind},extra||{});}
+function seedHistory(){
+  const R=rng(7),pick=a=>a[Math.floor(R()*a.length)],amt=(lo,hi)=>-(lo+R()*(hi-lo));
+  TX=[];seq=100;
+  for(let i=0;i<91;i++){ // Sep 1 .. Nov 30
+    const date=isoOf(Date.UTC(2026,8,1)+i*DAY),dom=+date.slice(8),m=+date.slice(5,7);
+    if(dom===1){TX.push(mk(date,'ACME PAYROLL DIRECT DEP',2450,'Income','chk'));TX.push(mk(date,'ZELLE TO R. ALVAREZ RENT',-1450,'Rent','chk'));}
+    if(dom===15)TX.push(mk(date,'ACME PAYROLL DIRECT DEP',2450,'Income','chk'));
+    SUBS.forEach(s=>{if(s.d===dom)TX.push(mk(date,s.desc[m-9],-s.amt[m-9],'Subscriptions',s.a));});
+    if(date==='2026-10-28')TX.push(mk(date,'CALMIFY *TRIAL',0,'Subscriptions','crd'));
+    if(date==='2026-11-28')TX.push(mk(date,'CALMIFY *ANNUAL PLAN',-69.99,'Subscriptions','crd'));
+    if(R()<.5)TX.push(mk(date,'SQ *BLUE BOTTLE COFFEE',amt(4.5,7.5),'Dining','crd'));
+    if(R()<.35)TX.push(mk(date,pick(['TST* CHIPOTLE 2291','DOORDASH*THAI BASIL','SQ *SOMA DELI','TST* NOPA']),amt(11,42),'Dining','crd'));
+    if(R()<.27)TX.push(mk(date,pick(["TRADER JOE'S #127",'SAFEWAY #1843']),amt(38,112),'Groceries','chk'));
+    if(R()<.3)TX.push(mk(date,pick(['UBER *TRIP HELP.UBER','CLIPPER TRANSIT']),amt(3,26),'Transport','crd'));
+    if(R()<.15)TX.push(mk(date,pick(['AMAZON MKTPL*2K4L19','AMZN Mktp US*RT5','TARGET 00027']),amt(14,88),'Shopping','crd'));
+  }
+}
+
+/* ---------- detectors ---------- */
+function detectSubs(){
+  const g={};
+  TX.filter(t=>t.status==='posted'&&t.amt<=0&&t.cat!=='Rent').forEach(t=>(g[t.merchant]=g[t.merchant]||[]).push(t));
+  const subs=[],trials=[];
+  for(const [m,arr] of Object.entries(g)){
+    arr.sort((a,b)=>a.date<b.date?-1:1);
+    const paid=arr.filter(t=>t.amt<0),free=arr.find(t=>t.amt===0);
+    if(free){const c=paid.find(t=>{const d=gap(free.date,t.date);return d>=20&&d<=40});
+      if(c)trials.push({merchant:m,trialDate:free.date,date:c.date,amount:-c.amt});continue;}
+    if(paid.length<3)continue;
+    const gaps=paid.slice(1).map((t,i)=>gap(paid[i].date,t.date));
+    if(!gaps.every(x=>x>=26&&x<=35))continue;          // roughly monthly
+    const amts=paid.map(t=>-t.amt),last=amts.at(-1);
+    if(new Set(amts).size>2)continue;                    // stable price, at most one step change
+    const prior=[...amts].reverse().find(a=>a!==last);
+    subs.push({merchant:m,kind:paid[0].kind,monthly:last,hike:prior&&last>prior?round(last-prior):0,prior,n:paid.length,
+      acct:paid.at(-1).acct,next:isoOf(Date.parse(paid.at(-1).date)+Math.floor(median(gaps))*DAY),raw:[...new Set(paid.map(t=>t.desc))]});
+  }
+  return {subs:subs.sort((a,b)=>b.monthly-a.monthly),trials};
+}
+const outflow=()=>TX.filter(t=>t.acct==='chk'&&t.amt<0&&t.date>='2026-09-01'&&t.date<='2026-11-30').reduce((s,t)=>s-t.amt,0)/3;
+function idleCash(){const o=outflow(),buffer=Math.ceil(o*1.5/100)*100,excess=Math.floor((bal.chk-buffer)/100)*100;
+  return {o,buffer,excess,annual:excess>500&&bal.savApy<.01?excess*(.04-.0001):0};}
+const cardPending=()=>TX.filter(t=>t.acct==='crd'&&t.status==='pending').reduce((s,t)=>s-t.amt,0);
+const util=(extra=0)=>Math.round((bal.crd+extra)/bal.lim*100);
+function findings(){
+  const {subs,trials}=detectSubs(),F=[],act=subs.filter(s=>!cancelled.has(s.merchant));
+  act.filter(s=>s.hike).forEach(s=>F.push({title:`${s.merchant} went up ${money(s.hike)}/mo`,body:`Was ${money(s.prior)}, now ${money(s.monthly)}. Nobody emails you about this.`,annual:s.hike*12,say:'cancel '+s.merchant,btn:'Cancel '+s.merchant}));
+  const byKind={};act.filter(s=>s.kind==='video'||s.kind==='music').forEach(s=>(byKind[s.kind]=byKind[s.kind]||[]).push(s));
+  for(const [k,list] of Object.entries(byKind))if(list.length>1){
+    const keep=list[0],drop=list.slice(1),tot=list.reduce((a,s)=>a+s.monthly,0);
+    F.push({title:`You pay for ${list.length} ${k==='video'?'streaming':'music'} services`,body:`${list.map(s=>s.merchant).join(', ')}: ${money(tot)}/mo together. Keep ${keep.merchant}, rotate the rest month to month.`,annual:drop.reduce((a,s)=>a+s.monthly,0)*12,say:'cancel '+drop[0].merchant,btn:'Cancel '+drop[0].merchant});}
+  trials.filter(t=>!cancelled.has(t.merchant)).forEach(t=>F.push({title:`Your ${t.merchant} trial became ${money(t.amount)}/yr`,body:`$0 trial on ${fd(t.trialDate)}, full charge ${gap(t.trialDate,t.date)} days later on ${fd(t.date)}. Fresh renewals are often refundable.`,annual:t.amount,say:'cancel '+t.merchant,btn:'Cancel + ask for refund'}));
+  const ic=idleCash();
+  if(ic.annual)F.push({title:`${money(ic.excess)} is sitting idle in checking`,body:`You spend about ${money(ic.o)}/mo from checking. Keep ${money(ic.buffer)} as a 6-week cushion; the rest earns ~${money(ic.annual)}/yr at a 4.00% sample APY.`,annual:ic.annual,say:'move idle cash',btn:'Move it'});
+  const u=util();
+  if(u>30)F.push({title:`Card is at ${u}% of its limit`,body:`Scores mostly see the balance on the statement date. Paying ${money(bal.crd-.29*bal.lim)} before the 21st gets you under 30%.`,annual:0,say:'pay down card',btn:'Pay it down',credit:true});
+  return F.sort((a,b)=>b.annual-a.annual);
+}
+
+/* ---------- chat plumbing ---------- */
+const chat=$('#chat');
+function addMsg(cls,html,isText){const d=document.createElement('div');d.className='msg '+cls;isText?d.textContent=html:d.innerHTML=html;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
+let gen=0;
+function bot(html,alert){const g=gen;q=q.then(()=>new Promise(res=>{if(g!==gen)return res();const t=document.createElement('div');t.className='typing';t.innerHTML='<i></i><i></i><i></i>';chat.appendChild(t);chat.scrollTop=chat.scrollHeight;
+  setTimeout(()=>{t.remove();if(g===gen)addMsg('bot'+(alert?' alert':''),html);res();},380+Math.min(700,html.length*2));}));}
+const card=f=>`<div class="fc"><b>${esc(f.title)}</b><p>${esc(f.body)}</p>${f.annual?`<span class="yr">≈ ${money(f.annual)}/yr</span><br>`:''}${f.say?`<button class="act" data-say="${esc(f.say)}">${esc(f.btn)}</button>`:''}</div>`;
+const CHIPS=['What did you find?','My subscriptions','How much did I spend on food this month?','Spending last month','Balances','Help'];
+$('#chips').innerHTML=CHIPS.map(c=>`<button class="chip" data-say="${esc(c)}">${esc(c)}</button>`).join('');
+document.addEventListener('click',e=>{const s=e.target.closest('[data-say]');if(s)send(s.dataset.say);});
+$('#f').addEventListener('submit',e=>{e.preventDefault();const v=$('#in').value.trim();if(v){send(v);$('#in').value='';}});
+
+function findSub(name){const n=name.toLowerCase().replace(/\b(my|the|subscription|plan|membership)\b/g,'').trim();if(!n)return null;
+  const {subs,trials}=detectSubs(),all=[...subs.map(s=>({merchant:s.merchant,monthly:s.monthly,annual:s.monthly*12,acct:s.acct,next:s.next})),...trials.map(t=>({merchant:t.merchant,monthly:t.amount/12,annual:t.amount,acct:'crd',trial:true}))];
+  return all.find(s=>s.merchant.toLowerCase().includes(n)||n.includes(s.merchant.toLowerCase().split(' ')[0]));}
+const acctName=a=>a==='chk'?'checking ••4421':'your card ••8810';
+
+function send(text){
+  addMsg('me',text,true);const t=text.toLowerCase().trim();let m;
+  if(awaiting&&/^(y|yes|yep|yeah|confirm|do it|ok|sure)\b/.test(t)){const a=awaiting;awaiting=null;return execute(a);}
+  if(awaiting&&/^(n|no|nah|nope|stop|wait)\b/.test(t)){awaiting=null;return bot('No problem, I left it alone.');}
+  awaiting=null;
+  if((m=t.match(/cancel\s+(.+)/))){const s=findSub(m[1]);
+    if(!s){const {subs}=detectSubs();return bot(`I couldn't match "${esc(m[1])}" to a recurring charge. I see: ${subs.filter(x=>!cancelled.has(x.merchant)).map(x=>x.merchant).join(', ')}.`);}
+    if(cancelled.has(s.merchant))return bot(`${s.merchant} is already cancelled.`);
+    awaiting={type:'cancel',sub:s};
+    return bot(`Cancel <b>${esc(s.merchant)}</b> (${money(s.trial?s.annual:s.monthly)}${s.trial?'/yr':'/mo'}, billed to ${acctName(s.acct)})?${s.trial?' I will also ask for a refund of the renewal.':''} Reply <b>YES</b> to confirm.`);}
+  if(/\bmove\b|hysa|high.?yield|idle|interest/.test(t)){const ic=idleCash();
+    if(!ic.annual)return bot('Checking looks right-sized now. Nothing idle worth moving.');
+    if(/\bmove\b/.test(t)){awaiting={type:'move',amt:ic.excess};return bot(`Move <b>${money(ic.excess)}</b> from checking to high-yield savings? You'd keep ${money(ic.buffer)} in checking. Reply <b>YES</b> to confirm.`);}
+    return bot(card(findings().find(f=>f.say==='move idle cash')));}
+  if(/pay (it )?down|credit|utiliz|score/.test(t)){const u=util(cardPending());
+    if(u<=30)return bot(`Your card is at ${u}% of its limit. That's healthy, nothing to do.`);
+    const pay=round(bal.crd+cardPending()-.29*bal.lim);
+    if(/pay/.test(t)){awaiting={type:'pay',amt:pay};return bot(`Pay <b>${money(pay)}</b> toward the card from checking now, before the statement closes? Reply <b>YES</b> to confirm.`);}
+    return bot(`Your card is at <b>${u}%</b> of its ${money(bal.lim)} limit${cardPending()?' counting pending charges':''}. Paying ${money(pay)} before the 21st puts it under 30%. <br><button class="act" data-say="pay down card">Pay it down</button>`);}
+  if(/subscri|recurring|bills?\b/.test(t)&&!/spen[dt]/.test(t))return listSubs();
+  if(/balance|accounts?\b|how much (do i|i) have/.test(t))return bot(`<table class="mt"><tr><td>Checking ••4421</td><td>${money(bal.chk)}</td></tr><tr><td>Savings (${(bal.savApy*100).toFixed(2)}% APY)</td><td>${money(bal.sav)}</td></tr><tr><td>Card ••8810 (limit ${money(bal.lim)})</td><td>${money(bal.crd)}</td></tr>${cardPending()?`<tr><td>Card pending</td><td>${money(cardPending())}</td></tr>`:''}</table>`);
+  if(/spen[dt]|how much|spending/.test(t))return spend(t);
+  if(/find|found|scan|opportunit|save|savings|what should/.test(t))return scan();
+  if(/^(hi|hey|hello|yo)\b/.test(t))return bot('Hey! Ask me what I found, or about your subscriptions or spending.');
+  if(/help|what can you/.test(t))return bot('Try: "what did you find", "my subscriptions", "cancel Hulu", "how much did I spend on dining in October", "move idle cash", "pay down card", "balances". I also text you on my own when something changes in the feed.');
+  bot('I only know a few tricks in this demo. Try "what did you find", "my subscriptions" or "spent on food last month".');
+}
+function execute(a){
+  if(a.type==='cancel'){cancelled.add(a.sub.merchant);savedAnnual+=a.sub.annual;log(`action cancel ${a.sub.merchant} (simulated, user confirmed)`,'s');
+    bot(`Done. <b>${esc(a.sub.merchant)}</b> is cancelled (simulated). ${a.sub.trial?`Refund request for ${money(a.sub.annual)} sent. `:`The ${fd(a.sub.next)} bill won't go through. `}That's <b>${money(a.sub.annual)}/yr</b> back.`);}
+  if(a.type==='move'){bal.chk-=a.amt;bal.sav+=a.amt;bal.savApy=.04;const yr=a.amt*(.04-.0001);savedAnnual+=yr;log(`action move ${money(a.amt)} chk->sav`,'s');
+    bot(`Moved ${money(a.amt)} to savings (simulated). It now earns about <b>${money(yr)}/yr</b> more.`);}
+  if(a.type==='pay'){bal.chk-=a.amt;bal.crd-=a.amt;log(`action pay card ${money(a.amt)}`,'s');
+    bot(`Paid ${money(a.amt)} toward the card (simulated). It's at ${util(cardPending())}% now.`);}
+  render();
+}
+function scan(){const F=findings();if(!F.length)return bot('Nothing new worth texting you about. I will keep watching.');
+  const tot=F.reduce((s,f)=>s+f.annual,0);bot(`I found ${F.length} thing${F.length>1?'s':''}, worth up to <b>${money(tot)}/yr</b>:`+F.map(card).join(''));}
+function listSubs(){const {subs,trials}=detectSubs(),act=subs.filter(s=>!cancelled.has(s.merchant)),tot=act.reduce((a,s)=>a+s.monthly,0);
+  bot(`You have <b>${act.length}</b> monthly charges, ${money(tot)}/mo (${money(tot*12)}/yr):<table class="mt">${act.map(s=>`<tr><td>${esc(s.merchant)}${s.hike?' <span class="badge h">price up</span>':''}</td><td>${money(s.monthly)} · next ${fd(s.next)}</td></tr>`).join('')}</table>`+
+   trials.filter(x=>!cancelled.has(x.merchant)).map(x=>`<div style="margin-top:6px;font-size:12.5px">Plus ${esc(x.merchant)}, a trial that renewed at ${money(x.amount)}/yr on ${fd(x.date)}.</div>`).join('')+(cancelled.size?`<div style="margin-top:6px;font-size:12.5px">Cancelled: ${[...cancelled].map(esc).join(', ')}.</div>`:''));}
+function spend(t){
+  let mo=today.slice(0,7);const prevOf=x=>{const [y,mm]=x.split('-').map(Number);return mm===1?`${y-1}-12`:`${y}-${String(mm-1).padStart(2,'0')}`;};
+  if(/last month/.test(t))mo=prevOf(mo);
+  const named=FULL.findIndex(n=>new RegExp('\\b('+n+'|'+n.slice(0,3)+')\\b').test(t));if(named>=0)mo=`2026-${String(named+1).padStart(2,'0')}`;
+  const CATS={Dining:/food|eat|dining|restaurant|coffee|takeout/,Groceries:/grocer/,Transport:/uber|ride|transport|transit|commut/,Shopping:/shop|amazon/,Subscriptions:/subscri|stream/};
+  const cat=Object.keys(CATS).find(k=>CATS[k].test(t));
+  const rows=x=>TX.filter(r=>r.date.startsWith(x)&&r.amt<0&&r.cat!=='Rent'&&(!cat||r.cat===cat));
+  const cur=rows(mo),sum=a=>a.reduce((s,r)=>s-r.amt,0),total=sum(cur),prev=sum(rows(prevOf(mo)));
+  const name=FULL[+mo.slice(5)-1].replace(/^./,c=>c.toUpperCase()),partial=mo===today.slice(0,7)&&today.slice(8)!=='30'&&today.slice(8)!=='31';
+  if(!cur.length)return bot(`I don't see any ${cat?cat.toLowerCase()+' ':''}spending in ${name} in the sample data.`);
+  let s=`You've spent <b>${money(total)}</b>${cat?' on '+cat.toLowerCase():''} in ${name}${partial?` so far (through ${fd(today)})`:''}, across ${cur.length} charges${cat?'':', not counting rent'}.`;
+  if(!partial&&prev)s+=` That's ${Math.abs(Math.round((total/prev-1)*100))}% ${total>=prev?'more':'less'} than the month before.`;
+  const pend=cur.filter(r=>r.status==='pending').length;if(pend)s+=` Includes ${pend} pending.`;
+  if(!cat){const by={};cur.forEach(r=>by[r.cat]=(by[r.cat]||0)-r.amt);s+='<table class="mt">'+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k}</td><td>${money(v)}</td></tr>`).join('')+'</table>';}
+  bot(s);
+}
+
+/* ---------- the monitor: stream December transactions ---------- */
+function log(s,c){logLines.push(`<span class="${c||''}">[${today}] ${esc(s)}</span>`);}
+function applyBal(tx){if(tx.acct==='chk')bal.chk=round(bal.chk+tx.amt);else bal.crd=round(bal.crd-tx.amt);}
+function onNew(tx){newIds.add(tx.id);
+  log(`${tx.status.padEnd(7)} ${tx.id} "${tx.desc}" ${money(tx.amt)} -> ${tx.merchant}${tx.pendingId?` (pending_id=${tx.pendingId})`:''}`);
+  if(tx.acct==='crd'&&tx.amt<=-200){const key='large:'+(naive?tx.id:(tx.pendingId||tx.id));
+    if(alerted.has(key)){log(`suppress duplicate alert ${key}`,'s');return;}
+    alerted.add(key);log(`alert ${key}`,'w');
+    bot(`Heads up: <b>${money(-tx.amt)}</b> at ${esc(tx.merchant)}${tx.status==='pending'?' (pending)':''}. Your card is now at ${util(cardPending())}% of its limit.${util(cardPending())>30?' <br><button class="act" data-say="pay down card">Pay it down</button>':''}`,true);}
+}
+function advance(){
+  if(simDay>=LAST_SIM_DAY)return;
+  simDay++;today=ymd(12,simDay);newIds=new Set();log(`--- feed sync, day ${simDay} ---`);
+  SUBS.forEach(s=>{if(s.d!==simDay)return;const name=normalize(s.desc[3]).name;
+    if(cancelled.has(name)){log(`skip ${name} ${money(s.amt[3])}: cancelled`,'s');return bot(`${esc(name)} would have billed ${money(s.amt[3])} today. You cancelled it, so that stayed with you.`,true);}
+    const prior=detectSubs().subs.find(x=>x.merchant===name),tx=mk(today,s.desc[3],-s.amt[3],'Subscriptions',s.a);
+    TX.push(tx);applyBal(tx);onNew(tx);
+    if(prior&&Math.abs(prior.monthly-s.amt[3])>.004){const d=round(s.amt[3]-prior.monthly);log(`price change ${name} ${money(prior.monthly)} -> ${money(s.amt[3])}`,'w');
+      bot(`${esc(name)} just billed <b>${money(s.amt[3])}</b>, up from ${money(prior.monthly)}. That's ${money(d*12)}/yr more for the same plan. <br><button class="act" data-say="cancel ${esc(name)}">Cancel ${esc(name)}</button>`,true);}
+  });
+  (DEC[simDay]||[]).forEach(e=>{
+    if(e[0]==='post'){const tx=mk(today,e[1],e[2],e[3],e[4]);TX.push(tx);applyBal(tx);onNew(tx);}
+    if(e[0]==='pend'){const tx=mk(today,e[2],e[3],e[4],e[5],{status:'pending'});pendMap[e[1]]=tx.id;TX.push(tx);onNew(tx);}
+    if(e[0]==='settle'){const p=TX.find(t=>t.id===pendMap[e[1]]),tx=mk(today,p.desc,e[2],p.cat,p.acct,{pendingId:p.id});
+      if(!naive){TX=TX.filter(t=>t!==p);log(`reconcile ${tx.id} replaces ${p.id}`,'s');
+        if(Math.abs(e[2]-p.amt)/Math.abs(p.amt)>.1)bot(`${esc(p.merchant)} posted at ${money(-e[2])}, ${money(p.amt-e[2])} more than the ${money(-p.amt)} pending charge. Probably the tip, just so you know.`);}
+      TX.push(tx);applyBal(tx);onNew(tx);}
+  });
+  if(simDay===LAST_SIM_DAY)bot('That is the end of the sample feed. Press Reset to replay it, maybe with naive mode on.');
+  render();
+}
+
+/* ---------- inspector ---------- */
+function render(){
+  $('#sChk').textContent=money(bal.chk);$('#sUtil').textContent=util(cardPending())+'%';
+  $('#sFound').textContent=money(findings().reduce((s,f)=>s+f.annual,0));$('#sSaved').textContent=money(savedAnnual);
+  $('#today').textContent='Today: '+fd(today)+', 2026 (simulated)';$('#adv').disabled=simDay>=LAST_SIM_DAY;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  const v=$('#view');
+  if(tab==='feed'){const rows=[...TX].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0).slice(0,60);
+    v.innerHTML=`<table class="t"><tr><th>Date</th><th>Raw descriptor → merchant</th><th>Acct</th><th style="text-align:right">Amount</th></tr>${rows.map(r=>`<tr class="${newIds.has(r.id)?'new':''}"><td>${fd(r.date)}</td><td><span class="raw">${esc(r.desc)}</span><br>${esc(r.merchant)} ${r.status==='pending'?'<span class="badge">pending</span>':''}${r.pendingId?` <span class="badge c">was ${r.pendingId}</span>`:''}</td><td>${r.acct}</td><td style="text-align:right" class="${r.amt>0?'pos':'neg'}">${money(r.amt)}</td></tr>`).join('')}</table>`;}
+  if(tab==='det'){const {subs,trials}=detectSubs(),ic=idleCash();
+    v.innerHTML=`<p class="hint">Recurring = 3+ charges from one normalized merchant, every 26-35 days, at most one price change. Raw descriptors differ month to month, so grouping happens after normalization.</p><table class="t"><tr><th>Merchant</th><th>Raw descriptors seen</th><th>Monthly</th><th>Next</th></tr>${subs.map(s=>`<tr><td>${esc(s.merchant)} ${cancelled.has(s.merchant)?'<span class="badge c">cancelled</span>':''}${s.hike?`<span class="badge h">+${money(s.hike)}</span>`:''}</td><td class="raw">${s.raw.map(esc).join('<br>')}</td><td>${money(s.monthly)}</td><td>${fd(s.next)}</td></tr>`).join('')}
+    ${trials.map(t=>`<tr><td>${esc(t.merchant)} <span class="badge">trial converted</span></td><td class="raw">$0.00 on ${fd(t.trialDate)}</td><td>${money(t.amount)}/yr</td><td>-</td></tr>`).join('')}</table>
+    <p class="hint" style="margin-top:12px">Idle cash: avg checking outflow ${money(ic.o)}/mo, cushion ${money(ic.buffer)}, excess ${money(Math.max(0,ic.excess))}. Card: ${money(bal.crd)} posted + ${money(cardPending())} pending of ${money(bal.lim)}.</p>`;}
+  if(tab==='log')v.innerHTML=`<pre id="log">${logLines.slice().reverse().join('\n')||'Nothing yet. Advance a day to sync the feed.'}</pre>`;
+}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();});
+$('#adv').onclick=advance;$('#rst').onclick=reset;
+$('#naive').onchange=e=>{naive=e.target.checked;log(`monitor mode: ${naive?'naive (dedupe by transaction id)':'reconcile by pending id'}`,'w');render();};
+
+function reset(){
+  seedHistory();bal={chk:9412.55,sav:1200,crd:2184.30,lim:3000,savApy:.0001};cancelled=new Set();today='2026-11-30';simDay=0;
+  pendMap={};alerted=new Set();savedAnnual=0;awaiting=null;logLines=[];newIds=new Set();gen++;q=Promise.resolve();chat.innerHTML='';
+  log(`loaded ${TX.length} historical transactions (Sep 1 - Nov 30)`);render();
+  bot("Hey, I'm Tally. I went through your last 3 months overnight (sample accounts, nothing real).");scan();
+  bot('Text me anything, or tap a suggestion below. I will also text you when something changes.');
+}
+reset();
+</script>
+</body>
+</html>
