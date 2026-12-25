@@ -1,405 +1,375 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Roofline Agent - a toy agentic inference compiler</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile, Rewrite, Measure - a toy agentic inference compiler</title>
 <style>
-:root{--bg:#f4f2ec;--panel:#fffdf8;--ink:#1c1d1f;--mute:#6f6d67;--line:#e3dfd4;--acc:#0f766e;--accs:#dcefeb;
-  --mem:#c2410c;--cmp:#1e40af;--lau:#8a847b;--par:#b7791f;--bad:#b91c1c;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{padding:22px 28px 6px;max-width:1500px;margin:0 auto}
-.brand{font-weight:700;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
-.glyph{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:7px;background:var(--ink);color:var(--bg);font:700 13px var(--mono)}
-header p{margin:6px 0 0;color:var(--mute);max-width:900px}
-.grid{display:grid;grid-template-columns:270px minmax(0,1fr) 400px;gap:16px;padding:16px 28px;max-width:1500px;margin:0 auto}
-@media(max-width:1180px){.grid{grid-template-columns:270px minmax(0,1fr)}.right{grid-column:1/-1}}
-@media(max-width:760px){.grid{grid-template-columns:1fr;padding:12px}}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
-h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);font-weight:650}
-.ctl h3{margin-top:16px}.ctl h3:first-child{margin-top:0}
-label{display:block;margin:0 0 10px;font-size:13px}
-label b{font:600 12px var(--mono);float:right;color:var(--ink)}
-select,input[type=range]{width:100%;margin-top:4px}
-select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
-input[type=range]{accent-color:var(--acc)}
-.chk{display:flex;gap:8px;align-items:flex-start}.chk input{margin-top:3px;accent-color:var(--acc)}
-.spec{font:12px/1.5 var(--mono);color:var(--mute);margin:-4px 0 10px}
-.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:10px}
-.seg button{flex:1;border:0;background:#fff;padding:7px;font:inherit;cursor:pointer;color:var(--mute)}
-.seg button.on{background:var(--ink);color:#fff}.seg button:disabled{cursor:not-allowed;opacity:.45}
-.btns{display:flex;gap:8px;margin:14px 0 10px}
-.btns button{flex:1;padding:9px 6px;border-radius:8px;border:1px solid var(--line);background:#fff;font:600 13px inherit;cursor:pointer}
-.btns button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
-.btns button:hover{filter:brightness(.96)}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
-@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.kpi span{display:block;font-size:12px;color:var(--mute)}
-.kpi b{display:block;font:650 22px var(--mono);margin:2px 0;letter-spacing:-.02em}
-.kpi i{font-style:normal;font:12px var(--mono);color:var(--mute)}
-.kpi.acc{border-color:var(--acc);background:var(--accs)}
-.kpi.big b{color:var(--acc)}
-.ph{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
-.legend{font-size:12px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-canvas{width:100%;height:230px;display:block}
-.bar{display:grid;grid-template-columns:140px 1fr 78px;gap:8px;align-items:center;font-size:12px;margin:3px 0}
-.bar .nm{color:var(--ink)}.bar .v{font-family:var(--mono);text-align:right;color:var(--mute)}
-.track{height:9px;position:relative}
-.track div{position:absolute;left:0;top:0;height:100%;border-radius:3px;transition:width .35s ease}
-.track .b{background:#d9d4c8;height:4px;top:-5px}
-.grp{margin-bottom:9px}
-.log{font:12px/1.55 var(--mono);height:430px;overflow:auto;background:#1b1c1e;color:#d6d3cb;border-radius:8px;padding:10px 12px;white-space:pre-wrap}
-.log .try{color:#9fd3ff}.log .ok{color:#7ee2b8}.log .bad{color:#ff9b8f}.log .dim{color:#8b877e}.log .hd{color:#fff;font-weight:700}
-pre{font:12px/1.55 var(--mono);margin:0;white-space:pre-wrap;color:var(--ink)}
-footer{max-width:1500px;margin:0 auto;padding:6px 28px 30px;color:var(--mute);font-size:12.5px;border-top:1px solid var(--line)}
-footer p{margin:10px 0 0}
+  :root{
+    --bg:#0e1013; --panel:#161a20; --panel2:#1c2129; --line:#2a313b; --text:#e4e7eb; --dim:#8b94a1;
+    --comp:#6aa9ff; --mem:#f2a541; --launch:#7d8590; --ok:#5fd39a; --bad:#ff6b6b; --warn:#e8d35a; --acc:#c49bff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:1280px;margin:0 auto;padding:22px 20px 10px}
+  h1{font-size:21px;margin:0 0 4px;letter-spacing:-.01em}
+  h1 span{color:var(--acc)}
+  .sub{color:var(--dim);margin:0 0 16px;max-width:880px}
+  .controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .controls label{display:flex;flex-direction:column;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;gap:4px}
+  select,input[type=range]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;font-size:13px}
+  input[type=range]{padding:0;accent-color:var(--acc);width:130px}
+  .val{font-family:var(--mono);color:var(--text);text-transform:none}
+  .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{border:0;border-radius:0;background:var(--panel2);color:var(--dim);padding:7px 10px}
+  .seg button.on{background:var(--acc);color:#16121f;font-weight:600}
+  button{font:inherit;font-size:13px;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:6px;padding:7px 13px}
+  button:hover{border-color:var(--acc)}
+  button.primary{background:var(--acc);color:#16121f;border-color:var(--acc);font-weight:600}
+  .btns{display:flex;gap:8px;margin-left:auto}
+  .stats{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin:14px 0}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat b{display:block;font:600 19px var(--mono);margin-top:2px}
+  .stat small{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+  .stat i{font-style:normal;color:var(--dim);font-size:11px;display:block}
+  .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+  .card h2{font-size:13px;margin:0 0 10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+  .card h2 em{font-style:normal;text-transform:none;letter-spacing:0;font-weight:400}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  .chip{font:12px var(--mono);padding:3px 8px;border-radius:20px;border:1px solid var(--line);color:var(--dim)}
+  .chip.on{color:var(--text);border-color:#4a5563;background:var(--panel2)}
+  .chip.diff{border-color:var(--acc);color:var(--acc)}
+  .k{display:grid;grid-template-columns:130px 1fr 74px 70px;gap:8px;align-items:center;font-size:12.5px;padding:3px 0}
+  .k .n{font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .k .bar{height:12px;background:var(--panel2);border-radius:3px;display:flex;overflow:hidden}
+  .k .bar span{height:100%;transition:width .35s}
+  .k .t{font-family:var(--mono);text-align:right}
+  .tag{font-size:10.5px;text-align:center;border-radius:4px;padding:1px 0;font-weight:600}
+  .tag.compute{color:var(--comp);background:#6aa9ff1f}.tag.memory{color:var(--mem);background:#f2a5411f}.tag.overhead{color:#b5bcc6;background:#7d85902a}
+  .legend{display:flex;gap:14px;font-size:11.5px;color:var(--dim);margin-top:8px}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  #log{height:440px;overflow:auto;font:12px/1.5 var(--mono);padding-right:4px}
+  .e{border-left:2px solid var(--line);padding:4px 0 6px 10px;margin-bottom:6px}
+  .e.accept{border-color:var(--ok)}.e.reject{border-color:var(--bad)}.e.numerics{border-color:var(--warn)}.e.info{border-color:var(--acc)}
+  .e .h{color:var(--text)}.e .d{color:var(--dim)}
+  .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+  canvas{width:100%;height:240px;display:block}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--dim);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+  td.m{font-family:var(--mono)}
+  .note{color:var(--dim);font-size:12px;margin:8px 0 0}
+  footer{color:var(--dim);font-size:12.5px;text-align:center;padding:22px 0 26px;border-top:1px solid var(--line);margin-top:20px}
+  @media (max-width:1000px){.stats{grid-template-columns:repeat(4,1fr)}.grid,.grid2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand"><span class="glyph">RA</span>Roofline Agent</div>
-  <p>A toy agentic inference compiler. Pick a model, a chip and a workload. The agent profiles one forward step, finds the slowest kernel and why it is slow, proposes a rewrite, builds it, checks numerics, benchmarks it 5 times, and keeps it only if it wins. Rewrites that lost are re-queued whenever the schedule changes, because their payoff depends on what came before. Everything runs in this page on a roofline cost model; every chip, model and number here is synthetic.</p>
-</header>
+<div class="wrap">
+  <h1>Profile <span>&rarr;</span> Rewrite <span>&rarr;</span> Measure</h1>
+  <p class="sub">A toy agentic inference compiler. Pick a model and a (fictional) chip. The agent profiles every kernel against a roofline cost model, forms a hypothesis about the biggest bottleneck, applies one graph or kernel rewrite, checks numerics, then benchmarks it under noisy timing and keeps it only if the win is real. It starts from naive eager execution and races a fixed expert recipe that was hand-tuned for Chip A.</p>
 
-<main class="grid">
-  <section class="ctl panel">
-    <h3>Target</h3>
+  <div class="controls">
     <label>Model<select id="model"></select></label>
-    <label>Hardware<select id="hw"></select></label>
-    <div id="hwspec" class="spec"></div>
-    <h3>Workload</h3>
-    <div class="seg" id="phase"><button data-v="decode">Decode</button><button data-v="prefill">Prefill</button></div>
-    <label>Batch <b id="bv"></b><input type="range" id="batch" min="0" max="6" step="1" value="3"></label>
-    <label><span id="ctxlab">Context length</span> <b id="sv"></b><input type="range" id="ctx" min="0" max="6" step="1" value="3"></label>
-    <h3>Guardrails</h3>
-    <label class="chk"><input type="checkbox" id="prec"><span>Allow precision rewrites (INT8 weights, FP8 KV cache) if they pass the numeric check</span></label>
-    <label>Max |&Delta;logit| vs reference <b id="tv"></b><input type="range" id="tol" min="2" max="20" step="1" value="10"></label>
-    <div class="btns"><button id="run" class="pri">Run agent</button><button id="step">Step</button><button id="reset">Reset</button></div>
-    <label>Animation speed<input type="range" id="speed" min="1" max="5" value="3"></label>
-  </section>
+    <label>Target hardware<select id="hw"></select></label>
+    <label>Numerics budget <span class="val" id="tolv"></span><input id="tol" type="range" min="0" max="1.5" step="0.05" value="0.5"></label>
+    <label>Timing noise <span class="val" id="noisev"></span><input id="noise" type="range" min="0" max="8" step="0.5" value="3"></label>
+    <label>Accept rule<div class="seg" id="rule"><button data-v="conf" class="on">repeat until significant</button><button data-v="single">single run</button></div></label>
+    <div class="btns"><button id="step">Step</button><button id="run" class="primary">Run agent</button><button id="reset">Reset</button></div>
+  </div>
 
-  <section class="mid">
-    <div class="kpis">
-      <div class="kpi"><span>Naive lowering</span><b id="kNaive">-</b><i id="kNaiveT"></i></div>
-      <div class="kpi"><span>Hand-tuned recipe (built for HX-90)</span><b id="kBase">-</b><i id="kBaseT"></i></div>
-      <div class="kpi acc"><span>Agent best</span><b id="kBest">-</b><i id="kBestT"></i></div>
-      <div class="kpi big"><span>Agent vs hand-tuned</span><b id="kGain">-</b><i id="kCost"></i></div>
-    </div>
-    <div class="panel">
-      <div class="ph"><h3>Search trace: step latency per candidate</h3>
-        <div class="legend"><span><i style="background:var(--acc)"></i>accepted</span><span><i style="background:#bdb7aa"></i>rejected</span><span><i style="background:var(--bad)"></i>build / numeric fail</span><span><i style="background:none;border-top:2px dashed var(--ink);height:0;border-radius:0"></i>hand-tuned</span></div></div>
-      <canvas id="chart"></canvas>
-      <div id="simt" class="spec" style="margin:8px 0 0"></div>
-    </div>
-    <div class="panel">
-      <div class="ph"><h3>Where one step's time goes</h3>
-        <div class="legend"><span><i style="background:var(--mem)"></i>memory-bound</span><span><i style="background:var(--cmp)"></i>compute-bound</span><span><i style="background:var(--lau)"></i>launch-bound</span><span><i style="background:var(--par)"></i>under-parallel</span><span><i style="background:#d9d4c8"></i>hand-tuned (thin)</span></div></div>
-      <div id="bars"></div>
-    </div>
-  </section>
+  <div class="stats" id="stats"></div>
 
-  <section class="right">
-    <div class="panel"><h3>Agent log</h3><div id="log" class="log"></div></div>
-    <div class="panel"><h3>Emitted schedule</h3><pre id="sched"></pre></div>
-  </section>
-</main>
+  <div class="grid">
+    <div class="card">
+      <h2>Kernel profile, one forward step <em id="kmeta"></em></h2>
+      <div class="chips" id="chips"></div>
+      <div id="kernels"></div>
+      <div class="legend"><span><i style="background:var(--comp)"></i>compute-bound</span><span><i style="background:var(--mem)"></i>memory-bound</span><span><i style="background:var(--launch)"></i>launch overhead</span><span>chips outlined in purple differ from the expert recipe</span></div>
+    </div>
+    <div class="card">
+      <h2>Agent trace <em id="lmeta"></em></h2>
+      <div id="log"></div>
+    </div>
+  </div>
 
-<footer>
-  <p>Independent demo built by Aarush Kandukoori, inspired by Hoid. Not affiliated with Hoid.</p>
-  <p>Toy cost model only: roofline time per kernel, a tile efficiency table, a core-occupancy term and a launch cost. Chip specs, models and the "hand-tuned recipe" are made up for illustration.</p>
-</footer>
+  <div class="grid2">
+    <div class="card"><h2>Convergence <em>true step latency vs trial</em></h2><canvas id="conv"></canvas>
+      <div class="legend"><span><i style="background:var(--acc)"></i>incumbent (true)</span><span><i style="background:var(--ok)"></i>accepted (measured)</span><span><i style="background:var(--bad)"></i>rejected</span><span><i style="background:var(--warn)"></i>failed numerics</span><span>--- expert recipe</span></div></div>
+    <div class="card"><h2>Roofline <em id="rmeta"></em></h2><canvas id="roof"></canvas>
+      <p class="note">Each dot is a kernel (size = share of step time). Dots on the slanted roof are bandwidth-limited; fusion and low precision move them right or up.</p></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Same model, every chip <em><button id="sweep">Run agent on all three chips</button></em></h2>
+    <div id="sweepOut"><p class="note">Runs the full search headless on each chip with the current settings and compares against the one fixed recipe. The point: the winning configuration is different per chip.</p></div>
+  </div>
+</div>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Hoid. Not affiliated with Hoid. All chips, models and numbers are synthetic; the cost model is a toy roofline.</footer>
 
 <script>
-/* ---------- synthetic targets ---------- */
-const HW = {
-  hx90: {name:'HX-90 datacenter GPU', bf16:990e12, int8:1980e12, bw:3.35e12, cores:132, sram:228*1024, launch:4e-6,  price:2.6},
-  lx40: {name:'LX-40 mid-range GPU',  bf16:360e12, int8:720e12,  bw:0.86e12, cores:58,  sram:100*1024, launch:5e-6,  price:0.9},
-  mesh: {name:'Mesh-120 SRAM dataflow chip', bf16:750e12, int8:1500e12, bw:0.55e12, cores:120, sram:1536*1024, launch:14e-6, price:1.5},
-  e16:  {name:'E-16 edge NPU',        bf16:40e12,  int8:80e12,   bw:0.12e12, cores:16,  sram:64*1024,  launch:20e-6, price:0.25},
-};
-const MODELS = {
-  llm8: {name:'Dense LLM 8B (synthetic)', L:32, d:4096, f:14336, H:32, Hkv:8,  causal:true,  sens:1.0},
-  llm1: {name:'Small LLM 1B (synthetic)', L:16, d:2048, f:8192,  H:32, Hkv:8,  causal:true,  sens:1.3},
-  dit:  {name:'Video DiT 2B (synthetic)', L:28, d:2304, f:9216,  H:18, Hkv:18, causal:false, sens:1.7, denoise:true},
-};
-const BATCH = [1,2,4,8,16,32,64], CTX = [512,1024,2048,4096,8192,16384,32768];
-const EFFC = {64:.50,128:.70,192:.78,256:.84};   // matmul compute efficiency by tile
-const EFFM = {64:.72,128:.84,192:.88,256:.91};   // bandwidth efficiency by tile
-const tileNeed = t => t*t*4 + 4096;               // on-chip bytes per core for a t x t tile
-const NAIVE  = {tile:64, graphs:false, fuseNormQKV:false, fuseSwiGLU:false, fuseResNorm:false, fuseRope:false,
-                flash:false, flashDecode:false, splitK:false, w8:false, kv8:false};
-const RECIPE = {...NAIVE, tile:128, graphs:true, fuseSwiGLU:true, fuseResNorm:true, flash:true, flashDecode:true, splitK:true};
+"use strict";
+const $ = s => document.querySelector(s);
 
-/* ---------- lowering: one transformer layer as a list of kernels ---------- */
-function buildOps(m, w, c) {
-  const hd = m.d/m.H, kvd = m.Hkv*hd, a = 2, wb = c.w8 ? 1 : 2, kvb = c.kv8 ? 1 : 2;
-  const dec = w.phase === 'decode';
-  const T = dec ? w.B : w.B*w.S;                       // tokens processed this step
-  const ctx = dec ? w.S : (m.causal ? w.S/2 : w.S);    // average keys each query sees
-  const mm = (name, cat, K, N) => ({name, cat, kind:'mm', K, N, T, flops:2*T*K*N, bytes:K*N*wb + T*K*a + T*N*a, launches:1});
-  const ew = (name, flops, bytes) => ({name, cat:'Norm / elementwise', kind:'ew', flops, bytes, launches:1});
-  let attnBytes = w.B*w.S*2*kvd*kvb + 2*T*m.d*a;
-  if (!dec && !c.flash) attnBytes += 4*w.B*m.H*w.S*ctx*a;          // materialized score matrix
-  const attn = {name:'attention', cat:'Attention', kind:'attn', flops:4*w.B*(dec?1:w.S)*ctx*m.H*hd, bytes:attnBytes,
-    launches:(c.flash || dec) ? 1 : 3,
-    par: dec ? w.B*m.Hkv*(c.flashDecode ? Math.ceil(w.S/512) : 1) : w.B*m.H*Math.ceil(w.S/128)};
-  const ops = [
-    ew('rmsnorm_1', 4*T*m.d, 2*T*m.d*a), mm('qkv_proj','QKV proj', m.d, m.d+2*kvd),
-    ew('rope+kv_write', 6*T*(m.d+kvd), 2*T*(m.d+kvd)*a + T*2*kvd*kvb), attn, mm('o_proj','O proj', m.d, m.d),
-    ew('residual_add_1', T*m.d, 3*T*m.d*a), ew('rmsnorm_2', 4*T*m.d, 2*T*m.d*a),
-    mm('gate_up_proj','MLP up', m.d, 2*m.f), ew('silu_mul', 4*T*m.f, 3*T*m.f*a), mm('down_proj','MLP down', m.f, m.d),
-    ew('residual_add_2', T*m.d, 3*T*m.d*a)];
-  const fuse = (x, y, saved, label) => {   // y consumes x's output: skip the round trip through DRAM
-    const i = ops.findIndex(o => o.name === x), j = ops.findIndex(o => o.name === y);
-    const A = ops[i], B = ops[j], host = A.kind === 'ew' ? B : A;
-    ops[i] = {...host, name:label, flops:A.flops+B.flops, bytes:Math.max(0, A.bytes+B.bytes-saved), launches:Math.max(A.launches, B.launches)};
-    ops.splice(j, 1);
-  };
-  if (c.fuseNormQKV) fuse('rmsnorm_1', 'qkv_proj', 2*T*m.d*a, 'rmsnorm+qkv_proj');
-  if (c.fuseRope)    fuse('rope+kv_write', 'attention', T*(m.d+kvd)*a + T*m.d*a, 'rope+attention');
-  if (c.fuseResNorm) fuse('residual_add_1', 'rmsnorm_2', 2*T*m.d*a, 'residual+rmsnorm');
-  if (c.fuseSwiGLU)  fuse('gate_up_proj', 'silu_mul', 4*T*m.f*a, 'gate_up+silu_mul');
+// ---------- synthetic models and chips ----------
+const MODELS = {
+  llm_decode: {name:"Dense LLM 8B-class, decode (batch 16, ctx 4k)", d:4096, ffn:14336, kvd:1024, H:32, layers:32, B:16, q:1, L:4096, gated:true, rope:true, kvcache:true},
+  llm_prefill:{name:"Dense LLM 8B-class, prefill (2k prompt)", d:4096, ffn:14336, kvd:1024, H:32, layers:32, B:1, q:2048, L:2048, gated:true, rope:true},
+  dit:        {name:"Video diffusion transformer (8k latent tokens)", d:3072, ffn:12288, kvd:3072, H:24, layers:28, B:1, q:8192, L:8192, mod:true},
+  audio:      {name:"Speech encoder (batch 8, 1.5k frames)", d:1280, ffn:5120, kvd:1280, H:20, layers:32, B:8, q:1500, L:1500}
+};
+const HW = {
+  A:{name:"Chip A, GPU-style + HBM", peak:400e12, bw:3.2e12, fp8x:2, int8x:2, bestTile:128, maxTile:256, launch:5e-6, smallMbw:.55, flashEff:.72, eltEff:.85},
+  B:{name:"Chip B, dataflow mesh + big SRAM", peak:350e12, bw:1.1e12, fp8x:2, int8x:2, bestTile:256, maxTile:512, launch:1.2e-6, smallMbw:.82, flashEff:.55, eltEff:.9},
+  C:{name:"Chip C, edge NPU + LPDDR", peak:60e12, bw:.25e12, fp8x:0, int8x:4, bestTile:64, maxTile:128, launch:18e-6, smallMbw:.5, flashEff:.45, eltEff:.8}
+};
+const NAIVE  = {fuseNorm:false, fuseEpi:false, flash:false, graph:false, splitK:false, tile:128, w:"fp16", kv:"fp16"};
+const RECIPE = {fuseNorm:true,  fuseEpi:true,  flash:true,  graph:true,  splitK:true,  tile:128, w:"fp16", kv:"fp16"};
+const key = c => JSON.stringify(c);
+
+// ---------- seeded RNG so runs are reproducible ----------
+let seed = 7;
+function rng(){ seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+function gauss(){ let u = 0, v = 0; while(!u) u = rng(); while(!v) v = rng(); return Math.sqrt(-2*Math.log(u)) * Math.cos(2*Math.PI*v); }
+
+// ---------- graph lowering: the op list one layer becomes under a config ----------
+function lower(m, c){
+  const M = m.B*m.q, wb = c.w === "fp16" ? 2 : 1, kvb = (m.kvcache && c.kv !== "fp16") ? 1 : 2, S = m.B*m.H*m.q*m.L, ops = [];
+  const elt = (name, bytes, tag) => { if(tag === "norm" && c.fuseNorm) return; if(tag === "epi" && c.fuseEpi) return; ops.push({name, kind:"elt", flops:bytes*2, bytes}); };
+  const mm = (name, K, N) => ops.push({name, kind:"mm", M, flops:2*M*K*N, bytes:K*N*wb + M*K*2 + M*N*2});
+  const kvBytes = m.B*m.L*m.kvd*kvb;
+  elt("norm_1", M*m.d*4, "norm"); if(m.mod) elt("modulate_1", M*m.d*6, "norm");
+  mm("qkv_proj", m.d, m.d + 2*m.kvd);
+  if(m.rope) elt("rope", M*(m.d + m.kvd)*4, "epi");
+  if(c.flash) ops.push({name:"attention_fused", kind:"attn", flops:4*m.B*m.q*m.L*m.d, bytes:M*m.d*4 + 2*kvBytes});
+  else {
+    ops.push({name:"attn_scores", kind:"attnmm", flops:2*m.B*m.q*m.L*m.d, bytes:M*m.d*2 + kvBytes + S*4});
+    ops.push({name:"softmax", kind:"elt", flops:S*5, bytes:S*8});
+    ops.push({name:"attn_values", kind:"attnmm", flops:2*m.B*m.q*m.L*m.d, bytes:S*4 + kvBytes + M*m.d*2});
+  }
+  mm("o_proj", m.d, m.d); elt("residual_1", M*m.d*6, "epi");
+  elt("norm_2", M*m.d*4, "norm"); if(m.mod) elt("modulate_2", M*m.d*6, "norm");
+  mm("ffn_up", m.d, m.gated ? 2*m.ffn : m.ffn);
+  elt(m.gated ? "silu_mul" : "gelu", M*m.ffn*(m.gated ? 6 : 4), "epi");
+  mm("ffn_down", m.ffn, m.d); elt("residual_2", M*m.d*6, "epi");
   return ops;
 }
-const splitFactor = (par, hw) => Math.max(1, Math.min(8, Math.ceil(hw.cores/par)));
+function tileEff(t, h){ if(t > h.maxTile) return .3; return [.86, .66, .48][Math.min(2, Math.abs(Math.log2(t/h.bestTile)))]; }
 
-/* ---------- roofline cost of one kernel ---------- */
-function opTime(o, hw, c, spill) {
-  const launch = (c.graphs ? 0.6e-6 : hw.launch) * o.launches;
-  let tc, tm, pe = 1, extra = 0, split = 1;
-  if (o.kind === 'mm') {
-    let par = Math.ceil(o.N/c.tile) * Math.ceil(o.T/c.tile), bytes = o.bytes;
-    if (c.splitK) { split = splitFactor(par, hw); if (split > 1) { par *= split; bytes += o.T*o.N*4*2*split; extra = 1.5e-6; } }
-    pe = 0.25 + 0.75*Math.min(1, par/hw.cores);
-    let ec = EFFC[c.tile], em = EFFM[c.tile];
-    if (spill) { ec *= .55; bytes *= 1.6; }
-    tc = o.flops / ((c.w8 ? hw.int8 : hw.bf16) * ec * pe);
-    tm = bytes / (hw.bw * em * pe);
-  } else if (o.kind === 'attn') {
-    pe = 0.25 + 0.75*Math.min(1, o.par/hw.cores);
-    let ec = c.flash ? EFFC[c.tile]*.9 : .40; if (spill) ec *= .55;
-    tc = o.flops / (hw.bf16 * ec * pe);
-    tm = o.bytes / (hw.bw * .85 * pe);
-  } else { tc = o.flops / (hw.bf16 * .04); tm = o.bytes / (hw.bw * .8); }
-  const t = Math.max(tc, tm) + launch + extra;
-  const bound = launch > .5*t ? 'launch' : pe < .7 ? 'parallelism' : tm >= tc ? 'memory' : 'compute';
-  return {t, tc, tm, launch, pe, bound, split};
+// ---------- roofline cost model for one kernel ----------
+function cost(op, h, c){
+  const tl = h.launch * (c.graph ? .15 : 1), te = tileEff(c.tile, h);
+  let peak = h.peak, effc = .3, bwE = h.eltEff;
+  if(op.kind === "mm"){
+    peak *= c.w === "fp8" ? h.fp8x : c.w === "int8" ? h.int8x : 1;
+    effc = te * Math.min(1, Math.sqrt(op.M / c.tile));
+    bwE = (op.M < 64 && !c.splitK) ? h.smallMbw : .9;
+    if(c.splitK && op.M >= 64) effc *= .94;          // split-K costs a reduction on fat GEMMs
+    bwE *= 1 - .03*Math.min(2, Math.abs(Math.log2(c.tile/h.bestTile)));   // off-size tiles waste DMA bursts
+  } else if(op.kind === "attn"){ effc = h.flashEff * te / .86; bwE = .88; }
+  else if(op.kind === "attnmm"){ effc = .55 * te / .86; bwE = .8; }
+  const tc = op.flops / (peak*effc), tm = op.bytes / (h.bw*bwE), body = Math.max(tc, tm);
+  return {tc, tm, tl, t: body + tl, bound: tl > body ? "overhead" : tc > tm ? "compute" : "memory"};
 }
-function evaluate(m, w, c, hw, spill) {
-  const rows = buildOps(m, w, c).map(o => ({...o, ...opTime(o, hw, c, spill)}));
-  const total = rows.reduce((s, r) => s + r.t, 0) * m.L;
-  rows.forEach(r => r.share = r.t*m.L/total);
-  return {total, rows};
+function profile(m, h, c){
+  const ops = lower(m, c).map(o => ({...o, ...cost(o, h, c)}));
+  const total = ops.reduce((s, o) => s + o.t, 0) * m.layers;
+  const share = {launch:0, mmM:0, mmC:0, attn:0, elt:0}, top = {};
+  for(const o of ops){
+    const body = Math.max(o.tc, o.tm), cat = o.kind === "mm" ? (o.tc > o.tm ? "mmC" : "mmM") : o.kind === "elt" ? "elt" : "attn";
+    share.launch += o.tl*m.layers/total; share[cat] += body*m.layers/total;
+    if(!top[cat] || body > top[cat].b) top[cat] = {n:o.name, b:body};
+  }
+  return {ops, total, share, top};
 }
-function errorOf(m, w, c) {  // synthetic numeric drift vs an fp32 reference
-  return 0.0003 + m.sens*((c.w8 ? 0.0058 : 0) + (c.kv8 ? 0.0022*(1 + w.S/16384) : 0));
-}
+const latency = (m, h, c) => profile(m, h, c).total;
+const numerics = c => (c.w === "fp8" ? .25 : c.w === "int8" ? .7 : 0) + (c.kv === "int8" ? .3 : 0);
 
-/* ---------- the rewrite vocabulary ---------- */
-const MMC = ['QKV proj','O proj','MLP up','MLP down'];
-const ACTIONS = [
-  {id:'graphs',      label:'capture the step as one device graph',        helps:['launch'], prior:1.2},
-  {id:'fuseNormQKV', label:'fuse RMSNorm into the QKV matmul prologue',    helps:['memory','launch'], cats:['QKV proj','Norm / elementwise'], prior:1},
-  {id:'fuseSwiGLU',  label:'fuse SiLU*mul into the gate/up epilogue',      helps:['memory','launch'], cats:['MLP up','Norm / elementwise'], prior:1.1},
-  {id:'fuseResNorm', label:'fuse residual add with the next RMSNorm',      helps:['memory','launch'], cats:['Norm / elementwise'], prior:.9},
-  {id:'fuseRope',    label:'fuse RoPE + KV write into attention',          helps:['memory','launch'], cats:['Attention','Norm / elementwise'], prior:.9},
-  {id:'flash',       label:'tiled online-softmax attention (no score matrix)', helps:['memory','compute'], cats:['Attention'], prior:1.3},
-  {id:'flashDecode', label:'split the KV sequence across cores',           helps:['parallelism'], cats:['Attention'], prior:1, decodeOnly:true},
-  {id:'splitK',      label:'split-K matmuls (factor chosen per shape)',    helps:['parallelism'], cats:MMC, prior:1},
-  {id:'tile64',  tile:64,  label:'retile matmuls to 64x64',   helps:['memory','compute','parallelism'], prior:.8},
-  {id:'tile128', tile:128, label:'retile matmuls to 128x128', helps:['memory','compute'], prior:.8},
-  {id:'tile192', tile:192, label:'retile matmuls to 192x192', helps:['memory','compute'], prior:.8},
-  {id:'tile256', tile:256, label:'retile matmuls to 256x256', helps:['memory','compute'], prior:.8},
-  {id:'w8',  label:'INT8 weights, INT8 matmuls (W8A8)', helps:['memory','compute'], cats:MMC, prior:.7, precision:true},
-  {id:'kv8', label:'FP8 KV cache',                     helps:['memory'], cats:['Attention'], prior:.6, precision:true, decodeOnly:true},
+// ---------- the rewrite library the agent can draw from ----------
+const CAT = {launch:"launch overhead", mmM:"memory-bound GEMM", mmC:"compute-bound GEMM", attn:"attention", elt:"elementwise kernels"};
+const MOVES = [
+  {id:"graph", label:"capture the step as one graph", w:{launch:.85}, ok:c => !c.graph, f:c => ({...c, graph:true})},
+  {id:"fuseEpi", label:"fuse rope/residual/activation into GEMM epilogues", w:{elt:.7, launch:.3}, ok:c => !c.fuseEpi, f:c => ({...c, fuseEpi:true})},
+  {id:"fuseNorm", label:"fuse norm into the next GEMM prologue", w:{elt:.4, launch:.15}, ok:c => !c.fuseNorm, f:c => ({...c, fuseNorm:true})},
+  {id:"flash", label:"fuse attention (tiled online softmax)", w:{attn:.9}, ok:c => !c.flash, f:c => ({...c, flash:true})},
+  {id:"kv8", label:"8-bit KV cache", w:{attn:.4}, ok:(c, m) => m.kvcache && c.kv === "fp16", f:c => ({...c, kv:"int8"})},
+  {id:"wfp8", label:"FP8 weights + activations", w:{mmM:.5, mmC:.5}, ok:(c, m, h) => h.fp8x > 0 && c.w !== "fp8", f:c => ({...c, w:"fp8"})},
+  {id:"wint8", label:"INT8 weights + activations", w:{mmM:.45, mmC:.55}, ok:(c, m, h) => h.int8x > 0 && c.w !== "int8", f:c => ({...c, w:"int8"})},
+  {id:"splitK", label:"split-K for skinny GEMMs", w:{mmM:.35}, ok:c => !c.splitK, f:c => ({...c, splitK:true})},
+  ...[64, 128, 256].map(t => ({id:"tile" + t, label:`retile GEMMs to ${t}x${t}`, w:{mmC:.3, attn:.15}, eps:.02, ok:c => c.tile !== t, f:c => ({...c, tile:t})}))
 ];
-const applyA = (a, c) => a.tile ? {...c, tile:a.tile} : {...c, [a.id]:true};
-const same = (x, y) => Object.keys(x).every(k => x[k] === y[k]);
 
-/* ---------- agent ---------- */
-function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function newAgent(mk, hk, w, allowPrec, tol) {
-  const m = MODELS[mk], hw = HW[hk];
-  const seed = [...(mk+hk+w.phase+w.B+w.S)].reduce((s, ch) => s*31 + ch.charCodeAt(0) | 0, 7);
-  const naive = evaluate(m, w, NAIVE, hw, false).total;
-  const spill = tileNeed(RECIPE.tile) > hw.sram;
-  const st = {m, hw, w, allowPrec, tol, mk, hk, cfg:{...NAIVE}, best:naive, bestMeasured:naive, naive, spill,
-    base:evaluate(m, w, RECIPE, hw, spill).total, iter:0, tried:new Map(), hist:[{i:0, lat:naive, status:'accept'}],
-    log:[], done:false, sim:0, accepted:0, rand:rng(seed)};
-  st.log.push({t:`target ${hk} | ${m.name} | ${w.phase} B=${w.B} ${m.denoise?'tokens':'ctx'}=${w.S}`, c:'hd'});
-  st.log.push({t:`naive lowering: ${fmt(naive)} per step, 11 kernels/layer`, c:'dim'});
-  return st;
+// ---------- one agent run (pure state, no DOM) ----------
+function newRun(mk, hk, o){
+  const m = MODELS[mk], h = HW[hk];
+  return {m, h, o, cfg:{...NAIVE}, seen:new Set([key(NAIVE)]), trials:[], log:[], bench:0, falseAcc:0, missed:0, done:false,
+          naive:latency(m, h, NAIVE), recipe:latency(m, h, RECIPE)};
 }
-function candidates(st, rows) {
-  const hot = rows[0], second = rows[1], dec = st.w.phase === 'decode';
-  return ACTIONS.filter(a => !st.tried.has(a.id) && (!a.precision || st.allowPrec) && !(a.decodeOnly && (!dec || st.m.denoise))
-      && !same(applyA(a, st.cfg), st.cfg))
-    .map(a => {
-      let s = a.prior;
-      const hits = r => r && a.helps.includes(r.bound) && (!a.cats || a.cats.includes(r.cat));
-      if (hits(hot)) s += 3; if (hits(second)) s += 1;
-      if (a.tile) s -= Math.abs(Math.log2(a.tile/st.cfg.tile))*.4;
-      return {a, s};
-    }).sort((x, y) => y.s - x.s);
+function sample(st, c){ st.bench++; const L = latency(st.m, st.h, c), spike = st.o.noise > 0 && rng() < .04 ? .12 + rng()*.1 : 0; return L * (1 + gauss()*st.o.noise + spike); }
+const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+const vari = a => { const mu = mean(a); return a.reduce((s, x) => s + (x - mu)**2, 0) / Math.max(1, a.length - 1); };
+function compare(st, inc, cand){
+  if(st.o.rule === "single"){ const a = sample(st, inc), b = sample(st, cand); return {accept:b < a, a, b, n:1, t:null, why:b < a ? "faster on one run" : "slower on one run"}; }
+  const A = [], B = []; let n = 3;
+  for(;;){
+    while(A.length < n){ A.push(sample(st, inc)); B.push(sample(st, cand)); }   // interleaved to cancel drift
+    const a = mean(A), b = mean(B), se = Math.sqrt(vari(A)/n + vari(B)/n) || 1e-12, t = (a - b)/se;
+    if(t > 2.5) return {accept:true, a, b, n, t, why:"significant"};
+    if(t < -2.5) return {accept:false, a, b, n, t, why:"significantly slower"};
+    if(n >= 48) return {accept:false, a, b, n, t, why:"no significant difference after 48 runs"};
+    n *= 2;
+  }
 }
-function agentStep(st) {
-  if (st.done) return;
-  const rows = [...evaluate(st.m, st.w, st.cfg, st.hw, false).rows].sort((x, y) => y.t - x.t);
-  const cand = candidates(st, rows);
-  if (!cand.length || st.iter >= 40) {
+function stepRun(st){
+  if(st.done) return null;
+  const {m, h} = st, p = profile(m, h, st.cfg), i = st.trials.length + 1;
+  const cands = MOVES.filter(mv => mv.ok(st.cfg, m, h)).map(mv => {
+    const next = mv.f(st.cfg); let score = mv.eps || 0, cat = null, best = -1;
+    for(const k in mv.w){ const v = p.share[k]*mv.w[k]; score += v; if(v > best){ best = v; cat = k; } }
+    return {mv, next, score, cat};
+  }).filter(x => !st.seen.has(key(x.next))).sort((a, b) => b.score - a.score);
+  if(!cands.length || i > 40){
     st.done = true;
-    st.log.push({t:`converged after ${st.iter} candidates, ${st.accepted} accepted. best ${fmt(st.best)} per step`, c:'hd'});
-    return;
+    st.log.push({cls:"info", h:`converged after ${i - 1} trials`, d:[`final ${fmt(latency(m, h, st.cfg))} vs expert recipe ${fmt(st.recipe)} (${pctGain(st.recipe, latency(m, h, st.cfg))})`]});
+    return null;
   }
-  const a = cand[0].a, hot = rows[0], r = st.rand;
-  st.iter++;
-  st.log.push({t:`#${String(st.iter).padStart(2,'0')} profile: ${hot.name} ${(hot.share*100).toFixed(0)}% of step, ${hot.bound}-bound`
-    + (hot.bound === 'parallelism' ? ` (${Math.round((hot.pe-.25)/.75*100)}% of cores busy)` : ''), c:'dim'});
-  st.log.push({t:`    try: ${a.label}`, c:'try'});
-  const nc = applyA(a, st.cfg);
-  st.sim += 35 + r()*70;
-  if (tileNeed(nc.tile) > st.hw.sram) {
-    st.tried.set(a.id, 'build'); st.hist.push({i:st.iter, lat:null, status:'fail'});
-    st.log.push({t:`    build failed: ${nc.tile}x${nc.tile} tile needs ${Math.round(tileNeed(nc.tile)/1024)} KB on-chip per core, chip has ${Math.round(st.hw.sram/1024)} KB`, c:'bad'});
-    return;
+  const x = cands[0], before = latency(m, h, st.cfg), after = latency(m, h, x.next);
+  st.seen.add(key(x.next));
+  const where = x.cat === "launch" ? `${p.ops.length*m.layers} launches` : p.top[x.cat] ? `top: ${p.top[x.cat].n}` : "";
+  const head = x.score < .03 ? `#${i} low-priority probe → ${x.mv.label}`
+    : `#${i} ${pct(p.share[x.cat])} of step is ${CAT[x.cat]}${where ? ` (${where})` : ""} → ${x.mv.label}`;
+  const err = numerics(x.next);
+  if(err > st.o.tol + 1e-9){
+    st.log.push({cls:"numerics", h:head, d:[`<span class="warn">numerics check failed</span>: output error ${err.toFixed(2)}% > budget ${st.o.tol.toFixed(2)}%, not benchmarked`]});
+    st.trials.push({i, status:"numerics", inc:before, meas:null});
+    return x;
   }
-  const err = errorOf(st.m, st.w, nc);
-  if (err > st.tol) {
-    st.tried.set(a.id, 'numerics'); st.hist.push({i:st.iter, lat:null, status:'fail'});
-    st.log.push({t:`    numeric check failed: max |dlogit| ${err.toFixed(4)} > ${st.tol.toFixed(3)}, reverted`, c:'bad'});
-    return;
-  }
-  const t = evaluate(st.m, st.w, nc, st.hw, false).total;
-  const runs = Array.from({length:5}, () => t*(1 + (r()+r()+r()-1.5)*0.012)).sort((x, y) => x - y);
-  const med = runs[2]; st.sim += 5*(med*200 + 2);
-  const d = (med/st.bestMeasured - 1)*100, ds = (d > 0 ? '+' : '') + d.toFixed(1) + '%';
-  if (med < st.bestMeasured*0.99) {
-    st.cfg = nc; st.best = t; st.bestMeasured = med; st.accepted++;
-    st.hist.push({i:st.iter, lat:t, status:'accept'});
-    st.log.push({t:`    numerics ok (${err.toFixed(4)}), bench median ${fmt(med)} (${ds})  ACCEPT`, c:'ok'});
-    const back = [...st.tried].filter(([, why]) => why === 'slower').map(([id]) => id);
-    back.forEach(id => st.tried.delete(id));
-    if (back.length) st.log.push({t:`    schedule changed: re-queue ${back.length} earlier loser${back.length > 1 ? 's' : ''} (${back.join(', ')})`, c:'dim'});
-  } else {
-    const flat = Math.abs(t/st.best - 1) < 0.004;   // no modeled effect: don't keep re-queuing it
-    st.tried.set(a.id, flat ? 'flat' : 'slower'); st.hist.push({i:st.iter, lat:t, status:'reject'});
-    st.log.push({t:`    bench median ${fmt(med)} (${ds}) vs best ${fmt(st.bestMeasured)}  reject${flat ? ' (no effect on this shape)' : ''}`, c:'dim'});
+  const r = compare(st, st.cfg, x.next), trueD = after/before - 1;
+  const fa = r.accept && trueD > .001, miss = !r.accept && trueD < -.01;
+  if(fa) st.falseAcc++; if(miss) st.missed++;
+  const lines = [`numerics ok (${err.toFixed(2)}% ≤ ${st.o.tol.toFixed(2)}%)`,
+    `bench ${r.n}+${r.n} runs: ${fmt(r.a)} → ${fmt(r.b)}${r.t !== null ? `  t=${r.t.toFixed(1)}` : ""}  <span class="${r.accept ? "ok" : "bad"}">${r.accept ? "ACCEPT" : "REJECT"}</span> (${r.why})`,
+    `hidden truth: ${(trueD*100).toFixed(1)}%${fa ? '  <span class="bad">⚠ false accept, actually slower</span>' : miss ? '  <span class="warn">⚠ missed a real win</span>' : ""}`];
+  if(r.accept) st.cfg = x.next;
+  st.log.push({cls:r.accept ? "accept" : "reject", h:head, d:lines});
+  st.trials.push({i, status:r.accept ? "accept" : "reject", inc:latency(m, h, st.cfg), meas:r.b});
+  return x;
+}
+
+// ---------- formatting ----------
+function fmt(t){ return t < 1e-3 ? (t*1e6).toFixed(0) + " µs" : t < 1 ? (t*1e3).toFixed(t < .01 ? 2 : 1) + " ms" : t.toFixed(2) + " s"; }
+const pct = v => (v*100).toFixed(0) + "%";
+function pctGain(ref, v){ const g = ref/v - 1; return g >= 0 ? "+" + (g*100).toFixed(0) + "% faster" : ((v/ref - 1)*100).toFixed(0) + "% slower"; }
+function cfgText(c){ return [c.graph && "graph", c.fuseEpi && "epi-fuse", c.fuseNorm && "norm-fuse", c.flash && "fused-attn", c.splitK && "split-K", "tile " + c.tile, "W " + c.w, c.kv !== "fp16" && "KV int8"].filter(Boolean).join(", "); }
+
+// ---------- UI ----------
+let S, timer = null;
+const opts = () => ({tol:+$("#tol").value, noise:+$("#noise").value/100, rule:document.querySelector("#rule .on").dataset.v});
+for(const k in MODELS) $("#model").add(new Option(MODELS[k].name, k));
+for(const k in HW) $("#hw").add(new Option(HW[k].name, k));
+$("#hw").value = "B";
+
+function reset(){
+  stop(); seed = 7;
+  $("#tolv").textContent = (+$("#tol").value).toFixed(2) + "%"; $("#noisev").textContent = "σ " + $("#noise").value + "% + rare spikes";
+  S = newRun($("#model").value, $("#hw").value, opts());
+  S.log.push({cls:"info", h:"start: naive eager execution, fp16, no fusion", d:[`${fmt(S.naive)} per step. Expert recipe (hand-tuned for Chip A): ${fmt(S.recipe)}`]});
+  render();
+}
+function render(){
+  const {m, h, cfg} = S, p = profile(m, h, cfg), lat = p.total, M = m.B*m.q, err = numerics(cfg);
+  const stat = (lbl, v, sub, col) => `<div class="stat"><small>${lbl}</small><b style="color:${col || "inherit"}">${v}</b><i>${sub}</i></div>`;
+  const g = S.recipe/lat - 1;
+  $("#stats").innerHTML =
+    stat("step latency", fmt(lat), "modeled, all layers") +
+    stat("throughput", (M/lat >= 1e4 ? (M/lat/1e3).toFixed(1) + "k" : (M/lat).toFixed(0)), "tokens / s") +
+    stat("vs eager", (S.naive/lat).toFixed(2) + "×", "speedup from start", "var(--acc)") +
+    stat("vs expert recipe", (g >= 0 ? "+" : "") + (g*100).toFixed(0) + "%", `recipe ${fmt(S.recipe)}`, g >= 0 ? "var(--ok)" : "var(--bad)") +
+    stat("numerics used", err.toFixed(2) + "%", `budget ${S.o.tol.toFixed(2)}%`) +
+    stat("bench runs", S.bench, `${S.trials.length} trials`) +
+    stat("false accepts", S.falseAcc, `${S.missed} missed wins`, S.falseAcc ? "var(--bad)" : "inherit");
+  const chip = (txt, on, diff) => `<span class="chip ${on ? "on" : ""} ${diff ? "diff" : ""}">${txt}</span>`;
+  $("#chips").innerHTML = [["graph capture", "graph"], ["epilogue fusion", "fuseEpi"], ["norm fusion", "fuseNorm"], ["fused attention", "flash"], ["split-K", "splitK"]]
+    .map(([t, k]) => chip(t, cfg[k], cfg[k] !== RECIPE[k])).join("") +
+    chip("tile " + cfg.tile, true, cfg.tile !== RECIPE.tile) + chip("weights " + cfg.w, true, cfg.w !== RECIPE.w) + (m.kvcache ? chip("KV " + cfg.kv, true, cfg.kv !== RECIPE.kv) : "");
+  const mx = Math.max(...p.ops.map(o => o.t));
+  $("#kernels").innerHTML = p.ops.map(o => {
+    const body = Math.max(o.tc, o.tm), bc = o.tc > o.tm ? "var(--comp)" : "var(--mem)";
+    return `<div class="k"><span class="n" title="${o.name}">${o.name}</span><span class="bar"><span style="width:${body/mx*100}%;background:${bc}"></span><span style="width:${o.tl/mx*100}%;background:var(--launch)"></span></span><span class="t">${fmt(o.t*m.layers)}</span><span class="tag ${o.bound}">${o.bound}</span></div>`;
+  }).join("");
+  $("#kmeta").textContent = `${p.ops.length} kernels × ${m.layers} layers = ${p.ops.length*m.layers} launches`;
+  $("#lmeta").textContent = S.done ? "converged" : timer ? "running…" : "";
+  $("#log").innerHTML = S.log.slice().reverse().map(e => `<div class="e ${e.cls}"><div class="h">${e.h}</div>${e.d.map(x => `<div class="d">${x}</div>`).join("")}</div>`).join("");
+  $("#rmeta").textContent = h.name;
+  $("#run").textContent = timer ? "Pause" : "Run agent";
+  drawConv(); drawRoof(p);
+}
+function canvas(id){
+  const cv = $(id), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width*dpr; cv.height = r.height*dpr; const x = cv.getContext("2d"); x.scale(dpr, dpr);
+  x.font = "11px ui-monospace,Menlo,monospace"; return [x, r.width, r.height];
+}
+function drawConv(){
+  const [x, W, H] = canvas("#conv"), pad = {l:56, r:12, t:10, b:22}, n = Math.max(12, S.trials.length + 1);
+  const ymax = Math.max(S.naive, ...S.trials.filter(t => t.meas).map(t => t.meas)) * 1.05;
+  const X = i => pad.l + i/n*(W - pad.l - pad.r), Y = v => pad.t + (1 - v/ymax)*(H - pad.t - pad.b);
+  x.strokeStyle = "#2a313b"; x.fillStyle = "#8b94a1";
+  for(let k = 0; k <= 4; k++){ const v = ymax*k/4; x.beginPath(); x.moveTo(pad.l, Y(v)); x.lineTo(W - pad.r, Y(v)); x.stroke(); x.fillText(fmt(v), 4, Y(v) + 4); }
+  x.fillText("trial →", W - 60, H - 6);
+  x.setLineDash([5, 4]); x.strokeStyle = "#e4e7eb"; x.beginPath(); x.moveTo(pad.l, Y(S.recipe)); x.lineTo(W - pad.r, Y(S.recipe)); x.stroke(); x.setLineDash([]);
+  x.fillStyle = "#e4e7eb"; x.fillText("expert recipe", W - pad.r - 92, Y(S.recipe) - 5);
+  x.strokeStyle = "#c49bff"; x.lineWidth = 2; x.beginPath(); x.moveTo(X(0), Y(S.naive));
+  let prev = S.naive; for(const t of S.trials){ x.lineTo(X(t.i), Y(prev)); x.lineTo(X(t.i), Y(t.inc)); prev = t.inc; }
+  x.lineTo(X(S.trials.length + .5), Y(prev)); x.stroke(); x.lineWidth = 1;
+  for(const t of S.trials){
+    const c = t.status === "accept" ? "#5fd39a" : t.status === "reject" ? "#ff6b6b" : "#e8d35a";
+    x.fillStyle = c; x.beginPath(); x.arc(X(t.i), t.meas ? Y(t.meas) : pad.t + 6, 3.5, 0, 7); x.fill();
   }
 }
-function fmt(s) { const ms = s*1e3; return (ms >= 100 ? ms.toFixed(0) : ms >= 10 ? ms.toFixed(1) : ms.toFixed(2)) + ' ms'; }
-
-/* ---------- UI ---------- */
-function initUI() {
-  const $ = id => document.getElementById(id);
-  const S = {phase:'decode', timer:null, st:null};
-  Object.entries(MODELS).forEach(([k, m]) => $('model').add(new Option(m.name, k)));
-  Object.entries(HW).forEach(([k, h]) => $('hw').add(new Option(h.name, k)));
-  const work = () => {
-    const m = MODELS[$('model').value];
-    return {phase: m.denoise ? 'prefill' : S.phase, B: m.denoise ? 1 : BATCH[$('batch').value], S: CTX[$('ctx').value]};
-  };
-  const unit = (st) => st.m.denoise ? 'steps/s' : 'tok/s';
-  const thr = (st, lat) => st.m.denoise ? 1/lat : (st.w.phase === 'decode' ? st.w.B : st.w.B*st.w.S)/lat;
-  const tp = (st, lat) => { const v = thr(st, lat); return (v >= 1e4 ? (v/1e3).toFixed(1)+'k' : v >= 100 ? v.toFixed(0) : v.toFixed(1)) + ' ' + unit(st); };
-
-  function reset() {
-    stop();
-    const m = MODELS[$('model').value], h = HW[$('hw').value];
-    $('batch').disabled = !!m.denoise;
-    document.querySelectorAll('#phase button').forEach(b => { b.disabled = !!m.denoise; b.classList.toggle('on', (m.denoise ? 'prefill' : S.phase) === b.dataset.v); });
-    $('ctxlab').textContent = m.denoise ? 'Video latent tokens' : 'Context length';
-    $('bv').textContent = m.denoise ? '1' : BATCH[$('batch').value];
-    $('sv').textContent = CTX[$('ctx').value].toLocaleString();
-    $('tv').textContent = ($('tol').value/1000).toFixed(3);
-    $('hwspec').textContent = `${h.bf16/1e12} TFLOP/s bf16 | ${h.bw/1e12} TB/s\n${h.cores} cores | ${Math.round(h.sram/1024)} KB on-chip/core | ${Math.round(h.launch*1e6)} us launch`;
-    $('hwspec').style.whiteSpace = 'pre';
-    S.st = newAgent($('model').value, $('hw').value, work(), $('prec').checked, $('tol').value/1000);
-    render();
+function drawRoof(p){
+  const [x, W, H] = canvas("#roof"), h = S.h, pad = {l:50, r:12, t:10, b:24};
+  const lx0 = -1, lx1 = 4, ly0 = 10, ly1 = Math.log10(h.peak*4)+.1;
+  const X = ai => pad.l + (Math.log10(ai) - lx0)/(lx1 - lx0)*(W - pad.l - pad.r), Y = f => pad.t + (1 - (Math.log10(f) - ly0)/(ly1 - ly0))*(H - pad.t - pad.b);
+  x.strokeStyle = "#2a313b"; x.fillStyle = "#8b94a1";
+  for(let e = lx0; e <= lx1; e++){ x.beginPath(); x.moveTo(X(10**e), pad.t); x.lineTo(X(10**e), H - pad.b); x.stroke(); x.fillText(10**e >= 1 ? String(10**e) : "0.1", X(10**e) - 8, H - 8); }
+  for(let e = Math.ceil(ly0); e <= ly1; e++){ x.beginPath(); x.moveTo(pad.l, Y(10**e)); x.lineTo(W - pad.r, Y(10**e)); x.stroke(); x.fillText(e >= 12 ? 10**(e - 12) + " T" : 10**(e - 9) + " G", 4, Y(10**e) + 4); }
+  x.fillText("FLOP / byte →", W - 100, H - 8);
+  const roof = (peak, dash, col) => { x.setLineDash(dash); x.strokeStyle = col; x.lineWidth = 1.5; x.beginPath();
+    for(let e = lx0; e <= lx1; e += .02){ const ai = 10**e, f = Math.min(peak, h.bw*ai); e === lx0 ? x.moveTo(X(ai), Y(f)) : x.lineTo(X(ai), Y(f)); } x.stroke(); x.setLineDash([]); x.lineWidth = 1; };
+  roof(h.peak, [], "#e4e7eb");
+  const lp = Math.max(h.fp8x, h.int8x); if(lp > 1) roof(h.peak*lp, [4, 4], "#8b94a1");
+  const tot = p.ops.reduce((s, o) => s + o.t, 0);
+  for(const o of p.ops){
+    const ai = o.flops/o.bytes, f = o.flops/o.t; if(ai < .1 || f < 1e10) continue;
+    x.globalAlpha = .85; x.fillStyle = o.bound === "compute" ? "#6aa9ff" : o.bound === "memory" ? "#f2a541" : "#7d8590";
+    x.beginPath(); x.arc(X(ai), Y(f), 3 + 14*Math.sqrt(o.t/tot), 0, 7); x.fill(); x.globalAlpha = 1;
   }
-  function render() {
-    const st = S.st;
-    $('kNaive').textContent = fmt(st.naive); $('kNaiveT').textContent = tp(st, st.naive);
-    $('kBase').textContent = fmt(st.base);
-    $('kBaseT').textContent = st.spill ? '128-tile recipe spills here' : tp(st, st.base);
-    $('kBest').textContent = fmt(st.best); $('kBestT').textContent = tp(st, st.best);
-    const g = st.base/st.best;
-    $('kGain').textContent = (g >= 1 ? g.toFixed(2) + 'x faster' : (1/g).toFixed(2) + 'x slower');
-    const cost = lat => st.hw.price/3600/thr(st, lat)*(st.m.denoise ? 1e3 : 1e6);
-    $('kCost').textContent = `$${cost(st.best).toFixed(cost(st.best) < 1 ? 3 : 2)} per ${st.m.denoise ? '1k steps' : 'M tok'} at $${st.hw.price}/h`;
-    $('simt').textContent = `${st.iter} candidates tried | ${st.accepted} accepted | simulated tuning time ${Math.floor(st.sim/3600)}h ${String(Math.floor(st.sim%3600/60)).padStart(2,'0')}m` + (st.done ? ' | converged' : '');
-    const lg = $('log');
-    lg.innerHTML = st.log.map(l => `<div class="${l.c}">${l.t.replace(/</g,'&lt;')}</div>`).join('');
-    lg.scrollTop = lg.scrollHeight;
-    drawBars(st); drawChart(st); drawSched(st);
-  }
-  function drawBars(st) {
-    const cats = ['QKV proj','Attention','O proj','MLP up','MLP down','Norm / elementwise'];
-    const agg = rows => { const o = {}; rows.forEach(r => { const x = o[r.cat] || (o[r.cat] = {t:0, top:r}); x.t += r.t*st.m.L; if (r.t > x.top.t) x.top = r; }); return o; };
-    const A = agg(evaluate(st.m, st.w, st.cfg, st.hw, false).rows), B = agg(evaluate(st.m, st.w, RECIPE, st.hw, st.spill).rows);
-    const mx = Math.max(...cats.map(c => Math.max(A[c]?.t || 0, B[c]?.t || 0)));
-    const col = {memory:'var(--mem)', compute:'var(--cmp)', launch:'var(--lau)', parallelism:'var(--par)'};
-    $('bars').innerHTML = cats.map(c => {
-      const a = A[c] || {t:0, top:{bound:'memory'}}, b = B[c] || {t:0};
-      return `<div class="grp bar"><span class="nm">${c}</span><div class="track"><div class="b" style="width:${b.t/mx*100}%"></div>
-        <div style="width:${a.t/mx*100}%;background:${col[a.top.bound]}"></div></div><span class="v">${fmt(a.t)}</span></div>`;
-    }).join('');
-  }
-  function drawChart(st) {
-    const cv = $('chart'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-    cv.width = W*dpr; cv.height = H*dpr; const x = cv.getContext('2d'); x.scale(dpr, dpr);
-    const pad = {l:58, r:14, t:10, b:24}, pts = st.hist.filter(p => p.lat);
-    const vals = pts.map(p => p.lat).concat([st.base]);
-    const lo = Math.log(Math.min(...vals)*.9), hi = Math.log(Math.max(...vals)*1.08);
-    const n = Math.max(12, st.iter + 1);
-    const X = i => pad.l + i/n*(W - pad.l - pad.r), Y = v => pad.t + (1 - (Math.log(v) - lo)/(hi - lo))*(H - pad.t - pad.b);
-    x.font = '11px ui-monospace,Menlo,monospace'; x.fillStyle = '#6f6d67'; x.strokeStyle = '#ebe7de'; x.lineWidth = 1;
-    for (let k = 0; k <= 4; k++) { const v = Math.exp(lo + (hi - lo)*k/4), y = Y(v);
-      x.beginPath(); x.moveTo(pad.l, y); x.lineTo(W - pad.r, y); x.stroke(); x.fillText(fmt(v), 4, y + 4); }
-    x.fillText('candidate #', W - pad.r - 70, H - 6);
-    x.setLineDash([5, 4]); x.strokeStyle = '#1c1d1f'; x.beginPath(); x.moveTo(pad.l, Y(st.base)); x.lineTo(W - pad.r, Y(st.base)); x.stroke(); x.setLineDash([]);
-    x.fillStyle = '#1c1d1f'; x.fillText('hand-tuned ' + fmt(st.base), pad.l + 6, Y(st.base) - 5);
-    x.strokeStyle = '#0f766e'; x.lineWidth = 2; x.beginPath(); let cur = st.naive; x.moveTo(X(0), Y(cur));
-    st.hist.forEach(p => { if (p.status === 'accept' && p.i > 0) { x.lineTo(X(p.i), Y(cur)); cur = p.lat; x.lineTo(X(p.i), Y(cur)); } });
-    x.lineTo(X(st.iter), Y(cur)); x.stroke();
-    st.hist.forEach(p => {
-      if (p.status === 'fail') { const px = X(p.i), py = H - pad.b - 8; x.strokeStyle = '#b91c1c'; x.lineWidth = 2;
-        x.beginPath(); x.moveTo(px - 4, py - 4); x.lineTo(px + 4, py + 4); x.moveTo(px + 4, py - 4); x.lineTo(px - 4, py + 4); x.stroke(); return; }
-      x.beginPath(); x.arc(X(p.i), Y(p.lat), 4, 0, 7);
-      if (p.status === 'accept') { x.fillStyle = '#0f766e'; x.fill(); } else { x.fillStyle = '#fff'; x.fill(); x.strokeStyle = '#a8a294'; x.lineWidth = 1.5; x.stroke(); }
-    });
-  }
-  function drawSched(st) {
-    const c = st.cfg, rows = evaluate(st.m, st.w, c, st.hw, false).rows, on = v => v ? 'on ' : 'off';
-    const sk = rows.filter(r => r.kind === 'mm' && r.split > 1).map(r => `${r.name} x${r.split}`).join(', ');
-    $('sched').textContent =
-`// emitted by roofline-agent (toy)
-target   ${st.hk} | ${st.w.phase} | batch ${st.w.B} | ${st.m.denoise ? 'tokens' : 'ctx'} ${st.w.S}
-model    ${st.m.name}, ${st.m.L} layers
-tile     ${c.tile}x${c.tile}  (${Math.round(tileNeed(c.tile)/1024)} of ${Math.round(st.hw.sram/1024)} KB on-chip)
-split_k  ${c.splitK ? (sk || 'on, no shape needs it') : 'off'}
-graph    ${on(c.graphs)}   attn  ${c.flash ? 'tiled online-softmax' : 'naive 3-kernel'}${c.flashDecode ? ' + kv-split' : ''}
-fusions  norm+qkv ${on(c.fuseNormQKV)} | swiglu ${on(c.fuseSwiGLU)} | res+norm ${on(c.fuseResNorm)} | rope+attn ${on(c.fuseRope)}
-precision weights ${c.w8 ? 'int8' : 'bf16'} | kv ${c.kv8 ? 'fp8' : 'bf16'} | drift ${errorOf(st.m, st.w, c).toFixed(4)}
-
-kernels per layer (${rows.length}):
-` + rows.map(r => `  ${r.name.padEnd(18)} ${fmt(r.t*st.m.L).padStart(9)}  ${r.bound}`).join('\n');
-  }
-  const delay = () => [900, 600, 340, 160, 50][$('speed').value - 1];
-  function stop() { clearTimeout(S.timer); S.timer = null; $('run').textContent = 'Run agent'; }
-  function tick() { agentStep(S.st); render(); if (S.st.done) stop(); else S.timer = setTimeout(tick, delay()); }
-  $('run').onclick = () => { if (S.timer) return stop(); if (S.st.done) reset(); $('run').textContent = 'Pause'; tick(); };
-  $('step').onclick = () => { stop(); agentStep(S.st); render(); };
-  $('reset').onclick = reset;
-  ['model','hw','batch','ctx','prec','tol'].forEach(id => $(id).addEventListener('input', reset));
-  document.querySelectorAll('#phase button').forEach(b => b.onclick = () => { S.phase = b.dataset.v; reset(); });
-  window.addEventListener('resize', () => drawChart(S.st));
-  reset();
 }
-if (typeof document !== 'undefined') initUI();
+function stop(){ if(timer){ clearInterval(timer); timer = null; } }
+$("#run").onclick = () => {
+  if(timer){ stop(); render(); return; }
+  if(S.done) reset();
+  timer = setInterval(() => { stepRun(S); if(S.done) stop(); render(); }, 520); render();
+};
+$("#step").onclick = () => { stop(); stepRun(S); render(); };
+$("#reset").onclick = reset;
+["#model", "#hw", "#tol", "#noise"].forEach(s => $(s).addEventListener("input", reset));
+document.querySelectorAll("#rule button").forEach(b => b.onclick = () => { document.querySelectorAll("#rule button").forEach(z => z.classList.toggle("on", z === b)); reset(); });
+$("#sweep").onclick = () => {
+  const mk = $("#model").value, o = opts(), rows = [], saved = seed;
+  for(const hk in HW){
+    seed = 11; const st = newRun(mk, hk, o); while(!st.done) stepRun(st);
+    const lat = latency(st.m, st.h, st.cfg);
+    rows.push(`<tr><td>${HW[hk].name}</td><td class="m">${fmt(st.naive)}</td><td class="m">${fmt(st.recipe)}</td><td class="m">${fmt(lat)}</td><td class="m" style="color:${st.recipe >= lat ? "var(--ok)" : "var(--bad)"}">${pctGain(st.recipe, lat)}</td><td class="m">${st.bench}</td><td class="m">${st.falseAcc}</td><td style="font-size:12px">${cfgText(st.cfg)}</td></tr>`);
+  }
+  seed = saved;
+  $("#sweepOut").innerHTML = `<table><tr><th>chip</th><th>eager</th><th>expert recipe</th><th>agent</th><th>vs recipe</th><th>bench runs</th><th>false acc.</th><th>configuration it found</th></tr>${rows.join("")}</table>
+  <p class="note">Recipe = graph capture + both fusions + fused attention + split-K + 128 tiles + fp16, tuned once for Chip A. Try the single-run accept rule with 5%+ noise and watch false accepts creep in.</p>`;
+};
+window.addEventListener("resize", () => render());
+reset();
 </script>
 </body>
 </html>
