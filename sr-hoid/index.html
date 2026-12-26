@@ -1,375 +1,384 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Profile, Rewrite, Measure - a toy agentic inference compiler</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loopsmith - a toy agentic inference compiler</title>
 <style>
-  :root{
-    --bg:#0e1013; --panel:#161a20; --panel2:#1c2129; --line:#2a313b; --text:#e4e7eb; --dim:#8b94a1;
-    --comp:#6aa9ff; --mem:#f2a541; --launch:#7d8590; --ok:#5fd39a; --bad:#ff6b6b; --warn:#e8d35a; --acc:#c49bff;
-    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-  .wrap{max-width:1280px;margin:0 auto;padding:22px 20px 10px}
-  h1{font-size:21px;margin:0 0 4px;letter-spacing:-.01em}
-  h1 span{color:var(--acc)}
-  .sub{color:var(--dim);margin:0 0 16px;max-width:880px}
-  .controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-  .controls label{display:flex;flex-direction:column;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;gap:4px}
-  select,input[type=range]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;font-size:13px}
-  input[type=range]{padding:0;accent-color:var(--acc);width:130px}
-  .val{font-family:var(--mono);color:var(--text);text-transform:none}
-  .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-  .seg button{border:0;border-radius:0;background:var(--panel2);color:var(--dim);padding:7px 10px}
-  .seg button.on{background:var(--acc);color:#16121f;font-weight:600}
-  button{font:inherit;font-size:13px;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:6px;padding:7px 13px}
-  button:hover{border-color:var(--acc)}
-  button.primary{background:var(--acc);color:#16121f;border-color:var(--acc);font-weight:600}
-  .btns{display:flex;gap:8px;margin-left:auto}
-  .stats{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin:14px 0}
-  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-  .stat b{display:block;font:600 19px var(--mono);margin-top:2px}
-  .stat small{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
-  .stat i{font-style:normal;color:var(--dim);font-size:11px;display:block}
-  .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
-  .card h2{font-size:13px;margin:0 0 10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;font-weight:600;display:flex;justify-content:space-between;gap:8px}
-  .card h2 em{font-style:normal;text-transform:none;letter-spacing:0;font-weight:400}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-  .chip{font:12px var(--mono);padding:3px 8px;border-radius:20px;border:1px solid var(--line);color:var(--dim)}
-  .chip.on{color:var(--text);border-color:#4a5563;background:var(--panel2)}
-  .chip.diff{border-color:var(--acc);color:var(--acc)}
-  .k{display:grid;grid-template-columns:130px 1fr 74px 70px;gap:8px;align-items:center;font-size:12.5px;padding:3px 0}
-  .k .n{font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .k .bar{height:12px;background:var(--panel2);border-radius:3px;display:flex;overflow:hidden}
-  .k .bar span{height:100%;transition:width .35s}
-  .k .t{font-family:var(--mono);text-align:right}
-  .tag{font-size:10.5px;text-align:center;border-radius:4px;padding:1px 0;font-weight:600}
-  .tag.compute{color:var(--comp);background:#6aa9ff1f}.tag.memory{color:var(--mem);background:#f2a5411f}.tag.overhead{color:#b5bcc6;background:#7d85902a}
-  .legend{display:flex;gap:14px;font-size:11.5px;color:var(--dim);margin-top:8px}
-  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-  #log{height:440px;overflow:auto;font:12px/1.5 var(--mono);padding-right:4px}
-  .e{border-left:2px solid var(--line);padding:4px 0 6px 10px;margin-bottom:6px}
-  .e.accept{border-color:var(--ok)}.e.reject{border-color:var(--bad)}.e.numerics{border-color:var(--warn)}.e.info{border-color:var(--acc)}
-  .e .h{color:var(--text)}.e .d{color:var(--dim)}
-  .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-  canvas{width:100%;height:240px;display:block}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
-  table{width:100%;border-collapse:collapse;font-size:12.5px}
-  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
-  th{color:var(--dim);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
-  td.m{font-family:var(--mono)}
-  .note{color:var(--dim);font-size:12px;margin:8px 0 0}
-  footer{color:var(--dim);font-size:12.5px;text-align:center;padding:22px 0 26px;border-top:1px solid var(--line);margin-top:20px}
-  @media (max-width:1000px){.stats{grid-template-columns:repeat(4,1fr)}.grid,.grid2{grid-template-columns:1fr}}
+:root{--bg:#0d0f12;--panel:#151920;--line:#262c36;--text:#d9dfe7;--dim:#8a94a3;--teal:#3fd1b0;--amber:#f2b84b;--red:#ef6b6b;--mem:#5aa9e6;--cmp:#f2b84b;--lau:#b78cf2;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:22px 28px 6px}
+h1{margin:0;font-size:22px}
+h1 span{color:var(--teal)}
+.sub{color:var(--dim);max-width:980px;margin-top:6px}
+main{display:grid;grid-template-columns:260px minmax(0,1fr) 370px;gap:14px;padding:12px 28px}
+@media (max-width:1180px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.panel h2{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim);margin:0 0 10px;font-weight:600}
+label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
+select,input[type=number]{width:100%;background:#0f1217;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;background:#0f1217;color:var(--dim);border:0;padding:6px;cursor:pointer;font:inherit}
+.seg button.on{background:#17322b;color:var(--teal)}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12px;color:var(--text);cursor:pointer}
+.btn{background:var(--teal);color:#05241c;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;font:inherit;font-weight:650}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+.btns{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
+.hint{font-size:12px;color:var(--dim);margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.stat{background:#0f1217;border:1px solid var(--line);border-radius:8px;padding:10px}
+.stat b{display:block;font:600 19px var(--mono)}
+.stat small{color:var(--dim);font-size:11px}
+.stat.win b{color:var(--teal)}
+.chain{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;row-gap:10px}
+.grp{display:flex;align-items:center;border:1px solid var(--line);border-left:3px solid var(--mem);border-radius:7px;padding:4px;background:#10141a}
+.grp.compute{border-left-color:var(--cmp)}.grp.launch{border-left-color:var(--lau)}.grp.spill{border-color:var(--red)}
+.op{font:12px var(--mono);padding:4px 7px;border-radius:5px;background:#1b212a;white-space:nowrap}
+.op i{display:block;font-style:normal;color:var(--dim);font-size:10px}
+.edge{border:0;background:transparent;color:var(--dim);cursor:pointer;font:13px var(--mono);padding:0 5px;align-self:center}
+.edge.fused{color:var(--teal)}
+.edge:hover{color:var(--amber)}
+.timeline{display:flex;height:30px;border-radius:6px;overflow:hidden;margin:12px 0 4px;border:1px solid var(--line)}
+.seg-k{height:100%;border-right:1px solid #0d0f12;font:10px var(--mono);color:#0d0f12;overflow:hidden;white-space:nowrap;padding:8px 3px 0;cursor:default}
+.legend{display:flex;gap:14px;font-size:11px;color:var(--dim)}
+.legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--c)}
+table{width:100%;border-collapse:collapse;font:12px var(--mono);margin-top:10px}
+th{color:var(--dim);font-weight:500;text-align:left;border-bottom:1px solid var(--line);padding:4px}
+td{padding:4px;border-bottom:1px solid #1c2129}
+td.r,th.r{text-align:right}
+.tag{font-size:10px;padding:1px 5px;border-radius:3px;color:#0d0f12}
+canvas{width:100%;height:220px;display:block}
+#log{font:12px/1.5 var(--mono);height:640px;overflow:auto;white-space:pre-wrap}
+#log .e{border-bottom:1px solid #1c2129;padding:6px 0}
+#log .ok{color:var(--teal)}#log .no{color:var(--red)}#log .d{color:var(--dim)}#log .h{color:var(--amber)}
+.xfer{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+#xferText{margin-top:10px;font-size:13px}
+footer{padding:16px 28px 26px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);margin-top:8px}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>Profile <span>&rarr;</span> Rewrite <span>&rarr;</span> Measure</h1>
-  <p class="sub">A toy agentic inference compiler. Pick a model and a (fictional) chip. The agent profiles every kernel against a roofline cost model, forms a hypothesis about the biggest bottleneck, applies one graph or kernel rewrite, checks numerics, then benchmarks it under noisy timing and keeps it only if the win is real. It starts from naive eager execution and races a fixed expert recipe that was hand-tuned for Chip A.</p>
-
-  <div class="controls">
-    <label>Model<select id="model"></select></label>
-    <label>Target hardware<select id="hw"></select></label>
-    <label>Numerics budget <span class="val" id="tolv"></span><input id="tol" type="range" min="0" max="1.5" step="0.05" value="0.5"></label>
-    <label>Timing noise <span class="val" id="noisev"></span><input id="noise" type="range" min="0" max="8" step="0.5" value="3"></label>
-    <label>Accept rule<div class="seg" id="rule"><button data-v="conf" class="on">repeat until significant</button><button data-v="single">single run</button></div></label>
-    <div class="btns"><button id="step">Step</button><button id="run" class="primary">Run agent</button><button id="reset">Reset</button></div>
-  </div>
-
-  <div class="stats" id="stats"></div>
-
-  <div class="grid">
-    <div class="card">
-      <h2>Kernel profile, one forward step <em id="kmeta"></em></h2>
-      <div class="chips" id="chips"></div>
-      <div id="kernels"></div>
-      <div class="legend"><span><i style="background:var(--comp)"></i>compute-bound</span><span><i style="background:var(--mem)"></i>memory-bound</span><span><i style="background:var(--launch)"></i>launch overhead</span><span>chips outlined in purple differ from the expert recipe</span></div>
+<header>
+  <h1><span>Loopsmith</span> - a toy agentic inference compiler</h1>
+  <div class="sub">A heuristic compiler applies the same fixed rules to every model and chip. This toy runs an agent loop
+  instead: <b>profile</b> the model's kernels on the target, <b>diagnose</b> the bottleneck, <b>propose</b> one rewrite (fuse,
+  retile, split work, lower precision), <b>benchmark</b> it with noisy measurements, keep it only if it wins, repeat.
+  Hardware, models and timings are synthetic: the cost model is a roofline with launch overhead, occupancy, padding and on-chip
+  memory limits, so it shows the mechanic rather than real numbers.</div>
+</header>
+<main>
+<section>
+  <div class="panel">
+    <h2>Target</h2>
+    <label>Model (synthetic shapes)</label><select id="model"></select>
+    <label>Hardware (synthetic)</label><select id="hw"></select>
+    <div id="hwInfo" class="hint"></div>
+    <label>Phase</label>
+    <div class="seg" id="phase"><button data-v="decode" class="on">decode</button><button data-v="prefill">prefill</button></div>
+    <div class="row">
+      <div><label>Batch</label><input type="number" id="b" min="1" max="256" value="8"></div>
+      <div><label id="sLab">Context len</label><input type="number" id="s" min="16" max="32768" step="16" value="4096"></div>
     </div>
-    <div class="card">
-      <h2>Agent trace <em id="lmeta"></em></h2>
-      <div id="log"></div>
+    <label class="chk"><input type="checkbox" id="fp8"> allow FP8 weights</label>
+  </div>
+  <div class="panel">
+    <h2>Agent</h2>
+    <label>Speed</label><input type="range" id="speed" min="40" max="900" value="320" style="width:100%;direction:rtl">
+    <div class="btns">
+      <button class="btn" id="run">Run</button>
+      <button class="btn ghost" id="step">Step</button>
+      <button class="btn ghost" id="reset">Reset</button>
+    </div>
+    <div class="hint">The agent starts from the fixed-rule compiler's plan (epilogue fusion, tile height from a lookup table, width 128)
+    and searches from there. You can also click the
+    <b>+</b> / <b>=</b> links between ops to fuse or split kernels by hand and watch the profile change.</div>
+  </div>
+</section>
+
+<section>
+  <div class="panel">
+    <div class="stats">
+      <div class="stat"><small>naive plan</small><b id="sNaive">-</b><small id="sNaiveT"></small></div>
+      <div class="stat"><small>fixed-rule compiler</small><b id="sHeur">-</b><small id="sHeurT"></small></div>
+      <div class="stat win"><small>agent plan</small><b id="sAgent">-</b><small id="sAgentT"></small></div>
+      <div class="stat win"><small>agent vs fixed rules</small><b id="sGain">-</b><small id="sIter"></small></div>
     </div>
   </div>
-
-  <div class="grid2">
-    <div class="card"><h2>Convergence <em>true step latency vs trial</em></h2><canvas id="conv"></canvas>
-      <div class="legend"><span><i style="background:var(--acc)"></i>incumbent (true)</span><span><i style="background:var(--ok)"></i>accepted (measured)</span><span><i style="background:var(--bad)"></i>rejected</span><span><i style="background:var(--warn)"></i>failed numerics</span><span>--- expert recipe</span></div></div>
-    <div class="card"><h2>Roofline <em id="rmeta"></em></h2><canvas id="roof"></canvas>
-      <p class="note">Each dot is a kernel (size = share of step time). Dots on the slanted roof are bandwidth-limited; fusion and low precision move them right or up.</p></div>
+  <div class="panel">
+    <h2>Current plan: one decoder layer (x <span id="nL"></span> layers)</h2>
+    <div class="chain" id="chain"></div>
+    <div class="timeline" id="timeline"></div>
+    <div class="legend"><span style="--c:var(--mem)">memory-bound</span><span style="--c:var(--cmp)">compute-bound</span><span style="--c:var(--lau)">launch-bound</span><span style="--c:var(--red)">spilling on-chip memory</span></div>
+    <table><thead><tr><th>kernel</th><th>config</th><th class="r">time</th><th class="r">share</th><th class="r">occupancy</th><th>bound</th></tr></thead><tbody id="ktab"></tbody></table>
   </div>
-
-  <div class="card" style="margin-top:14px">
-    <h2>Same model, every chip <em><button id="sweep">Run agent on all three chips</button></em></h2>
-    <div id="sweepOut"><p class="note">Runs the full search headless on each chip with the current settings and compares against the one fixed recipe. The point: the winning configuration is different per chip.</p></div>
+  <div class="panel">
+    <h2>Search trace: latency per forward pass</h2>
+    <canvas id="chart"></canvas>
   </div>
-</div>
-<footer>Independent demo built by Aarush Kandukoori, inspired by Hoid. Not affiliated with Hoid. All chips, models and numbers are synthetic; the cost model is a toy roofline.</footer>
+  <div class="panel">
+    <h2>Shape transfer test</h2>
+    <div class="hint" style="margin-top:0">Does the plan the agent found still win when the workload changes? This replays the current plan on the
+    other phase and compares it with a plan searched for that phase directly.</div>
+    <div class="btns"><button class="btn ghost" id="xfer">Run transfer test</button></div>
+    <div class="xfer" id="xferBox" hidden>
+      <div class="stat"><small>this plan, other phase</small><b id="xA">-</b></div>
+      <div class="stat"><small>fixed rules, other phase</small><b id="xH">-</b></div>
+      <div class="stat win"><small>re-searched for that phase</small><b id="xB">-</b></div>
+    </div>
+    <div id="xferText"></div>
+  </div>
+</section>
+
+<section>
+  <div class="panel">
+    <h2>Agent log</h2>
+    <div id="log"></div>
+  </div>
+</section>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Hoid. Not affiliated with Hoid. All models, chips and numbers on this page are synthetic.</footer>
 
 <script>
 "use strict";
-const $ = s => document.querySelector(s);
-
-// ---------- synthetic models and chips ----------
-const MODELS = {
-  llm_decode: {name:"Dense LLM 8B-class, decode (batch 16, ctx 4k)", d:4096, ffn:14336, kvd:1024, H:32, layers:32, B:16, q:1, L:4096, gated:true, rope:true, kvcache:true},
-  llm_prefill:{name:"Dense LLM 8B-class, prefill (2k prompt)", d:4096, ffn:14336, kvd:1024, H:32, layers:32, B:1, q:2048, L:2048, gated:true, rope:true},
-  dit:        {name:"Video diffusion transformer (8k latent tokens)", d:3072, ffn:12288, kvd:3072, H:24, layers:28, B:1, q:8192, L:8192, mod:true},
-  audio:      {name:"Speech encoder (batch 8, 1.5k frames)", d:1280, ffn:5120, kvd:1280, H:20, layers:32, B:8, q:1500, L:1500}
+const $=s=>document.querySelector(s);
+const HW={
+  gpu:{name:"GPU-class (synthetic)",peak:700e12,bw:3.3e12,sram:228*1024,cores:132,launch:3e-6},
+  npu:{name:"Dataflow NPU (synthetic)",peak:350e12,bw:1.2e12,sram:1536*1024,cores:120,launch:9e-6},
+  edge:{name:"Edge accelerator (synthetic)",peak:40e12,bw:0.12e12,sram:128*1024,cores:16,launch:14e-6}
 };
-const HW = {
-  A:{name:"Chip A, GPU-style + HBM", peak:400e12, bw:3.2e12, fp8x:2, int8x:2, bestTile:128, maxTile:256, launch:5e-6, smallMbw:.55, flashEff:.72, eltEff:.85},
-  B:{name:"Chip B, dataflow mesh + big SRAM", peak:350e12, bw:1.1e12, fp8x:2, int8x:2, bestTile:256, maxTile:512, launch:1.2e-6, smallMbw:.82, flashEff:.55, eltEff:.9},
-  C:{name:"Chip C, edge NPU + LPDDR", peak:60e12, bw:.25e12, fp8x:0, int8x:4, bestTile:64, maxTile:128, launch:18e-6, smallMbw:.5, flashEff:.45, eltEff:.8}
+const MODELS={
+  d8:{name:"Dense 8B-class decoder",d:4096,f:14336,h:32,kv:8,hd:128,L:32},
+  s1:{name:"Small 1B-class decoder",d:2048,f:8192,h:32,kv:8,hd:64,L:16},
+  w70:{name:"Wide 70B-class decoder",d:8192,f:28672,h:64,kv:8,hd:128,L:80}
 };
-const NAIVE  = {fuseNorm:false, fuseEpi:false, flash:false, graph:false, splitK:false, tile:128, w:"fp16", kv:"fp16"};
-const RECIPE = {fuseNorm:true,  fuseEpi:true,  flash:true,  graph:true,  splitK:true,  tile:128, w:"fp16", kv:"fp16"};
-const key = c => JSON.stringify(c);
+const TM=[16,32,64,128,256],TN=[32,64,128,256],SPLITS=[1,2,4,8,16],QB=[64,128,256];
 
-// ---------- seeded RNG so runs are reproducible ----------
-let seed = 7;
-function rng(){ seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
-function gauss(){ let u = 0, v = 0; while(!u) u = rng(); while(!v) v = rng(); return Math.sqrt(-2*Math.log(u)) * Math.cos(2*Math.PI*v); }
+// ---------- helpers ----------
+function rng(seed){return function(){seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const clone=o=>JSON.parse(JSON.stringify(o));
+const pct=x=>Math.round(x*100)+"%";
+const kb=x=>x>=1048576?(x/1048576).toFixed(1)+" MB":Math.round(x/1024)+" KB";
+function fmtT(s){return s<1e-3?(s*1e6).toFixed(1)+" µs":(s*1e3).toFixed(2)+" ms"}
+function rate(t,w){const tok=w.phase==="decode"?w.b:w.b*w.s;const r=tok/t;return(r>=1e6?(r/1e6).toFixed(2)+"M":r>=1e3?(r/1e3).toFixed(1)+"k":r.toFixed(0))+" tok/s"}
 
-// ---------- graph lowering: the op list one layer becomes under a config ----------
-function lower(m, c){
-  const M = m.B*m.q, wb = c.w === "fp16" ? 2 : 1, kvb = (m.kvcache && c.kv !== "fp16") ? 1 : 2, S = m.B*m.H*m.q*m.L, ops = [];
-  const elt = (name, bytes, tag) => { if(tag === "norm" && c.fuseNorm) return; if(tag === "epi" && c.fuseEpi) return; ops.push({name, kind:"elt", flops:bytes*2, bytes}); };
-  const mm = (name, K, N) => ops.push({name, kind:"mm", M, flops:2*M*K*N, bytes:K*N*wb + M*K*2 + M*N*2});
-  const kvBytes = m.B*m.L*m.kvd*kvb;
-  elt("norm_1", M*m.d*4, "norm"); if(m.mod) elt("modulate_1", M*m.d*6, "norm");
-  mm("qkv_proj", m.d, m.d + 2*m.kvd);
-  if(m.rope) elt("rope", M*(m.d + m.kvd)*4, "epi");
-  if(c.flash) ops.push({name:"attention_fused", kind:"attn", flops:4*m.B*m.q*m.L*m.d, bytes:M*m.d*4 + 2*kvBytes});
-  else {
-    ops.push({name:"attn_scores", kind:"attnmm", flops:2*m.B*m.q*m.L*m.d, bytes:M*m.d*2 + kvBytes + S*4});
-    ops.push({name:"softmax", kind:"elt", flops:S*5, bytes:S*8});
-    ops.push({name:"attn_values", kind:"attnmm", flops:2*m.B*m.q*m.L*m.d, bytes:S*4 + kvBytes + M*m.d*2});
+// ---------- the model graph ----------
+function buildOps(m,w){
+  const T=w.phase==="prefill"?w.b*w.s:w.b,qkvN=(m.h+2*m.kv)*m.hd,qN=m.h*m.hd;
+  const ops=[
+    {id:"norm1",kind:"norm",w:m.d},
+    {id:"qkv",kind:"mm",M:T,N:qkvN,K:m.d},
+    {id:"rope",kind:"ew",w:qkvN},
+    {id:"attn",kind:"attn",w:qN},
+    {id:"o_proj",kind:"mm",M:T,N:m.d,K:qN},
+    {id:"add1",kind:"ew",w:m.d,extra:1},
+    {id:"norm2",kind:"norm",w:m.d},
+    {id:"gate_up",kind:"mm",M:T,N:2*m.f,K:m.d},
+    {id:"silu_mul",kind:"ew",w:m.f,wIn:2*m.f},
+    {id:"down",kind:"mm",M:T,N:m.d,K:m.f},
+    {id:"add2",kind:"ew",w:m.d,extra:1}
+  ];
+  ops.forEach(o=>o.T=T);return ops;
+}
+const outW=o=>o.kind==="mm"?o.N:o.w;
+const isHeavy=o=>o.kind==="mm"||o.kind==="attn";
+
+function naivePlan(ops){return{fuse:ops.slice(1).map(()=>false),cfg:ops.map(o=>o.kind==="mm"?{tm:128,tn:128}:o.kind==="attn"?{splits:1,qb:128}:{}),fp8:false}}
+// fixed rules: fuse each elementwise op into the matmul that produces it, pick tile height from a row-count table, tile width 128
+function heuristicPlan(ops,fp8){const p=naivePlan(ops);ops.forEach((o,i)=>{if(i>0&&o.kind==="ew"&&ops[i-1].kind==="mm")p.fuse[i-1]=true;
+  if(o.kind==="mm")p.cfg[i].tm=o.M<=16?16:o.M<=64?64:128});p.fp8=fp8;return p}
+
+// ---------- cost model (roofline + occupancy + on-chip limits) ----------
+function opCost(o,c,ctx,fp8){
+  const{hw,m,w}=ctx,T=o.T,cores=hw.cores;
+  const ewOcc=n=>Math.max(0.05,Math.min(1,n/(cores*2048)));
+  if(o.kind==="norm"||o.kind==="ew"){
+    const win=(o.wIn||o.w)*(o.extra?2:1),occ=ewOcc(T*o.w);
+    return{flops:(o.kind==="norm"?6:3)*T*o.w,inB:T*win*2,outB:T*o.w*2,wB:0,cEff:0.25*occ,memOcc:occ,occ,ws:0};
   }
-  mm("o_proj", m.d, m.d); elt("residual_1", M*m.d*6, "epi");
-  elt("norm_2", M*m.d*4, "norm"); if(m.mod) elt("modulate_2", M*m.d*6, "norm");
-  mm("ffn_up", m.d, m.gated ? 2*m.ffn : m.ffn);
-  elt(m.gated ? "silu_mul" : "gelu", M*m.ffn*(m.gated ? 6 : 4), "epi");
-  mm("ffn_down", m.ffn, m.d); elt("residual_2", M*m.d*6, "epi");
-  return ops;
-}
-function tileEff(t, h){ if(t > h.maxTile) return .3; return [.86, .66, .48][Math.min(2, Math.abs(Math.log2(t/h.bestTile)))]; }
-
-// ---------- roofline cost model for one kernel ----------
-function cost(op, h, c){
-  const tl = h.launch * (c.graph ? .15 : 1), te = tileEff(c.tile, h);
-  let peak = h.peak, effc = .3, bwE = h.eltEff;
-  if(op.kind === "mm"){
-    peak *= c.w === "fp8" ? h.fp8x : c.w === "int8" ? h.int8x : 1;
-    effc = te * Math.min(1, Math.sqrt(op.M / c.tile));
-    bwE = (op.M < 64 && !c.splitK) ? h.smallMbw : .9;
-    if(c.splitK && op.M >= 64) effc *= .94;          // split-K costs a reduction on fat GEMMs
-    bwE *= 1 - .03*Math.min(2, Math.abs(Math.log2(c.tile/h.bestTile)));   // off-size tiles waste DMA bursts
-  } else if(op.kind === "attn"){ effc = h.flashEff * te / .86; bwE = .88; }
-  else if(op.kind === "attnmm"){ effc = .55 * te / .86; bwE = .8; }
-  const tc = op.flops / (peak*effc), tm = op.bytes / (h.bw*bwE), body = Math.max(tc, tm);
-  return {tc, tm, tl, t: body + tl, bound: tl > body ? "overhead" : tc > tm ? "compute" : "memory"};
-}
-function profile(m, h, c){
-  const ops = lower(m, c).map(o => ({...o, ...cost(o, h, c)}));
-  const total = ops.reduce((s, o) => s + o.t, 0) * m.layers;
-  const share = {launch:0, mmM:0, mmC:0, attn:0, elt:0}, top = {};
-  for(const o of ops){
-    const body = Math.max(o.tc, o.tm), cat = o.kind === "mm" ? (o.tc > o.tm ? "mmC" : "mmM") : o.kind === "elt" ? "elt" : "attn";
-    share.launch += o.tl*m.layers/total; share[cat] += body*m.layers/total;
-    if(!top[cat] || body > top[cat].b) top[cat] = {n:o.name, b:body};
+  if(o.kind==="mm"){
+    const{tm,tn}=c,mt=Math.ceil(o.M/tm),nt=Math.ceil(o.N/tn),tiles=mt*nt,waves=Math.ceil(tiles/cores);
+    const occ=tiles/(waves*cores),pad=(o.M/(mt*tm))*(o.N/(nt*tn));
+    const ws=(tm*64+64*tn)*2*2+tm*tn*4,tileSpill=ws>hw.sram;
+    let tileEff=tm*tn/(tm*tn+24*(tm+tn));if(tileSpill)tileEff*=0.35;
+    return{flops:2*o.M*o.N*o.K,inB:o.M*o.K*2*Math.min(nt,1+0.02*(nt-1)),outB:o.M*o.N*2,
+      wB:o.N*o.K*(fp8?1:2)*Math.min(mt,1+0.08*(mt-1)),cEff:0.9*occ*pad*tileEff,memOcc:Math.min(1,tiles/(cores*0.6)),occ,ws,tileSpill};
   }
-  return {ops, total, share, top};
-}
-const latency = (m, h, c) => profile(m, h, c).total;
-const numerics = c => (c.w === "fp8" ? .25 : c.w === "int8" ? .7 : 0) + (c.kv === "int8" ? .3 : 0);
-
-// ---------- the rewrite library the agent can draw from ----------
-const CAT = {launch:"launch overhead", mmM:"memory-bound GEMM", mmC:"compute-bound GEMM", attn:"attention", elt:"elementwise kernels"};
-const MOVES = [
-  {id:"graph", label:"capture the step as one graph", w:{launch:.85}, ok:c => !c.graph, f:c => ({...c, graph:true})},
-  {id:"fuseEpi", label:"fuse rope/residual/activation into GEMM epilogues", w:{elt:.7, launch:.3}, ok:c => !c.fuseEpi, f:c => ({...c, fuseEpi:true})},
-  {id:"fuseNorm", label:"fuse norm into the next GEMM prologue", w:{elt:.4, launch:.15}, ok:c => !c.fuseNorm, f:c => ({...c, fuseNorm:true})},
-  {id:"flash", label:"fuse attention (tiled online softmax)", w:{attn:.9}, ok:c => !c.flash, f:c => ({...c, flash:true})},
-  {id:"kv8", label:"8-bit KV cache", w:{attn:.4}, ok:(c, m) => m.kvcache && c.kv === "fp16", f:c => ({...c, kv:"int8"})},
-  {id:"wfp8", label:"FP8 weights + activations", w:{mmM:.5, mmC:.5}, ok:(c, m, h) => h.fp8x > 0 && c.w !== "fp8", f:c => ({...c, w:"fp8"})},
-  {id:"wint8", label:"INT8 weights + activations", w:{mmM:.45, mmC:.55}, ok:(c, m, h) => h.int8x > 0 && c.w !== "int8", f:c => ({...c, w:"int8"})},
-  {id:"splitK", label:"split-K for skinny GEMMs", w:{mmM:.35}, ok:c => !c.splitK, f:c => ({...c, splitK:true})},
-  ...[64, 128, 256].map(t => ({id:"tile" + t, label:`retile GEMMs to ${t}x${t}`, w:{mmC:.3, attn:.15}, eps:.02, ok:c => c.tile !== t, f:c => ({...c, tile:t})}))
-];
-
-// ---------- one agent run (pure state, no DOM) ----------
-function newRun(mk, hk, o){
-  const m = MODELS[mk], h = HW[hk];
-  return {m, h, o, cfg:{...NAIVE}, seen:new Set([key(NAIVE)]), trials:[], log:[], bench:0, falseAcc:0, missed:0, done:false,
-          naive:latency(m, h, NAIVE), recipe:latency(m, h, RECIPE)};
-}
-function sample(st, c){ st.bench++; const L = latency(st.m, st.h, c), spike = st.o.noise > 0 && rng() < .04 ? .12 + rng()*.1 : 0; return L * (1 + gauss()*st.o.noise + spike); }
-const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
-const vari = a => { const mu = mean(a); return a.reduce((s, x) => s + (x - mu)**2, 0) / Math.max(1, a.length - 1); };
-function compare(st, inc, cand){
-  if(st.o.rule === "single"){ const a = sample(st, inc), b = sample(st, cand); return {accept:b < a, a, b, n:1, t:null, why:b < a ? "faster on one run" : "slower on one run"}; }
-  const A = [], B = []; let n = 3;
-  for(;;){
-    while(A.length < n){ A.push(sample(st, inc)); B.push(sample(st, cand)); }   // interleaved to cancel drift
-    const a = mean(A), b = mean(B), se = Math.sqrt(vari(A)/n + vari(B)/n) || 1e-12, t = (a - b)/se;
-    if(t > 2.5) return {accept:true, a, b, n, t, why:"significant"};
-    if(t < -2.5) return {accept:false, a, b, n, t, why:"significantly slower"};
-    if(n >= 48) return {accept:false, a, b, n, t, why:"no significant difference after 48 runs"};
-    n *= 2;
+  const qkvN=(m.h+2*m.kv)*m.hd,qN=m.h*m.hd;
+  if(w.phase==="decode"){ // attention over the KV cache: parallel work = batch x kv heads x splits
+    const work=w.b*m.kv*c.splits,occ=Math.min(1,work/cores),kvB=2*w.b*w.s*m.kv*m.hd*2;
+    return{flops:4*w.b*w.s*m.h*m.hd,inB:kvB+T*qkvN*2+(c.splits>1?w.b*m.h*m.hd*8*c.splits:0),outB:T*qN*2,wB:0,
+      cEff:0.5*occ,memOcc:Math.min(1,work/(cores*0.6)),occ,ws:64*m.hd*4,extraT:c.splits>1?hw.launch*0.3:0};
   }
+  const work=w.b*m.h*Math.ceil(w.s/c.qb),waves=Math.ceil(work/cores),occ=work/(waves*cores);
+  const ws=c.qb*m.hd*6+c.qb*256,tileSpill=ws>hw.sram;let eff=c.qb/(c.qb+48);if(tileSpill)eff*=0.35;
+  return{flops:2*w.b*w.s*w.s*m.h*m.hd,inB:T*qkvN*2,outB:T*qN*2,wB:0,cEff:0.6*occ*eff,memOcc:Math.min(1,work/(cores*0.6)),occ,ws,tileSpill};
 }
-function stepRun(st){
-  if(st.done) return null;
-  const {m, h} = st, p = profile(m, h, st.cfg), i = st.trials.length + 1;
-  const cands = MOVES.filter(mv => mv.ok(st.cfg, m, h)).map(mv => {
-    const next = mv.f(st.cfg); let score = mv.eps || 0, cat = null, best = -1;
-    for(const k in mv.w){ const v = p.share[k]*mv.w[k]; score += v; if(v > best){ best = v; cat = k; } }
-    return {mv, next, score, cat};
-  }).filter(x => !st.seen.has(key(x.next))).sort((a, b) => b.score - a.score);
-  if(!cands.length || i > 40){
-    st.done = true;
-    st.log.push({cls:"info", h:`converged after ${i - 1} trials`, d:[`final ${fmt(latency(m, h, st.cfg))} vs expert recipe ${fmt(st.recipe)} (${pctGain(st.recipe, latency(m, h, st.cfg))})`]});
-    return null;
-  }
-  const x = cands[0], before = latency(m, h, st.cfg), after = latency(m, h, x.next);
-  st.seen.add(key(x.next));
-  const where = x.cat === "launch" ? `${p.ops.length*m.layers} launches` : p.top[x.cat] ? `top: ${p.top[x.cat].n}` : "";
-  const head = x.score < .03 ? `#${i} low-priority probe → ${x.mv.label}`
-    : `#${i} ${pct(p.share[x.cat])} of step is ${CAT[x.cat]}${where ? ` (${where})` : ""} → ${x.mv.label}`;
-  const err = numerics(x.next);
-  if(err > st.o.tol + 1e-9){
-    st.log.push({cls:"numerics", h:head, d:[`<span class="warn">numerics check failed</span>: output error ${err.toFixed(2)}% > budget ${st.o.tol.toFixed(2)}%, not benchmarked`]});
-    st.trials.push({i, status:"numerics", inc:before, meas:null});
-    return x;
-  }
-  const r = compare(st, st.cfg, x.next), trueD = after/before - 1;
-  const fa = r.accept && trueD > .001, miss = !r.accept && trueD < -.01;
-  if(fa) st.falseAcc++; if(miss) st.missed++;
-  const lines = [`numerics ok (${err.toFixed(2)}% ≤ ${st.o.tol.toFixed(2)}%)`,
-    `bench ${r.n}+${r.n} runs: ${fmt(r.a)} → ${fmt(r.b)}${r.t !== null ? `  t=${r.t.toFixed(1)}` : ""}  <span class="${r.accept ? "ok" : "bad"}">${r.accept ? "ACCEPT" : "REJECT"}</span> (${r.why})`,
-    `hidden truth: ${(trueD*100).toFixed(1)}%${fa ? '  <span class="bad">⚠ false accept, actually slower</span>' : miss ? '  <span class="warn">⚠ missed a real win</span>' : ""}`];
-  if(r.accept) st.cfg = x.next;
-  st.log.push({cls:r.accept ? "accept" : "reject", h:head, d:lines});
-  st.trials.push({i, status:r.accept ? "accept" : "reject", inc:latency(m, h, st.cfg), meas:r.b});
-  return x;
+function groupsOf(plan,n){const g=[];let cur=[0];for(let i=1;i<n;i++){if(plan.fuse[i-1])cur.push(i);else{g.push(cur);cur=[i]}}g.push(cur);return g}
+function evalPlan(plan,ctx){
+  const{ops,hw}=ctx,fp8=plan.fp8&&ctx.fp8ok,costs=ops.map((o,i)=>opCost(o,plan.cfg[i],ctx,fp8));
+  const ks=groupsOf(plan,ops.length).map(idx=>{
+    const heavy=idx.filter(i=>isHeavy(ops[i])),load=i=>costs[i].inB+costs[i].wB;
+    const pool=heavy.length?heavy:idx,prim=pool.reduce((a,i)=>load(i)>load(a)?i:a,pool[0]);
+    const memOcc=heavy.length?Math.min(...heavy.map(i=>costs[i].memOcc)):costs[prim].memOcc;
+    const pc=plan.cfg[prim],tmG=Math.min(ops[prim].T,pc.tm||pc.qb||64);
+    let bytes=idx.reduce((a,i)=>a+costs[i].inB+costs[i].outB+costs[i].wB,0),need=costs[prim].ws,saved=0;
+    for(let k=0;k<idx.length-1;k++){const i=idx[k],rowConsumer=ops[i+1].kind!=="ew";
+      need+=rowConsumer?tmG*outW(ops[i])*2:tmG*(pc.tn||128)*2;saved+=2*costs[i].outB}
+    const spill=idx.length>1&&need>hw.sram;if(!spill)bytes-=saved;bytes=Math.max(bytes,1);
+    const compT=idx.reduce((a,i)=>a+costs[i].flops/(hw.peak*Math.max(costs[i].cEff,0.005)),0);
+    const memT=bytes/(hw.bw*0.9*memOcc),fixed=hw.launch+Math.max(0,heavy.length-1)*hw.launch*0.5+idx.reduce((a,i)=>a+(costs[i].extraT||0),0);
+    const body=Math.max(compT,memT)*(spill?1.3:1),t=fixed+body;
+    const bound=fixed>body?"launch":memT>=compT?"memory":"compute";
+    return{idx,prim,t,compT,memT,fixed,bytes,memOcc,spill,need,tileSpill:!!costs[prim].tileSpill,bound,name:idx.map(i=>ops[i].id).join("+")};
+  });
+  const layer=ks.reduce((a,k)=>a+k.t,0);return{ks,layer,total:layer*ctx.m.L};
 }
 
-// ---------- formatting ----------
-function fmt(t){ return t < 1e-3 ? (t*1e6).toFixed(0) + " µs" : t < 1 ? (t*1e3).toFixed(t < .01 ? 2 : 1) + " ms" : t.toFixed(2) + " s"; }
-const pct = v => (v*100).toFixed(0) + "%";
-function pctGain(ref, v){ const g = ref/v - 1; return g >= 0 ? "+" + (g*100).toFixed(0) + "% faster" : ((v/ref - 1)*100).toFixed(0) + "% slower"; }
-function cfgText(c){ return [c.graph && "graph", c.fuseEpi && "epi-fuse", c.fuseNorm && "norm-fuse", c.flash && "fused-attn", c.splitK && "split-K", "tile " + c.tile, "W " + c.w, c.kv !== "fp16" && "KV int8"].filter(Boolean).join(", "); }
+// ---------- the agent: profile -> diagnose -> propose -> measure -> keep/revert ----------
+class Search{
+  constructor(ctx,plan,noisy,seed){this.ctx=ctx;this.plan=clone(plan);this.tried=new Set();this.it=0;this.noisy=noisy;this.r=rng(seed);this.done=false}
+  measure(p){const t=evalPlan(p,this.ctx).total;if(!this.noisy)return t;
+    const xs=[0,1,2].map(()=>t*(1+(this.r()+this.r()+this.r()-1.5)*0.008)).sort((a,b)=>a-b);return xs[1]}
+  diag(k,ev){return `${k.name} = ${pct(k.t/ev.layer)} of layer, ${k.bound}-bound, occupancy ${pct(k.memOcc)}${k.spill?", fused buffers spill ("+kb(k.need)+" > "+kb(this.ctx.hw.sram)+")":""}${k.tileSpill?", tile overflows on-chip memory":""}`}
+  cands(k){
+    const{ops,hw,w}=this.ctx,p=this.plan,out=[],n=ops.length,first=k.idx[0],last=k.idx[k.idx.length-1],pr=k.prim,o=ops[pr],c=p.cfg[pr];
+    const mk=(id,label,why,fn)=>{if(out.some(x=>x.id===id))return;const q=clone(p);fn(q);out.push({id,label,why,plan:q})};
+    const fuseNext=why=>{if(last<n-1)mk("f"+last,`fuse ${k.name} with ${ops[last+1].id}`,why||"keep the intermediate on-chip, save a launch and a round trip to memory",q=>{q.fuse[last]=true})};
+    const fusePrev=why=>{if(first>0)mk("f"+(first-1),`fuse ${ops[first-1].id} into ${k.name}`,why||"keep the intermediate on-chip, save a launch and a round trip to memory",q=>{q.fuse[first-1]=true})};
+    if(k.spill)for(let j=first;j<last;j++)mk("u"+j,`split ${ops[j].id} | ${ops[j+1].id}`,"fused intermediates do not fit on-chip, so the fusion only adds traffic",q=>{q.fuse[j]=false});
+    if(hw.launch/k.t>0.2){fuseNext("launch overhead is a big slice of this kernel: merge it with its neighbour");fusePrev("launch overhead is a big slice of this kernel: merge it with its neighbour")}
+    if(o.kind==="mm"){
+      const ti=TM.indexOf(c.tm),ni=TN.indexOf(c.tn);
+      const down=()=>{if(ni>0)mk(`n${pr}-`,`${o.id}: tile N ${c.tn} -> ${TN[ni-1]}`,`more, smaller tiles so more of the ${hw.cores} cores pull memory`,q=>{q.cfg[pr].tn=TN[ni-1]});
+        if(ti>0)mk(`m${pr}-`,`${o.id}: tile M ${c.tm} -> ${TM[ti-1]}`,c.tm>o.T?`only ${o.T} rows: a ${c.tm}-row tile is mostly padding`:"smaller tiles, more parallel work",q=>{q.cfg[pr].tm=TM[ti-1]})};
+      const up=()=>{if(ti<TM.length-1)mk(`m${pr}+`,`${o.id}: tile M ${c.tm} -> ${TM[ti+1]}`,"bigger tiles reuse each weight tile across more rows",q=>{q.cfg[pr].tm=TM[ti+1]});
+        if(ni<TN.length-1)mk(`n${pr}+`,`${o.id}: tile N ${c.tn} -> ${TN[ni+1]}`,"bigger tiles raise arithmetic intensity per core",q=>{q.cfg[pr].tn=TN[ni+1]})};
+      if(k.memOcc<0.7||k.tileSpill)down();
+      if(k.bound==="compute")up();
+      if(k.bound==="memory"&&this.ctx.fp8ok&&!p.fp8)mk("fp8","store all weights in FP8","memory-bound and weight bytes dominate: halve them",q=>{q.fp8=true});
+      up();down();
+    }else if(o.kind==="attn"){
+      if(w.phase==="decode"){const si=SPLITS.indexOf(c.splits);
+        if(si<SPLITS.length-1)mk(`s${pr}+`,`attn: split KV ${c.splits} -> ${SPLITS[si+1]} ways`,`only ${w.b*this.ctx.m.kv*c.splits} work items for ${hw.cores} cores`,q=>{q.cfg[pr].splits=SPLITS[si+1]});
+        if(si>0)mk(`s${pr}-`,`attn: split KV ${c.splits} -> ${SPLITS[si-1]} ways`,"fewer partial results to reduce",q=>{q.cfg[pr].splits=SPLITS[si-1]});
+      }else{const qi=QB.indexOf(c.qb);
+        if(qi<QB.length-1)mk(`q${pr}+`,`attn: query block ${c.qb} -> ${QB[qi+1]}`,"bigger blocks reuse each K/V tile more",q=>{q.cfg[pr].qb=QB[qi+1]});
+        if(qi>0)mk(`q${pr}-`,`attn: query block ${c.qb} -> ${QB[qi-1]}`,"smaller blocks: more parallel work, less on-chip memory",q=>{q.cfg[pr].qb=QB[qi-1]});}
+    }
+    fuseNext();fusePrev();
+    return out;
+  }
+  step(){
+    if(this.done)return null;this.it++;
+    const ev=evalPlan(this.plan,this.ctx),ranked=ev.ks.slice().sort((a,b)=>b.t-a.t).slice(0,5),key=JSON.stringify(this.plan);
+    for(const k of ranked)for(const c of this.cands(k)){
+      const tk=key+"|"+c.id;if(this.tried.has(tk))continue;this.tried.add(tk);
+      const before=this.measure(this.plan),after=this.measure(c.plan),keep=after<before*0.995;
+      if(keep)this.plan=c.plan;
+      return{it:this.it,diag:this.diag(k,ev),label:c.label,why:c.why,before,after,keep};
+    }
+    this.done=true;return{it:this.it,done:true};
+  }
+}
+function searchQuiet(ctx,plan){const s=new Search(ctx,plan,false,1);for(let i=0;i<400&&!s.done;i++)s.step();return s.plan}
 
 // ---------- UI ----------
-let S, timer = null;
-const opts = () => ({tol:+$("#tol").value, noise:+$("#noise").value/100, rule:document.querySelector("#rule .on").dataset.v});
-for(const k in MODELS) $("#model").add(new Option(MODELS[k].name, k));
-for(const k in HW) $("#hw").add(new Option(HW[k].name, k));
-$("#hw").value = "B";
+const S={model:"d8",hw:"gpu",phase:"decode",b:8,s:4096,fp8ok:false};
+let ctx,search,hist,naiveT,heurT,timer=null;
+const makeCtx=st=>{const w={phase:st.phase,b:st.b,s:st.s},m=MODELS[st.model];return{m,hw:HW[st.hw],w,fp8ok:st.fp8ok,ops:buildOps(m,w)}};
+for(const[k,v]of Object.entries(MODELS))$("#model").add(new Option(v.name,k));
+for(const[k,v]of Object.entries(HW))$("#hw").add(new Option(v.name,k));
 
 function reset(){
-  stop(); seed = 7;
-  $("#tolv").textContent = (+$("#tol").value).toFixed(2) + "%"; $("#noisev").textContent = "σ " + $("#noise").value + "% + rare spikes";
-  S = newRun($("#model").value, $("#hw").value, opts());
-  S.log.push({cls:"info", h:"start: naive eager execution, fp16, no fusion", d:[`${fmt(S.naive)} per step. Expert recipe (hand-tuned for Chip A): ${fmt(S.recipe)}`]});
+  stop();ctx=makeCtx(S);
+  naiveT=evalPlan(naivePlan(ctx.ops),ctx).total;heurT=evalPlan(heuristicPlan(ctx.ops,S.fp8ok),ctx).total;
+  search=new Search(ctx,heuristicPlan(ctx.ops,S.fp8ok),true,42);hist=[{t:heurT,keep:true}];
+  const h=ctx.hw;$("#hwInfo").textContent=`${(h.peak/1e12)|0} TFLOP/s, ${h.bw/1e12} TB/s, ${h.cores} cores, ${kb(h.sram)} on-chip per core, ${(h.launch*1e6).toFixed(0)} µs launch`;
+  $("#sLab").textContent=S.phase==="decode"?"Context len":"Prompt len";
+  $("#log").innerHTML="";$("#xferBox").hidden=true;$("#xferText").textContent="";
+  logLine(`<span class="d">target: ${ctx.m.name} on ${h.name}, ${S.phase}, batch ${S.b}, ${S.phase==="decode"?"context":"prompt"} ${S.s}\nnaive plan ${fmtT(naiveT)}, fixed-rule compiler ${fmtT(heurT)}</span>`);
   render();
 }
+function logLine(html){const d=document.createElement("div");d.className="e";d.innerHTML=html;const L=$("#log");L.prepend(d)}
+function tick(){
+  const e=search.step();if(!e){stop();return}
+  if(e.done){logLine(`<span class="ok">converged after ${e.it-1} trials: no untried rewrite of the top kernels beats noise</span>`);stop();render();return}
+  const d=(e.after/e.before-1)*100;
+  logLine(`<span class="d">#${String(e.it).padStart(2,"0")} profile</span>  ${e.diag}\n<span class="h">   try</span>      ${e.label}\n<span class="d">   why      ${e.why}</span>\n   measure  ${fmtT(e.before)} -> ${fmtT(e.after)} (${d>0?"+":""}${d.toFixed(1)}%)  ${e.keep?'<span class="ok">keep</span>':'<span class="no">revert</span>'}`);
+  hist.push({t:e.after,keep:e.keep});render();
+}
+function run(){if(timer){stop();return}if(search.done)return;$("#run").textContent="Pause";const loop=()=>{tick();if(timer)timer=setTimeout(loop,+$("#speed").value)};timer=setTimeout(loop,10)}
+function stop(){if(timer)clearTimeout(timer);timer=null;$("#run").textContent="Run"}
+
 function render(){
-  const {m, h, cfg} = S, p = profile(m, h, cfg), lat = p.total, M = m.B*m.q, err = numerics(cfg);
-  const stat = (lbl, v, sub, col) => `<div class="stat"><small>${lbl}</small><b style="color:${col || "inherit"}">${v}</b><i>${sub}</i></div>`;
-  const g = S.recipe/lat - 1;
-  $("#stats").innerHTML =
-    stat("step latency", fmt(lat), "modeled, all layers") +
-    stat("throughput", (M/lat >= 1e4 ? (M/lat/1e3).toFixed(1) + "k" : (M/lat).toFixed(0)), "tokens / s") +
-    stat("vs eager", (S.naive/lat).toFixed(2) + "×", "speedup from start", "var(--acc)") +
-    stat("vs expert recipe", (g >= 0 ? "+" : "") + (g*100).toFixed(0) + "%", `recipe ${fmt(S.recipe)}`, g >= 0 ? "var(--ok)" : "var(--bad)") +
-    stat("numerics used", err.toFixed(2) + "%", `budget ${S.o.tol.toFixed(2)}%`) +
-    stat("bench runs", S.bench, `${S.trials.length} trials`) +
-    stat("false accepts", S.falseAcc, `${S.missed} missed wins`, S.falseAcc ? "var(--bad)" : "inherit");
-  const chip = (txt, on, diff) => `<span class="chip ${on ? "on" : ""} ${diff ? "diff" : ""}">${txt}</span>`;
-  $("#chips").innerHTML = [["graph capture", "graph"], ["epilogue fusion", "fuseEpi"], ["norm fusion", "fuseNorm"], ["fused attention", "flash"], ["split-K", "splitK"]]
-    .map(([t, k]) => chip(t, cfg[k], cfg[k] !== RECIPE[k])).join("") +
-    chip("tile " + cfg.tile, true, cfg.tile !== RECIPE.tile) + chip("weights " + cfg.w, true, cfg.w !== RECIPE.w) + (m.kvcache ? chip("KV " + cfg.kv, true, cfg.kv !== RECIPE.kv) : "");
-  const mx = Math.max(...p.ops.map(o => o.t));
-  $("#kernels").innerHTML = p.ops.map(o => {
-    const body = Math.max(o.tc, o.tm), bc = o.tc > o.tm ? "var(--comp)" : "var(--mem)";
-    return `<div class="k"><span class="n" title="${o.name}">${o.name}</span><span class="bar"><span style="width:${body/mx*100}%;background:${bc}"></span><span style="width:${o.tl/mx*100}%;background:var(--launch)"></span></span><span class="t">${fmt(o.t*m.layers)}</span><span class="tag ${o.bound}">${o.bound}</span></div>`;
-  }).join("");
-  $("#kmeta").textContent = `${p.ops.length} kernels × ${m.layers} layers = ${p.ops.length*m.layers} launches`;
-  $("#lmeta").textContent = S.done ? "converged" : timer ? "running…" : "";
-  $("#log").innerHTML = S.log.slice().reverse().map(e => `<div class="e ${e.cls}"><div class="h">${e.h}</div>${e.d.map(x => `<div class="d">${x}</div>`).join("")}</div>`).join("");
-  $("#rmeta").textContent = h.name;
-  $("#run").textContent = timer ? "Pause" : "Run agent";
-  drawConv(); drawRoof(p);
+  const ev=evalPlan(search.plan,ctx),cur=ev.total,w=ctx.w;
+  $("#sNaive").textContent=fmtT(naiveT);$("#sNaiveT").textContent=rate(naiveT,w);
+  $("#sHeur").textContent=fmtT(heurT);$("#sHeurT").textContent=rate(heurT,w);
+  $("#sAgent").textContent=fmtT(cur);$("#sAgentT").textContent=rate(cur,w);
+  const g=heurT/cur;$("#sGain").textContent=(g>=1?"+":"")+((g-1)*100).toFixed(0)+"%";$("#sGain").style.color=g>=1?"var(--teal)":"var(--red)";
+  $("#sIter").textContent=`throughput, ${search.it} trials${search.done?" (done)":""}`;$("#nL").textContent=ctx.m.L;
+  // chain
+  const ch=$("#chain");ch.innerHTML="";
+  ev.ks.forEach((k,gi)=>{
+    const g=document.createElement("div");g.className="grp "+k.bound+(k.spill||k.tileSpill?" spill":"");
+    k.idx.forEach((i,j)=>{
+      const o=ctx.ops[i],c=search.plan.cfg[i],op=document.createElement("div");op.className="op";
+      op.innerHTML=o.id+"<i>"+(o.kind==="mm"?`${c.tm}x${c.tn}`:o.kind==="attn"?(w.phase==="decode"?`split ${c.splits}`:`qblk ${c.qb}`):o.kind)+"</i>";g.append(op);
+      if(j<k.idx.length-1)g.append(edgeBtn(i,true));
+    });
+    ch.append(g);if(gi<ev.ks.length-1)ch.append(edgeBtn(k.idx[k.idx.length-1],false));
+  });
+  // timeline + table
+  const col={memory:"var(--mem)",compute:"var(--cmp)",launch:"var(--lau)"};
+  $("#timeline").innerHTML=ev.ks.map(k=>`<div class="seg-k" title="${k.name}: ${fmtT(k.t)} (${k.bound})" style="width:${k.t/ev.layer*100}%;background:${k.spill||k.tileSpill?"var(--red)":col[k.bound]}">${k.name}</div>`).join("");
+  $("#ktab").innerHTML=ev.ks.map(k=>{const o=ctx.ops[k.prim],c=search.plan.cfg[k.prim];
+    const conf=o.kind==="mm"?`tile ${c.tm}x${c.tn}${search.plan.fp8&&ctx.fp8ok?" fp8":""}`:o.kind==="attn"?(w.phase==="decode"?`kv split ${c.splits}`:`q block ${c.qb}`):"-";
+    return`<tr><td>${k.name}</td><td>${conf}</td><td class="r">${fmtT(k.t)}</td><td class="r">${pct(k.t/ev.layer)}</td><td class="r">${pct(k.memOcc)}</td><td><span class="tag" style="background:${k.spill||k.tileSpill?"var(--red)":col[k.bound]}">${k.spill||k.tileSpill?"spill":k.bound}</span></td></tr>`}).join("");
+  $("#step").disabled=$("#run").disabled=search.done;
+  drawChart();
 }
-function canvas(id){
-  const cv = $(id), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  cv.width = r.width*dpr; cv.height = r.height*dpr; const x = cv.getContext("2d"); x.scale(dpr, dpr);
-  x.font = "11px ui-monospace,Menlo,monospace"; return [x, r.width, r.height];
+function edgeBtn(i,fused){const b=document.createElement("button");b.className="edge"+(fused?" fused":"");b.textContent=fused?"=":"+";
+  b.title=fused?`split ${ctx.ops[i].id} | ${ctx.ops[i+1].id} into separate kernels`:`fuse ${ctx.ops[i].id} and ${ctx.ops[i+1].id}`;
+  b.onclick=()=>{const before=evalPlan(search.plan,ctx).total;search.plan.fuse[i]=!fused;search.done=false;const after=evalPlan(search.plan,ctx).total;
+    logLine(`<span class="h">manual</span>   ${fused?"split":"fused"} ${ctx.ops[i].id} | ${ctx.ops[i+1].id}: ${fmtT(before)} -> ${fmtT(after)}`);hist.push({t:after,keep:true,manual:true});render()};return b}
+function drawChart(){
+  const cv=$("#chart"),dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;
+  const x=cv.getContext("2d");x.scale(dpr,dpr);x.clearRect(0,0,W,H);
+  const pad={l:62,r:12,t:10,b:22},vals=hist.map(h=>h.t).concat([heurT,naiveT]);
+  const lo=Math.min(...vals)*0.92,hi=Math.max(...vals)*1.04,n=Math.max(hist.length-1,10);
+  const X=i=>pad.l+i/n*(W-pad.l-pad.r),Y=v=>pad.t+(1-(v-lo)/(hi-lo))*(H-pad.t-pad.b);
+  x.font="11px ui-monospace,Menlo,monospace";x.fillStyle="#8a94a3";x.strokeStyle="#222833";
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;x.beginPath();x.moveTo(pad.l,Y(v));x.lineTo(W-pad.r,Y(v));x.stroke();x.fillText(fmtT(v),4,Y(v)+4)}
+  x.fillText("trial",W-pad.r-30,H-6);
+  const hline=(v,c,t)=>{x.setLineDash([5,4]);x.strokeStyle=c;x.beginPath();x.moveTo(pad.l,Y(v));x.lineTo(W-pad.r,Y(v));x.stroke();x.setLineDash([]);x.fillStyle=c;x.fillText(t,pad.l+6,Y(v)-4)};
+  hline(heurT,"#f2b84b","fixed-rule compiler");hline(naiveT,"#5c6673","naive");
+  let best=hist[0].t;x.strokeStyle="#3fd1b0";x.lineWidth=2;x.beginPath();x.moveTo(X(0),Y(best));
+  hist.forEach((h,i)=>{if(h.keep)best=h.t;x.lineTo(X(i),Y(best))});x.stroke();x.lineWidth=1;
+  hist.forEach((h,i)=>{if(!i)return;x.fillStyle=h.manual?"#f2b84b":h.keep?"#3fd1b0":"#ef6b6b";x.beginPath();x.arc(X(i),Y(Math.min(h.t,hi)),2.6,0,7);x.fill()});
 }
-function drawConv(){
-  const [x, W, H] = canvas("#conv"), pad = {l:56, r:12, t:10, b:22}, n = Math.max(12, S.trials.length + 1);
-  const ymax = Math.max(S.naive, ...S.trials.filter(t => t.meas).map(t => t.meas)) * 1.05;
-  const X = i => pad.l + i/n*(W - pad.l - pad.r), Y = v => pad.t + (1 - v/ymax)*(H - pad.t - pad.b);
-  x.strokeStyle = "#2a313b"; x.fillStyle = "#8b94a1";
-  for(let k = 0; k <= 4; k++){ const v = ymax*k/4; x.beginPath(); x.moveTo(pad.l, Y(v)); x.lineTo(W - pad.r, Y(v)); x.stroke(); x.fillText(fmt(v), 4, Y(v) + 4); }
-  x.fillText("trial →", W - 60, H - 6);
-  x.setLineDash([5, 4]); x.strokeStyle = "#e4e7eb"; x.beginPath(); x.moveTo(pad.l, Y(S.recipe)); x.lineTo(W - pad.r, Y(S.recipe)); x.stroke(); x.setLineDash([]);
-  x.fillStyle = "#e4e7eb"; x.fillText("expert recipe", W - pad.r - 92, Y(S.recipe) - 5);
-  x.strokeStyle = "#c49bff"; x.lineWidth = 2; x.beginPath(); x.moveTo(X(0), Y(S.naive));
-  let prev = S.naive; for(const t of S.trials){ x.lineTo(X(t.i), Y(prev)); x.lineTo(X(t.i), Y(t.inc)); prev = t.inc; }
-  x.lineTo(X(S.trials.length + .5), Y(prev)); x.stroke(); x.lineWidth = 1;
-  for(const t of S.trials){
-    const c = t.status === "accept" ? "#5fd39a" : t.status === "reject" ? "#ff6b6b" : "#e8d35a";
-    x.fillStyle = c; x.beginPath(); x.arc(X(t.i), t.meas ? Y(t.meas) : pad.t + 6, 3.5, 0, 7); x.fill();
-  }
-}
-function drawRoof(p){
-  const [x, W, H] = canvas("#roof"), h = S.h, pad = {l:50, r:12, t:10, b:24};
-  const lx0 = -1, lx1 = 4, ly0 = 10, ly1 = Math.log10(h.peak*4)+.1;
-  const X = ai => pad.l + (Math.log10(ai) - lx0)/(lx1 - lx0)*(W - pad.l - pad.r), Y = f => pad.t + (1 - (Math.log10(f) - ly0)/(ly1 - ly0))*(H - pad.t - pad.b);
-  x.strokeStyle = "#2a313b"; x.fillStyle = "#8b94a1";
-  for(let e = lx0; e <= lx1; e++){ x.beginPath(); x.moveTo(X(10**e), pad.t); x.lineTo(X(10**e), H - pad.b); x.stroke(); x.fillText(10**e >= 1 ? String(10**e) : "0.1", X(10**e) - 8, H - 8); }
-  for(let e = Math.ceil(ly0); e <= ly1; e++){ x.beginPath(); x.moveTo(pad.l, Y(10**e)); x.lineTo(W - pad.r, Y(10**e)); x.stroke(); x.fillText(e >= 12 ? 10**(e - 12) + " T" : 10**(e - 9) + " G", 4, Y(10**e) + 4); }
-  x.fillText("FLOP / byte →", W - 100, H - 8);
-  const roof = (peak, dash, col) => { x.setLineDash(dash); x.strokeStyle = col; x.lineWidth = 1.5; x.beginPath();
-    for(let e = lx0; e <= lx1; e += .02){ const ai = 10**e, f = Math.min(peak, h.bw*ai); e === lx0 ? x.moveTo(X(ai), Y(f)) : x.lineTo(X(ai), Y(f)); } x.stroke(); x.setLineDash([]); x.lineWidth = 1; };
-  roof(h.peak, [], "#e4e7eb");
-  const lp = Math.max(h.fp8x, h.int8x); if(lp > 1) roof(h.peak*lp, [4, 4], "#8b94a1");
-  const tot = p.ops.reduce((s, o) => s + o.t, 0);
-  for(const o of p.ops){
-    const ai = o.flops/o.bytes, f = o.flops/o.t; if(ai < .1 || f < 1e10) continue;
-    x.globalAlpha = .85; x.fillStyle = o.bound === "compute" ? "#6aa9ff" : o.bound === "memory" ? "#f2a541" : "#7d8590";
-    x.beginPath(); x.arc(X(ai), Y(f), 3 + 14*Math.sqrt(o.t/tot), 0, 7); x.fill(); x.globalAlpha = 1;
-  }
-}
-function stop(){ if(timer){ clearInterval(timer); timer = null; } }
-$("#run").onclick = () => {
-  if(timer){ stop(); render(); return; }
-  if(S.done) reset();
-  timer = setInterval(() => { stepRun(S); if(S.done) stop(); render(); }, 520); render();
+$("#xfer").onclick=()=>{
+  const other=Object.assign({},S,{phase:S.phase==="decode"?"prefill":"decode"});
+  if(other.phase==="prefill"&&other.s>2048){other.s=2048;other.b=1}
+  const oc=makeCtx(other),hp=heuristicPlan(oc.ops,S.fp8ok);
+  const a=evalPlan(search.plan,oc).total,h=evalPlan(hp,oc).total,b=Math.min(h,evalPlan(searchQuiet(oc,hp),oc).total);
+  $("#xferBox").hidden=false;$("#xA").textContent=fmtT(a);$("#xH").textContent=fmtT(h);$("#xB").textContent=fmtT(b);
+  const loss=(a/b-1)*100,shape=`${other.phase} (batch ${other.b}, ${other.phase==="decode"?"context":"prompt"} ${other.s})`;
+  $("#xferText").innerHTML=loss<2?`Here the plan tuned for <b>${S.phase}</b> carries over to <b>${shape}</b> almost unchanged. Try another chip or model: it often does not.`:
+   `The plan tuned for <b>${S.phase}</b> runs <b>${loss.toFixed(0)}%</b> slower on <b>${shape}</b> than a plan searched for that shape directly`+
+   (a>h?`, and even loses to the fixed rules there.`:`, though it still beats the fixed rules.`)+` The best fusion and tiling choices depend on the shape, so a compiled plan is only good for the shapes it was searched on.`;
 };
-$("#step").onclick = () => { stop(); stepRun(S); render(); };
-$("#reset").onclick = reset;
-["#model", "#hw", "#tol", "#noise"].forEach(s => $(s).addEventListener("input", reset));
-document.querySelectorAll("#rule button").forEach(b => b.onclick = () => { document.querySelectorAll("#rule button").forEach(z => z.classList.toggle("on", z === b)); reset(); });
-$("#sweep").onclick = () => {
-  const mk = $("#model").value, o = opts(), rows = [], saved = seed;
-  for(const hk in HW){
-    seed = 11; const st = newRun(mk, hk, o); while(!st.done) stepRun(st);
-    const lat = latency(st.m, st.h, st.cfg);
-    rows.push(`<tr><td>${HW[hk].name}</td><td class="m">${fmt(st.naive)}</td><td class="m">${fmt(st.recipe)}</td><td class="m">${fmt(lat)}</td><td class="m" style="color:${st.recipe >= lat ? "var(--ok)" : "var(--bad)"}">${pctGain(st.recipe, lat)}</td><td class="m">${st.bench}</td><td class="m">${st.falseAcc}</td><td style="font-size:12px">${cfgText(st.cfg)}</td></tr>`);
-  }
-  seed = saved;
-  $("#sweepOut").innerHTML = `<table><tr><th>chip</th><th>eager</th><th>expert recipe</th><th>agent</th><th>vs recipe</th><th>bench runs</th><th>false acc.</th><th>configuration it found</th></tr>${rows.join("")}</table>
-  <p class="note">Recipe = graph capture + both fusions + fused attention + split-K + 128 tiles + fp16, tuned once for Chip A. Try the single-run accept rule with 5%+ noise and watch false accepts creep in.</p>`;
-};
-window.addEventListener("resize", () => render());
-reset();
+$("#model").onchange=e=>{S.model=e.target.value;reset()};
+$("#hw").onchange=e=>{S.hw=e.target.value;reset()};
+$("#fp8").onchange=e=>{S.fp8ok=e.target.checked;reset()};
+$("#b").onchange=e=>{S.b=Math.max(1,Math.min(256,Math.round(+e.target.value)||1));e.target.value=S.b;reset()};
+$("#s").onchange=e=>{S.s=Math.max(16,Math.min(32768,+e.target.value||16));e.target.value=S.s;reset()};
+document.querySelectorAll("#phase button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#phase button").forEach(x=>x.classList.toggle("on",x===b));S.phase=b.dataset.v;
+  if(S.phase==="prefill"&&S.s>2048){S.s=2048;S.b=1;$("#s").value=2048;$("#b").value=1}reset()});
+$("#run").onclick=run;$("#step").onclick=()=>{stop();tick()};$("#reset").onclick=reset;
+addEventListener("resize",drawChart);
+reset();setTimeout(()=>{if(!timer&&search.it===0)run()},700);
 </script>
 </body>
 </html>

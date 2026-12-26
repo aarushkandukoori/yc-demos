@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIFT - recovery setpoint explorer (independent demo)</title>
+<style>
+  :root{
+    --bg:#f3f0e8; --card:#fffdf8; --ink:#1c2320; --muted:#6a706b; --line:#ddd6c8;
+    --rust:#b4532a; --teal:#2b6e72; --ochre:#c99a2e; --bad:#a83232; --ok:#3d7a3f;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:18px 24px 6px}
+  header h1{margin:0;font-size:22px;letter-spacing:.14em}
+  header h1 span{color:var(--rust)}
+  header p{margin:0;color:var(--muted)}
+  .badge{margin-left:auto;font:11px var(--mono);border:1px solid var(--line);padding:3px 8px;border-radius:99px;color:var(--muted)}
+  main{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:12px 24px 24px;max-width:1360px;margin:0 auto}
+  @media (max-width:980px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  h3{margin:14px 0 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  h3:first-child{margin-top:0}
+  .presets{display:grid;gap:6px}
+  .presets button{all:unset;cursor:pointer;border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#faf7f0}
+  .presets button b{display:block;font-size:13px}
+  .presets button small{color:var(--muted)}
+  .presets button[aria-pressed="true"]{border-color:var(--rust);background:#fbefe8}
+  .presets button:focus-visible{outline:2px solid var(--rust)}
+  .sl{margin:6px 0 10px}
+  .sl .row{display:flex;justify-content:space-between;font-size:12.5px}
+  .sl .row output{font-family:var(--mono);font-size:12px}
+  input[type=range]{width:100%;accent-color:var(--rust);margin:3px 0 0}
+  .toggle{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;margin-top:6px;cursor:pointer}
+  .toggle input{accent-color:var(--rust);margin-top:3px}
+  .stack{display:grid;gap:16px;min-width:0}
+  .sp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
+  .sp label{font-weight:600}
+  .sp input{flex:1;min-width:180px}
+  .sp output{font:600 18px var(--mono);min-width:64px;text-align:right}
+  .pill{font:11px var(--mono);padding:3px 8px;border-radius:99px;background:#e9f1ef;color:var(--teal)}
+  .pill.manual{background:#f6e9e2;color:var(--rust)}
+  button.act{border:1px solid var(--rust);background:var(--rust);color:#fff;border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer}
+  button.act:hover{filter:brightness(1.08)}
+  svg text{font-family:var(--mono);font-size:11px;fill:var(--ink)}
+  svg .lbl{font-family:system-ui,sans-serif;font-size:10px;letter-spacing:.12em;fill:var(--muted)}
+  .pipe{fill:none;stroke:#d6cfc0;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+  .flow{fill:none;stroke-width:2.6;stroke-dasharray:5 11;stroke-linecap:round;animation:dash 1s linear infinite}
+  @keyframes dash{to{stroke-dashoffset:-32}}
+  @media (prefers-reduced-motion:reduce){.flow{animation:none}}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media (max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .kpi .k{font-size:11px;color:var(--muted)}
+  .kpi .v{font:600 19px var(--mono);margin-top:2px}
+  .kpi .s{font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+  .chartwrap{position:relative}
+  canvas{width:100%;height:300px;display:block;cursor:crosshair}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:4px 0 8px}
+  .legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px}
+  .cons{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  @media (max-width:700px){.cons{grid-template-columns:1fr}}
+  .con{border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:12.5px}
+  .con b{font-family:var(--mono)}
+  .con .st{float:right;font:11px var(--mono)}
+  .st.ok{color:var(--ok)} .st.lim{color:var(--bad)} .st.warn{color:var(--ochre)}
+  #why{margin:10px 0 0;font-size:13px;color:var(--ink);background:#f7f3ea;border-left:3px solid var(--rust);padding:8px 10px;border-radius:0 8px 8px 0}
+  .note{font-size:11.5px;color:var(--muted);margin-top:10px}
+  footer{text-align:center;color:var(--muted);font-size:12.5px;padding:8px 24px 28px}
+</style>
+</head>
+<body>
+<header>
+  <h1>LI<span>F</span>T</h1>
+  <p>Recovery setpoint explorer for a containerized heat-pump evaporator. Move the setpoint, watch the mass and energy balance and the cost curve respond.</p>
+  <span class="badge">toy model · synthetic data</span>
+</header>
+
+<main>
+  <aside class="card" aria-label="Inputs">
+    <h3>1 · Pick a wastewater stream</h3>
+    <div class="presets" id="presets"></div>
+    <h3>2 · Feed chemistry</h3>
+    <div id="feedSl"></div>
+    <label class="toggle"><input type="checkbox" id="seeded">
+      <span>Seeded-slurry scale control: gypsum and silica precipitate onto seed crystals instead of the tubes (+$1.20 per 1,000 gal feed)</span></label>
+    <h3>3 · Site economics</h3>
+    <div id="econSl"></div>
+    <p class="note">First-order physics: boiling-point elevation sets the compressor's temperature lift, ion products set the scaling limit, salt beyond NaCl saturation leaves as solids. Every number is made up for illustration.</p>
+  </aside>
+
+  <section class="stack">
+    <div class="card">
+      <svg id="pfd" viewBox="0 0 700 270" role="img" aria-label="Process flow diagram">
+        <g id="pipes"></g>
+        <rect x="20" y="90" width="80" height="100" rx="8" fill="#fff" stroke="#9aa39d"/>
+        <rect id="feedFill" x="23" y="120" width="74" height="67" rx="5" fill="#9cc3c2"/>
+        <text class="lbl" x="34" y="84">FEED</text>
+        <text id="tFeed" x="20" y="208"></text><text id="tFeedTds" x="20" y="222"></text>
+        <rect x="165" y="115" width="75" height="50" rx="6" fill="#fff" stroke="#9aa39d"/>
+        <path d="M172 140 l8 -12 l8 24 l8 -24 l8 24 l8 -24 l8 24 l8 -12" fill="none" stroke="#b4532a" stroke-width="1.6"/>
+        <text class="lbl" x="166" y="108">PREHEAT HX</text>
+        <rect x="300" y="50" width="110" height="170" rx="14" fill="#fff" stroke="#6f7872" stroke-width="1.5"/>
+        <rect id="brineFill" x="303" y="120" width="104" height="97" rx="10" fill="#c99a2e"/>
+        <g id="bubbles"></g>
+        <text class="lbl" x="314" y="70">EVAPORATOR</text>
+        <text id="tBrine" x="310" y="150"></text><text id="tBpe" x="310" y="166"></text>
+        <circle cx="480" cy="95" r="26" fill="#fff" stroke="#6f7872" stroke-width="1.5"/>
+        <path id="rotor" d="M480 75 L486 95 L480 115 L474 95 Z M460 95 L480 89 L500 95 L480 101 Z" fill="#b4532a" opacity=".85"/>
+        <text class="lbl" x="490" y="56">HEAT PUMP</text>
+        <text id="tLift" x="514" y="90"></text><text id="tCop" x="514" y="104"></text>
+        <rect x="525" y="140" width="80" height="44" rx="6" fill="#fff" stroke="#9aa39d"/>
+        <text class="lbl" x="532" y="166">CONDENSER</text>
+        <text x="430" y="196" style="fill:#b4532a;font-size:10px">latent heat returned</text>
+        <rect x="630" y="100" width="56" height="100" rx="8" fill="#fff" stroke="#9aa39d"/>
+        <rect id="cleanFill" x="633" y="140" width="50" height="57" rx="5" fill="#cfe6f0"/>
+        <text class="lbl" x="634" y="94">CLEAN</text>
+        <text id="tClean" x="560" y="222"></text><text id="tDist" x="560" y="236"></text>
+        <rect x="465" y="232" width="62" height="30" rx="10" fill="#efe6d2" stroke="#9aa39d"/>
+        <text class="lbl" x="474" y="251">SOLIDS</text>
+        <text id="tSolids" x="536" y="258"></text>
+        <text id="tPurge" x="120" y="262"></text>
+        <text class="lbl" x="200" y="228">LIQUID PURGE</text>
+      </svg>
+      <div class="sp">
+        <label for="rec">Recovery setpoint</label>
+        <input type="range" id="rec" min="0" max="98" step="any" value="50">
+        <output id="recOut">50%</output>
+        <span class="pill" id="mode">AUTO · cost-optimal</span>
+        <button class="act" id="opt" type="button">Optimize</button>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h3>Cost per 1,000 gal of feed vs recovery</h3>
+      <div class="legend">
+        <span><i style="background:var(--ink)"></i>total</span>
+        <span><i style="background:var(--rust)"></i>electricity</span>
+        <span><i style="background:var(--teal)"></i>liquid + solids disposal</span>
+        <span><i style="background:repeating-linear-gradient(90deg,#8a8f8a 0 4px,transparent 4px 7px)"></i>haul everything (no treatment)</span>
+        <span><i style="background:#cfc8b8;height:8px"></i>scaling-limited</span>
+        <span><i style="background:#f1dfb2;height:8px"></i>NaCl saturated (crystallizer)</span>
+      </div>
+      <div class="chartwrap"><canvas id="chart" aria-label="Cost versus recovery chart"></canvas></div>
+      <div class="cons" id="cons"></div>
+      <p id="why"></p>
+    </div>
+  </section>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by KIRA. Not affiliated with KIRA.</footer>
+
+<script>
+"use strict";
+// ---------- synthetic streams (illustrative only) ----------
+const PRESETS = {
+  blowdown: {name:"Cooling-tower blowdown", sub:"Data center campus, makeup water is scarce",
+    flow:80000, tds:3500, ca:250, so4:700, sio2:50, power:0.07, disp:12, solid:70, water:6, svc:8},
+  produced: {name:"Produced water", sub:"Oil & gas lease, trucked to disposal",
+    flow:20000, tds:110000, ca:6000, so4:250, sio2:30, power:0.06, disp:40, solid:60, water:2, svc:18},
+  mine: {name:"Acidic sulfate drainage", sub:"Mine site, hauled as hazardous liquid",
+    flow:10000, tds:6000, ca:300, so4:2600, sio2:40, power:0.09, disp:250, solid:120, water:3, svc:25}
+};
+const FEED_SL = [
+  ["flow","Feed flow",1000,200000,1000,v=>fmt(v)+" gpd"],
+  ["tds","Total dissolved solids",1000,200000,500,v=>fmt(v)+" ppm"],
+  ["ca","Calcium",0,10000,10,v=>fmt(v)+" mg/L"],
+  ["so4","Sulfate",0,6000,10,v=>fmt(v)+" mg/L"],
+  ["sio2","Silica",0,200,1,v=>fmt(v)+" mg/L"]];
+const ECON_SL = [
+  ["power","Electricity",0.02,0.40,0.005,v=>"$"+v.toFixed(3)+"/kWh"],
+  ["disp","Liquid hauling + disposal",2,400,1,v=>"$"+fmt(v)+" / 1k gal"],
+  ["solid","Solids disposal (wet cake)",10,400,5,v=>"$"+fmt(v)+" / ton"],
+  ["water","Value of recovered water",0,20,0.5,v=>"$"+v.toFixed(1)+" / 1k gal"],
+  ["svc","System cost per clean gallon",0,60,0.5,v=>"$"+v.toFixed(1)+" / 1k gal"]];
+
+// ---------- physical constants for the toy model ----------
+const WSAT = 0.26;      // NaCl-equivalent saturation, kg salt / kg brine
+const LAT = 2333;       // latent heat at ~70 C, kJ/kg
+const TK = 343;         // evaporator temperature, K
+const ETA = 0.55;       // compressor efficiency vs. ideal heat pump
+const DT_HX = 3.0;      // heat-exchanger approach, K
+const PARASITIC = 1.2;  // pumps, controls, kWh/m3
+const N = 400;          // grid points along the recovery axis
+const M3_PER_KGAL = 3.785;
+
+const S = {...PRESETS.blowdown, preset:"blowdown", seeded:false, auto:true, R:0.5};
+let model = null, hoverI = -1;
+
+const $ = id => document.getElementById(id);
+const fmt = v => Math.round(v).toLocaleString("en-US");
+const money = v => (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2);
+
+// Boiling-point elevation (C) vs salinity in g/kg, quadratic fit, about 0.5 C for seawater, about 7 C near saturation
+const bpe = w => { const g = w * 1000; return 0.013 * g + 6e-5 * g * g; };
+// Specific electricity per m3 of distillate: work to lift vapor by (approach + BPE) kelvin
+const secAt = w => LAT * (DT_HX + bpe(w)) / (TK * ETA) / 3.6 + PARASITIC;
+
+// State of the evaporator when a fraction r of the feed mass has left as vapor
+function stateAt(r, p) {
+  const x0 = p.tds / 1e6, water0 = 1 - x0, wl = Math.max(water0 - r, 1e-6);
+  let w = x0 / (x0 + wl), dissolved = x0, halite = 0;
+  if (w > WSAT) { w = WSAT; dissolved = wl * WSAT / (1 - WSAT); halite = x0 - dissolved; }
+  const brineMass = wl + dissolved, brineVol = brineMass / (1 + 0.7 * w);
+  const cf = water0 / wl;                               // concentration factor for sparingly soluble ions
+  const ppm = w * 1e6;
+  const ksp = 2.2e-4 * Math.pow(1 + 1.3e-5 * Math.min(ppm, 150000), 2); // gypsum, salting-in by ionic strength
+  const ionProd = (p.ca * cf / 40078) * (p.so4 * cf / 96060);
+  const si = ionProd > 0 ? Math.log10(ionProd / ksp) : -9;
+  const silica = p.sio2 * cf / 300;                     // ratio to amorphous silica solubility near 70 C
+  return {r, w, ppm, brineVol, halite, cf, si, silica, bpe:bpe(w), sec:secAt(w),
+          dist: 1.5 + 2.5e-5 * ppm, sat: halite > 0};
+}
+
+// Sweep recovery 0..rmax, integrate energy, price each point, find the optimum
+function solve(p) {
+  const rmax = 0.98 * (1 - p.tds / 1e6);
+  const pts = []; let E = 0, rLim = rmax, rHal = rmax;
+  const baseline = p.disp;
+  for (let i = 0; i <= N; i++) {
+    const r = rmax * i / N, st = stateAt(r, p);
+    if (i > 0) E += 0.5 * (st.sec + pts[i - 1].sec) * (rmax / N); // kWh per m3 feed
+    st.E = E;
+    st.energy = E * M3_PER_KGAL * p.power;
+    st.liquid = st.brineVol * p.disp;
+    st.solidsT = (st.halite + (p.seeded ? scaleSolids(st, p) : 0)) * 3785 / 907.2 * 1.25; // short tons wet / 1k gal
+    st.solids = st.solidsT * p.solid;
+    st.chem = p.seeded && r > 0 ? 1.2 : 0;
+    st.svc = r * p.svc;
+    st.credit = r * p.water;
+    st.total = st.energy + st.liquid + st.solids + st.chem + st.svc - st.credit;
+    st.feasible = p.seeded || (st.si <= 0 && st.silica <= 1);
+    if (!st.feasible && rLim === rmax) rLim = i ? pts[i - 1].r : 0;
+    if (st.sat && rHal === rmax) rHal = r;
+    pts.push(st);
+  }
+  let best = 0;
+  pts.forEach((q, i) => { if (q.feasible && q.total < pts[best].total) best = i; });
+  return {pts, rmax, rLim, rHal, best, baseline};
+}
+// gypsum + silica that drop out on seed crystals (kg per kg feed, rough)
+function scaleSolids(st, p) {
+  const frac = st.si > 0 ? 1 - Math.pow(10, -st.si / 2) : 0;
+  const gypMax = Math.min(p.ca * 172.17 / 40.08, p.so4 * 172.17 / 96.06); // limited by the scarcer ion
+  const sil = st.silica > 1 ? 1 - 1 / st.silica : 0;
+  return (gypMax * frac + p.sio2 * sil) / 1e6;
+}
+
+const idxOf = r => Math.max(0, Math.min(N, Math.round(r / model.rmax * N)));
+
+// ---------- UI building ----------
+function buildSliders(el, defs) {
+  defs.forEach(([key, label, min, max, step, f]) => {
+    const d = document.createElement("div"); d.className = "sl";
+    d.innerHTML = `<div class="row"><label for="s-${key}">${label}</label><output id="o-${key}"></output></div>
+      <input type="range" id="s-${key}" min="${min}" max="${max}" step="${step}">`;
+    el.appendChild(d);
+    const inp = d.querySelector("input");
+    inp.addEventListener("input", () => { S[key] = +inp.value; update(); });
+    inp._f = f; inp._key = key;
+  });
+}
+function syncSliders() {
+  document.querySelectorAll("aside input[type=range]").forEach(i => {
+    i.value = S[i._key]; $("o-" + i._key).textContent = i._f(S[i._key]);
+  });
+  $("seeded").checked = S.seeded;
+  document.querySelectorAll("#presets button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === S.preset));
+}
+Object.entries(PRESETS).forEach(([k, p]) => {
+  const b = document.createElement("button"); b.type = "button"; b.dataset.k = k;
+  b.innerHTML = `<b>${p.name}</b><small>${p.sub}</small>`;
+  b.onclick = () => { Object.assign(S, p, {preset:k, seeded:false, auto:true}); syncSliders(); update(); };
+  $("presets").appendChild(b);
+});
+buildSliders($("feedSl"), FEED_SL);
+buildSliders($("econSl"), ECON_SL);
+$("seeded").onchange = e => { S.seeded = e.target.checked; update(); };
+$("rec").addEventListener("input", e => { S.auto = false; S.R = +e.target.value / 100; update(); });
+$("opt").onclick = () => { S.auto = true; update(); };
+
+// pipes: [id, path, color]
+const PIPES = [
+  ["feed", "M100 140 H165", "#2b6e72"], ["feed2", "M240 140 H300", "#2b6e72"],
+  ["vap", "M355 50 V24 H480 V69", "#9aa3a8"], ["cond", "M480 121 V162 H525", "#9aa3a8"],
+  ["heat", "M525 176 H410", "#b4532a"], ["dist", "M605 162 H658 V197", "#5aa2c4"],
+  ["purge", "M340 220 V238 H190", "#c99a2e"], ["sol", "M370 220 V247 H465", "#8c6d2a"]];
+PIPES.forEach(([id, d, c]) => {
+  $("pipes").insertAdjacentHTML("beforeend",
+    `<path class="pipe" d="${d}"/><path class="flow" id="f-${id}" d="${d}" stroke="${c}"/>`);
+});
+for (let i = 0; i < 7; i++)
+  $("bubbles").insertAdjacentHTML("beforeend", `<circle r="${2 + (i % 3)}" fill="#fff" opacity=".7" data-x="${312 + i * 13}" data-p="${i * 0.37}"/>`);
+
+// ---------- render ----------
+function mix(a, b, t) {
+  const h = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+  const A = h(a), B = h(b);
+  return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(",") + ")";
+}
+function setFlow(id, rate) {
+  const el = $("f-" + id);
+  el.style.opacity = rate > 0.002 ? 1 : 0.15;
+  el.style.animationDuration = rate > 0.002 ? (0.6 / Math.min(1, Math.max(rate, 0.08))).toFixed(2) + "s" : "0s";
+}
+
+function update() {
+  syncSliders();
+  model = solve(S);
+  const rec = $("rec");
+  rec.max = (model.rmax * 100).toFixed(2);
+  if (S.auto) S.R = model.pts[model.best].r;
+  S.R = Math.min(S.R, model.rmax);
+  const i = idxOf(S.R), q = model.pts[i], best = model.pts[model.best];
+  rec.value = (S.R * 100).toFixed(2);
+  $("recOut").textContent = (S.R * 100).toFixed(1) + "%";
+  const m = $("mode");
+  m.textContent = S.auto ? "AUTO · cost-optimal" : (q.feasible ? "MANUAL" : "MANUAL · scaling risk");
+  m.className = "pill" + (S.auto ? "" : " manual");
+
+  // diagram
+  const clean = S.R * S.flow, purge = q.brineVol * S.flow;
+  const solidsKg = q.solidsT * 907.2 * S.flow / 1000;
+  $("tFeed").textContent = fmt(S.flow) + " gpd";
+  $("tFeedTds").textContent = fmt(S.tds) + " ppm TDS";
+  $("feedFill").setAttribute("fill", mix("#9cc3c2", "#c99a2e", Math.min(1, S.tds / 2e5)));
+  $("brineFill").setAttribute("fill", mix("#9cc3c2", "#7a4a14", Math.min(1, q.w / WSAT)));
+  const dark = q.w / WSAT > 0.45;
+  ["tBrine", "tBpe"].forEach(id => { $(id).style.fill = dark ? "#fff" : "#1c2320"; });
+  $("tBrine").textContent = (q.ppm / 1000).toFixed(0) + "k ppm";
+  $("tBpe").textContent = "BPE " + q.bpe.toFixed(1) + " °C";
+  $("tLift").textContent = "lift " + (DT_HX + q.bpe).toFixed(1) + " K";
+  $("tCop").textContent = "COP " + (LAT / ((q.sec - PARASITIC) * 3.6)).toFixed(0);
+  $("tClean").textContent = fmt(clean) + " gpd clean";
+  $("tDist").textContent = q.dist.toFixed(1) + " ppm out";
+  $("cleanFill").setAttribute("y", 197 - 57 * Math.max(0.08, S.R));
+  $("cleanFill").setAttribute("height", 57 * Math.max(0.08, S.R));
+  $("tPurge").textContent = fmt(purge) + " gpd to haul";
+  $("tSolids").textContent = solidsKg >= 1 ? fmt(solidsKg) + " kg/day solids" : "no solids";
+  ["feed", "feed2"].forEach(k => setFlow(k, 1));
+  ["vap", "cond", "dist", "heat"].forEach(k => setFlow(k, S.R));
+  setFlow("purge", q.brineVol); setFlow("sol", solidsKg > 1 ? 0.25 : 0);
+
+  // KPIs
+  const saveK = model.baseline - q.total, annual = saveK * S.flow / 1000 * 365;
+  const avg = S.R > 0 ? q.E / S.R : q.sec;
+  const k = [
+    ["Clean water", fmt(clean) + " gpd", `${(S.R * 100).toFixed(1)}% of feed`],
+    ["Distillate quality", q.dist.toFixed(1) + " ppm", "demister carryover model"],
+    ["Electricity, marginal", q.sec.toFixed(1) + " kWh/m³", `average ${avg.toFixed(1)} kWh/m³`],
+    ["Brine in vessel", (q.ppm / 1000).toFixed(0) + "k ppm", q.sat ? "NaCl saturated, crystallizing" : `CF ${q.cf.toFixed(2)}×`],
+    ["Left to haul", fmt(purge) + " gpd", `${(100 - q.brineVol * 100).toFixed(0)}% volume reduction`],
+    ["Solids recovered", fmt(solidsKg) + " kg/day", "salts + scale to bags"],
+    ["Cost / 1k gal feed", money(q.total), `vs ${money(model.baseline)} hauling it all`],
+    ["Annual savings", (annual < 0 ? "-$" : "$") + fmt(Math.abs(annual)), saveK >= 0 ? "at this setpoint" : "worse than hauling"]];
+  $("kpis").innerHTML = k.map(([a, b, c]) => `<div class="kpi"><div class="k">${a}</div><div class="v">${b}</div><div class="s">${c}</div></div>`).join("");
+
+  // constraints
+  const gy = q.si <= -0.05 ? "ok" : q.si <= 0 ? "warn" : "lim";
+  const si = q.silica <= 0.9 ? "ok" : q.silica <= 1 ? "warn" : "lim";
+  const tag = (c, txt) => `<span class="st ${S.seeded && c === "lim" ? "warn" : c}">${S.seeded && c === "lim" ? "seeded" : txt}</span>`;
+  $("cons").innerHTML =
+    `<div class="con">${tag(gy, gy === "lim" ? "SCALING" : "ok")}Gypsum SI <b>${q.si.toFixed(2)}</b><br><small>log(Ca·SO₄ / Ksp), limit 0</small></div>` +
+    `<div class="con">${tag(si, si === "lim" ? "SCALING" : "ok")}Silica <b>${(q.silica * 100).toFixed(0)}%</b> of solubility<br><small>amorphous SiO₂ near 70 °C</small></div>` +
+    `<div class="con"><span class="st ${q.sat ? "warn" : "ok"}">${q.sat ? "crystallizing" : "dissolved"}</span>Halite <b>${(q.w / WSAT * 100).toFixed(0)}%</b> of saturation<br><small>beyond 100%, salt leaves as solids</small></div>`;
+
+  // explanation
+  const lim = model.rLim < model.rmax - 1e-9;
+  let why = `Optimizer picks <b>${(best.r * 100).toFixed(1)}%</b> recovery at ${money(best.total)} per 1,000 gal. `;
+  if (lim && !S.seeded) why += `Scaling caps recovery at ${(model.rLim * 100).toFixed(1)}% (${best.si > -0.05 ? "gypsum" : best.silica > 0.9 ? "silica" : "gypsum/silica"} hits its limit first). Turn on seeded-slurry control to push past it. `;
+  else if (best.r < model.rmax * 0.97) why += `Past this point each extra gallon costs more in compressor work and solids handling than the hauling it saves: the marginal ${best.sec.toFixed(1)} kWh/m³ climbs as boiling-point elevation adds to the lift. `;
+  else why += "Hauling is expensive enough that the cheapest plan is to recover nearly everything and bag the salts. ";
+  if (!S.auto) why += `You are at ${(S.R * 100).toFixed(1)}% (${money(q.total - best.total)} vs optimum).`;
+  $("why").innerHTML = why;
+  draw();
+}
+
+// ---------- chart ----------
+const cv = $("chart"), ctx = cv.getContext("2d");
+function draw() {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const P = {l:54, r:14, t:12, b:30}, pw = W - P.l - P.r, ph = H - P.t - P.b;
+  const pts = model.pts;
+  let ymax = model.baseline, ymin = 0;
+  pts.forEach(q => { ymax = Math.max(ymax, q.total, q.liquid + q.solids, q.energy); ymin = Math.min(ymin, q.total); });
+  ymax *= 1.08;
+  const X = r => P.l + r / model.rmax * pw, Y = v => P.t + (1 - (v - ymin) / (ymax - ymin)) * ph;
+  cv._map = {X, P, pw};
+  // zones
+  if (model.rHal < model.rmax) { ctx.fillStyle = "#f1dfb2"; ctx.fillRect(X(model.rHal), P.t, X(model.rmax) - X(model.rHal), ph); }
+  if (!S.seeded && model.rLim < model.rmax) {
+    ctx.fillStyle = "rgba(160,150,130,.35)"; ctx.fillRect(X(model.rLim), P.t, X(model.rmax) - X(model.rLim), ph);
+    ctx.fillStyle = "#6a706b"; ctx.font = "11px system-ui"; ctx.fillText("scale forms here", X(model.rLim) + 6, P.t + 14);
+  }
+  // grid + axes
+  ctx.strokeStyle = "#e7e1d4"; ctx.fillStyle = "#6a706b"; ctx.font = "11px ui-monospace,Menlo,monospace"; ctx.lineWidth = 1;
+  const step = niceStep((ymax - ymin) / 5);
+  for (let v = Math.ceil(ymin / step) * step; v <= ymax; v += step) {
+    ctx.beginPath(); ctx.moveTo(P.l, Y(v)); ctx.lineTo(W - P.r, Y(v)); ctx.stroke();
+    ctx.fillText("$" + (+v.toFixed(2)), 6, Y(v) + 4);
+  }
+  for (let p = 0; p <= model.rmax * 100; p += 10) ctx.fillText(p + "%", X(p / 100) - 10, H - 10);
+  // lines
+  const line = (f, color, w, dash) => {
+    ctx.beginPath(); ctx.setLineDash(dash || []); ctx.strokeStyle = color; ctx.lineWidth = w;
+    pts.forEach((q, i) => { const x = X(q.r), y = Y(f(q)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  line(() => model.baseline, "#8a8f8a", 1.5, [5, 4]);
+  line(q => q.energy, "#b4532a", 2);
+  line(q => q.liquid + q.solids, "#2b6e72", 2);
+  line(q => q.total, "#1c2320", 2.6);
+  // optimum + setpoint
+  const b = pts[model.best];
+  ctx.fillStyle = "#3d7a3f"; ctx.beginPath(); ctx.arc(X(b.r), Y(b.total), 5.5, 0, 7); ctx.fill();
+  ctx.fillText("optimum", Math.min(X(b.r) + 8, W - 70), Y(b.total) - 8);
+  const sx = X(S.R); ctx.strokeStyle = "#b4532a"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(sx, P.t); ctx.lineTo(sx, P.t + ph); ctx.stroke();
+  // hover readout
+  if (hoverI >= 0) {
+    const q = pts[hoverI], hx = X(q.r);
+    ctx.strokeStyle = "rgba(28,35,32,.35)"; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(hx, P.t); ctx.lineTo(hx, P.t + ph); ctx.stroke(); ctx.setLineDash([]);
+    const rows = [`R ${(q.r * 100).toFixed(1)}%  ${q.feasible ? "" : "(scales)"}`, `total ${money(q.total)}`,
+      `power ${money(q.energy)}`, `disposal ${money(q.liquid + q.solids)}`, `marginal ${q.sec.toFixed(1)} kWh/m³`];
+    const bw = 168, bx = hx + bw + 12 > W ? hx - bw - 8 : hx + 8;
+    ctx.fillStyle = "rgba(255,253,248,.96)"; ctx.strokeStyle = "#ddd6c8";
+    ctx.fillRect(bx, P.t + 6, bw, rows.length * 15 + 8); ctx.strokeRect(bx, P.t + 6, bw, rows.length * 15 + 8);
+    ctx.fillStyle = "#1c2320"; rows.forEach((t, j) => ctx.fillText(t, bx + 8, P.t + 20 + j * 15));
+  }
+}
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+  return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * p;
+}
+function rAtEvent(e) {
+  const {X, P, pw} = cv._map, x = e.clientX - cv.getBoundingClientRect().left;
+  return Math.max(0, Math.min(1, (x - P.l) / pw)) * model.rmax;
+}
+cv.addEventListener("mousemove", e => { hoverI = idxOf(rAtEvent(e)); draw(); });
+cv.addEventListener("mouseleave", () => { hoverI = -1; draw(); });
+cv.addEventListener("click", e => { S.auto = false; S.R = rAtEvent(e); update(); });
+window.addEventListener("resize", draw);
+
+// spinning rotor + rising bubbles, speed follows the vapor rate
+let t0 = performance.now();
+function tick(t) {
+  const dt = (t - t0) / 1000; t0 = t;
+  const rate = model ? S.R : 0;
+  const rot = $("rotor"); rot._a = ((rot._a || 0) + dt * 360 * rate * 1.5) % 360;
+  rot.setAttribute("transform", `rotate(${rot._a} 480 95)`);
+  document.querySelectorAll("#bubbles circle").forEach(c => {
+    const ph = (+c.dataset.p + t / 1000 * (0.25 + rate)) % 1;
+    c.setAttribute("cx", c.dataset.x); c.setAttribute("cy", 215 - ph * 92);
+    c.setAttribute("opacity", rate > 0.01 ? (0.75 * (1 - ph)).toFixed(2) : 0);
+  });
+  requestAnimationFrame(tick);
+}
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(tick);
+update();
+</script>
+</body>
+</html>
