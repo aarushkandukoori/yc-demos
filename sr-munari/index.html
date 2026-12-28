@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleop Episode Grader - toy demo</title>
+<style>
+:root{
+  --paper:#f4f1ea; --card:#fffdf8; --ink:#1d232b; --muted:#6b6f76; --line:#e2ddd2;
+  --blue:#2c4a7a; --keep:#2f7a5e; --review:#c98a1b; --drop:#b5482f; --soft:#efeae0;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+header{padding:18px 24px 6px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:10px 24px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:12px}
+.wrap{display:grid;grid-template-columns:270px 1fr;gap:14px;padding:6px 24px 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+.slider{margin:8px 0}
+.slider label{display:flex;justify-content:space-between;font-size:13px}
+.slider input{width:100%;accent-color:var(--blue)}
+.toggle{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size:13px;cursor:pointer}
+.toggle input{margin-top:3px;accent-color:var(--blue)}
+.hint{color:var(--muted);font-size:12px;margin:4px 0 0}
+button,select{font:inherit;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:7px 10px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+select{background:#fff;color:var(--ink);border-color:var(--line)}
+button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.main{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-content:start}
+.span2{grid-column:1/-1}
+canvas{width:100%;display:block;border-radius:8px;background:#faf8f3;border:1px solid var(--line)}
+.bars{display:grid;grid-template-columns:92px 1fr 34px 40px;gap:4px 8px;align-items:center;font-size:12.5px;margin-top:10px}
+.bar{height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue)}
+.why{color:var(--muted);font-size:12px;grid-column:1/-1;margin:-2px 0 4px 100px}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;color:#fff}
+.keep{background:var(--keep)}.review{background:var(--review)}.discard{background:var(--drop)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:500;font-size:12px;border-bottom:1px solid var(--line);padding:6px;cursor:pointer;user-select:none;white-space:nowrap}
+td{padding:6px;border-bottom:1px solid var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--soft)}
+tr.sel{background:#e6ecf5 !important}
+tr.fresh,tr.sel.fresh{animation:fresh 1.4s ease-out;background:none !important}
+@keyframes fresh{from{background:#fff2cc}to{background:transparent}}
+.scroll{max-height:330px;overflow:auto}
+.up{color:var(--keep)}.down{color:var(--drop)}
+.coach{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.coach h3{margin:0 0 6px;font-size:14px}
+.coach li{margin:5px 0}
+.coach .tag{font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:1px 6px;border-radius:4px;background:var(--soft);color:var(--muted);margin-right:4px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+footer{padding:16px 24px 26px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);margin:10px 24px 0}
+@media (max-width:1000px){.wrap,.main{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Teleop Episode Grader</h1>
+  <p>Toy pipeline: synthetic teleoperation episodes are scored from their raw signals, rolled up per session and per operator, then turned into coaching notes.</p>
+</header>
+
+<section class="kpis">
+  <div class="kpi"><b id="kEp">-</b><span>episodes scored</span></div>
+  <div class="kpi"><b id="kMin">-</b><span>minutes collected</span></div>
+  <div class="kpi"><b id="kUse">-</b><span>minutes worth training on</span></div>
+  <div class="kpi"><b id="kYield">-</b><span>data yield</span></div>
+  <div class="kpi"><b id="kScore">-</b><span>mean episode score</span></div>
+</section>
+
+<div class="wrap">
+  <aside class="card">
+    <h2>Scoring rubric</h2>
+    <div id="sliders"></div>
+    <div class="slider"><label>Keep threshold <span id="thrV" class="mono"></span></label>
+      <input id="thr" type="range" min="40" max="90" value="68"></div>
+    <p class="hint">Score &ge; threshold: keep. Within 12 points below: send to review. Lower, or &gt;40% frames lost: discard.</p>
+    <label class="toggle"><input type="checkbox" id="norm" checked>
+      <span><b>Adjust operator ranking for task difficulty</b><br><span class="hint">Compares each episode with the fleet average on the same task, so whoever gets the towel folds is not punished for it.</span></span></label>
+    <h2 style="margin-top:18px">Simulate a shift</h2>
+    <div class="row">
+      <select id="simOp"></select>
+      <button id="simBtn">Collect 6 episodes</button>
+    </div>
+    <p class="hint">Generates new trajectories for that operator and scores them as they "land".</p>
+    <div class="row" style="margin-top:12px"><button class="ghost" id="reset">Reset weights</button></div>
+  </aside>
+
+  <section class="main">
+    <div class="card">
+      <h2>Episode inspector <span id="epTitle" class="mono" style="text-transform:none;letter-spacing:0;color:var(--ink)"></span></h2>
+      <canvas id="path" height="230"></canvas>
+      <canvas id="speed" height="110" style="margin-top:8px"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--blue)"></i>end-effector path</span>
+        <span><i style="background:var(--review)"></i>idle (&lt;2.5 cm/s)</span>
+        <span><i style="background:#9aa0a8"></i>dropped frames</span>
+        <span><i style="background:var(--drop)"></i>gripper re-close</span>
+        <span><i style="background:var(--keep)"></i>gripper closed</span>
+      </div>
+      <div class="bars" id="bars"></div>
+    </div>
+
+    <div class="card">
+      <h2>Operators <span id="rankMode" style="text-transform:none;letter-spacing:0"></span></h2>
+      <table><thead><tr><th>#</th><th>Operator</th><th>Score</th><th>Raw</th><th>Sessions</th><th>Yield</th></tr></thead>
+        <tbody id="opBody"></tbody></table>
+      <div class="coach" id="coach"></div>
+    </div>
+
+    <div class="card span2">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h2 style="margin:0">All episodes</h2>
+        <div class="row">
+          <select id="fOp"></select><select id="fTask"></select>
+          <select id="fVer"><option value="">any verdict</option><option>keep</option><option>review</option><option>discard</option></select>
+        </div>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th data-k="id">Episode</th><th data-k="op">Operator</th><th data-k="task">Task</th><th data-k="session">Session</th><th data-k="dur">Length</th><th data-k="success">Task check</th><th data-k="worst">Weakest signal</th><th data-k="score">Score &#x2195;</th><th data-k="verdict">Verdict</th></tr></thead>
+        <tbody id="epBody"></tbody></table></div>
+    </div>
+  </section>
+</div>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Munari. Not affiliated with Munari. All operators, tasks and trajectories are synthetic and generated in your browser.</footer>
+
+<script>
+// ---------- deterministic synthetic data ----------
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let rng=mulberry32(20261228);
+const gauss=()=>{let u=0;while(!u)u=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*rng())};
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
+const FPS=15;
+const TASKS=[{name:'Bin pick',diff:.15},{name:'Drawer + place',diff:.45},{name:'Towel fold',diff:.8}];
+const OPS=[ // skill and rig dropout rate are hidden "truth"; the grader never reads them
+  {name:'Priya Nair',skill:.92,drop:.004,mix:[.1,.2,.7]},
+  {name:'Tomás Reyes',skill:.7,drop:.006,mix:[.35,.35,.3]},
+  {name:'Kenji Sato',skill:.8,drop:.005,mix:[.3,.4,.3]},
+  {name:'Amara Obi',skill:.6,drop:.005,mix:[.4,.45,.15]},
+  {name:'Lena Brandt',skill:.82,drop:.05,mix:[.33,.34,.33]},
+  {name:'Sam Whitfield',skill:.45,drop:.006,mix:[.8,.17,.03]},
+];
+const pick=mix=>{let r=rng(),c=0;for(let i=0;i<mix.length;i++){c+=mix[i];if(r<c)return i}return mix.length-1};
+
+function genEpisode(oi,ti){
+  const op=OPS[oi],d=TASKS[ti].diff,sk=op.skill;
+  const S=[.08,.5+gauss()*.05],O=[.42+rng()*.12,.22+rng()*.56],G=[.84+rng()*.08,.18+rng()*.64];
+  const wps=[S];
+  const leg=(A,B,n)=>{for(let k=1;k<=n;k++){const f=k/(n+1),off=(rng()-.5)*.55*(.5+d);
+      wps.push([A[0]+(B[0]-A[0])*f-(B[1]-A[1])*off,A[1]+(B[1]-A[1])*f+(B[0]-A[0])*off].map(v=>clamp(v,.03,.97)))}
+    wps.push(B)};
+  const nDet=Math.round(clamp(gauss()*.6+d*2+(1-sk)*2.6-.4,0,5)),n1=Math.round(nDet*rng());
+  leg(S,O,n1);const graspWp=wps.length-1;leg(O,G,nDet-n1);
+  const nIdle=Math.round(clamp(gauss()*.6+d*1.8+(1-sk)*2.4-.5,0,5));
+  const pauses=[...Array(nIdle)].map(()=>({seg:Math.floor(rng()*(wps.length-1)),f:.2+rng()*.6,len:Math.round(FPS*(1+rng()*(1.5+2.5*d+(1-sk)*4)))}));
+  const closes=1+Math.round(clamp(gauss()*.5+d*1.5+(1-sk)*1.8-.7,0,4));
+  const success=rng()<clamp(.98-(1-sk)*.6-d*.4+gauss()*.05);
+  const slipSeg=success?-1:graspWp+Math.floor(rng()*(wps.length-1-graspWp));
+  const v=.07+sk*.07,pos=[],grip=[];let g=0;
+  const hold=(p,n,gv)=>{for(let i=0;i<n;i++){pos.push(p.slice());grip.push(gv===undefined?g:gv)}};
+  for(let s=0;s<wps.length-1;s++){
+    const A=wps[s],B=wps[s+1],L=Math.hypot(B[0]-A[0],B[1]-A[1]),n=Math.max(5,Math.round(L/v*FPS));
+    const ps=pauses.filter(p=>p.seg===s).sort((a,b)=>a.f-b.f);let pi=0;
+    for(let i=1;i<=n;i++){
+      const t=i/n,e=t*t*t*(10-15*t+6*t*t);const p=[A[0]+(B[0]-A[0])*e,A[1]+(B[1]-A[1])*e];
+      while(pi<ps.length&&t>=ps[pi].f){hold(p,ps[pi].len);pi++}
+      if(s===slipSeg&&i===Math.round(n/2))g=0; // object lost mid-transport
+      pos.push(p);grip.push(g);
+    }
+    if(s+1===graspWp){g=1;hold(B,5);for(let r=1;r<closes;r++){hold(B,6,0);hold(B,6,1)}}
+  }
+  g=0;hold(G,6);
+  const sig=.0008+(1-sk)*.003+d*.0008;
+  const out=pos.map(p=>[p[0]+gauss()*sig,p[1]+gauss()*sig]);
+  for(let i=0;i<out.length;i++){
+    if(rng()<op.drop)out[i]=null;
+    if(rng()<op.drop*.15){const b=5+Math.floor(rng()*12);for(let j=i;j<Math.min(out.length,i+b);j++)out[j]=null;i+=b}
+  }
+  return {op:oi,task:ti,pos:out,grip,success,S,O,G};
+}
+
+// ---------- the grader: everything below reads only signals + the task checker ----------
+const METRICS=[
+  {k:'success',label:'Task check',w:30},
+  {k:'smooth',label:'Smoothness',w:15},
+  {k:'idle',label:'Idle time',w:15},
+  {k:'eff',label:'Path economy',w:15},
+  {k:'grasp',label:'Grasp quality',w:10},
+  {k:'integ',label:'Frame integrity',w:15},
+];
+let W=Object.fromEntries(METRICS.map(m=>[m.k,m.w]));
+
+function analyze(ep){
+  const P=ep.pos,N=P.length,valid=P.map(p=>!!p);
+  // fill gaps linearly, then low-pass (window 9) so tremor does not inflate speed/path
+  const F=P.map(p=>p&&p.slice());let last=-1;
+  for(let i=0;i<N;i++){if(F[i]){if(last>=0&&i-last>1)for(let j=last+1;j<i;j++){const f=(j-last)/(i-last);F[j]=[F[last][0]+(F[i][0]-F[last][0])*f,F[last][1]+(F[i][1]-F[last][1])*f]}last=i}}
+  const first=F.findIndex(Boolean);
+  for(let i=0;i<N;i++)if(!F[i])F[i]=(first<0?[0,0]:i<first?F[first]:F[last]).slice();
+  const sm=F.map((_,i)=>{let x=0,y=0,c=0;for(let j=Math.max(0,i-4);j<=Math.min(N-1,i+4);j++){x+=F[j][0];y+=F[j][1];c++}return[x/c,y/c]});
+  const speed=sm.map((p,i)=>i?Math.hypot(p[0]-sm[i-1][0],p[1]-sm[i-1][1])*FPS:0);
+  const idleMask=speed.map(s=>s<.025);
+  const idleFrac=idleMask.filter(Boolean).length/N;
+  let js=0,jc=0;
+  for(let i=0;i+3<N;i++)if(valid[i]&&valid[i+1]&&valid[i+2]&&valid[i+3]){
+    js+=Math.hypot(P[i+3][0]-3*P[i+2][0]+3*P[i+1][0]-P[i][0],P[i+3][1]-3*P[i+2][1]+3*P[i+1][1]-P[i][1]);jc++}
+  const jerk=jc?js/jc:1;
+  let len=0;for(let i=5;i<N;i+=5)len+=Math.hypot(sm[i][0]-sm[i-5][0],sm[i][1]-sm[i-5][1]);
+  const straight=Math.hypot(ep.O[0]-ep.S[0],ep.O[1]-ep.S[1])+Math.hypot(ep.G[0]-ep.O[0],ep.G[1]-ep.O[1]);
+  const eff=straight/Math.max(len,1e-6);
+  let closes=0;for(let i=1;i<N;i++)if(ep.grip[i]&&!ep.grip[i-1])closes++;
+  const integ=valid.filter(Boolean).length/N;
+  ep.raw={idleFrac,jerk,eff,closes,integ,dur:N/FPS};
+  ep.sig={sm,speed,idleMask,valid};
+  ep.m={
+    success:ep.success?100:0,
+    smooth:100*clamp(1-(jerk-.006)/.014),
+    idle:100*clamp(1-(idleFrac-.25)/.4),
+    eff:100*clamp((eff-.6)/.35),
+    grasp:Math.max(0,100-30*Math.max(0,closes-1)),
+    integ:100*clamp(1-(1-integ)/.25),
+  };
+  ep.dur=N/FPS;
+}
+function why(ep,k){const r=ep.raw;return{
+  success:ep.success?'checker: object placed in target':'checker: object not in target at end',
+  smooth:`mean 3rd-difference ${(r.jerk*1000).toFixed(1)} mm/frame³`,
+  idle:`${(r.idleFrac*100).toFixed(0)}% of frames below 2.5 cm/s`,
+  eff:`path ${(1/r.eff).toFixed(2)}× the direct route`,
+  grasp:`${r.closes} gripper close${r.closes===1?'':'s'} on the object`,
+  integ:`${((1-r.integ)*100).toFixed(1)}% frames missing`}[k]}
+
+function score(ep){
+  const tw=METRICS.reduce((s,m)=>s+W[m.k],0)||1;
+  ep.score=METRICS.reduce((s,m)=>s+W[m.k]*ep.m[m.k],0)/tw;
+  const thr=+thrEl.value;
+  ep.verdict=ep.raw.integ<.6||ep.score<thr-12?'discard':ep.score>=thr?'keep':'review';
+  ep.worst=METRICS.filter(m=>W[m.k]>0).sort((a,b)=>ep.m[a.k]-ep.m[b.k])[0];
+}
+
+// ---------- state ----------
+const EPS=[];let nextId=401,nextSession=101,selected=null,lastSort={k:'score',dir:-1};
+function addSession(oi,n){
+  const sid='S-'+(nextSession++),out=[];
+  for(let i=0;i<n;i++){const ep=genEpisode(oi,pick(OPS[oi].mix));ep.id='ep-'+String(nextId++).padStart(4,'0');ep.session=sid;analyze(ep);EPS.push(ep);out.push(ep)}
+  return out;
+}
+OPS.forEach((_,oi)=>{addSession(oi,5);addSession(oi,5)});
+
+// ---------- roll-ups ----------
+function rollup(){
+  EPS.forEach(score);
+  const grand=mean(EPS.map(e=>e.score));
+  const taskMean=TASKS.map((_,t)=>mean(EPS.filter(e=>e.task===t).map(e=>e.score)));
+  const taskMetric=TASKS.map((_,t)=>Object.fromEntries(METRICS.map(m=>[m.k,mean(EPS.filter(e=>e.task===t).map(e=>e.m[m.k]))])));
+  const ops=OPS.map((o,oi)=>{
+    const es=EPS.filter(e=>e.op===oi);
+    const raw=mean(es.map(e=>e.score)),adj=grand+mean(es.map(e=>e.score-taskMean[e.task]));
+    const sessions=[...new Set(es.map(e=>e.session))].map(s=>{const x=es.filter(e=>e.session===s);return grand+mean(x.map(e=>e.score-taskMean[e.task]))});
+    const delta=Object.fromEntries(METRICS.map(m=>[m.k,mean(es.map(e=>e.m[m.k]-taskMetric[e.task][m.k]))]));
+    const mins=es.reduce((s,e)=>s+e.dur,0)/60,use=es.filter(e=>e.verdict==='keep').reduce((s,e)=>s+e.dur,0)/60;
+    const hard=mean(es.map(e=>TASKS[e.task].diff));
+    return{oi,name:o.name,es,raw,adj,sessions,delta,yield:use/mins,hard,
+      succ:mean(es.map(e=>e.success?1:0)),fleetSucc:mean(es.map(e=>taskMetric[e.task].success/100)),
+      idleS:mean(es.map(e=>e.raw.idleFrac*e.dur)),detour:mean(es.map(e=>1/e.raw.eff)),closes:mean(es.map(e=>e.raw.closes)),lost:mean(es.map(e=>1-e.raw.integ))};
+  });
+  const byRaw=[...ops].sort((a,b)=>b.raw-a.raw),byAdj=[...ops].sort((a,b)=>b.adj-a.adj);
+  ops.forEach(o=>{o.rRaw=byRaw.indexOf(o);o.rAdj=byAdj.indexOf(o)});
+  return{ops,grand};
+}
+
+// ---------- coaching ----------
+function coaching(o){
+  const tips={
+    success:()=>`Task success ${(o.succ*100).toFixed(0)}% vs ${(o.fleetSucc*100).toFixed(0)}% for the fleet on the same task mix. Review the failed episodes with them before the next shift.`,
+    smooth:()=>`Jittery approach. Slow down in the last few centimetres and brace the forearm; tremor shows up as high jerk on every task.`,
+    idle:()=>`Averages ${o.idleS.toFixed(1)} s stalled per episode. Plan the grasp before moving, and reset the episode if stuck for more than 3 s instead of waiting it out.`,
+    eff:()=>`Paths run ${o.detour.toFixed(2)}× the direct route. Approach the object from above in one move rather than correcting sideways.`,
+    grasp:()=>`${o.closes.toFixed(1)} gripper closes per pick. Centre the fingers on the object before closing; every re-grasp teaches the policy to hesitate.`,
+    integ:()=>`${(o.lost*100).toFixed(1)}% of frames missing on all task types. That pattern points at the rig, not the person: check the tracker / camera link before any coaching.`,
+  };
+  const ranked=METRICS.filter(m=>W[m.k]>0).map(m=>({m,d:o.delta[m.k]})).sort((a,b)=>a.d-b.d);
+  const weak=ranked.filter(x=>x.d<-4).slice(0,2),best=ranked[ranked.length-1];
+  let h=`<h3>Coaching notes: ${o.name}</h3><ul>`;
+  if(!weak.length)h+=`<li><span class="tag">ok</span>No signal more than 4 points below the fleet on matching tasks.</li>`;
+  weak.forEach(x=>{h+=`<li><span class="tag">${x.m.k==='integ'?'hardware':x.m.label}</span>${tips[x.m.k]()} <span class="hint">(${x.d.toFixed(0)} pts vs fleet)</span></li>`});
+  if(best&&best.d>3)h+=`<li><span class="tag">strength</span>${best.m.label} is ${best.d.toFixed(0)} pts above the fleet on matching tasks.</li>`;
+  h+=`<li><span class="tag">staffing</span>${(o.hard*100).toFixed(0)}% average task difficulty. ${o.rAdj<o.rRaw?'Raw scores understate them; their mix is harder than average.':o.rAdj>o.rRaw?'Raw scores flatter them; their mix is easier than average.':'Rank is the same either way.'}</li></ul>`;
+  return h;
+}
+
+// ---------- rendering ----------
+const $=id=>document.getElementById(id);
+const thrEl=$('thr');
+function buildControls(){
+  $('sliders').innerHTML=METRICS.map(m=>`<div class="slider"><label>${m.label}<span class="mono" id="v_${m.k}">${W[m.k]}</span></label><input type="range" min="0" max="40" value="${W[m.k]}" data-k="${m.k}"></div>`).join('');
+  $('sliders').querySelectorAll('input').forEach(inp=>inp.oninput=()=>{W[inp.dataset.k]=+inp.value;$('v_'+inp.dataset.k).textContent=inp.value;render()});
+  const opOpts=OPS.map((o,i)=>`<option value="${i}">${o.name}</option>`).join('');
+  $('simOp').innerHTML=opOpts;$('fOp').innerHTML='<option value="">all operators</option>'+opOpts;
+  $('fTask').innerHTML='<option value="">all tasks</option>'+TASKS.map((t,i)=>`<option value="${i}">${t.name}</option>`).join('');
+}
+let selOp=0;
+function render(fresh=[]){
+  $('thrV').textContent=thrEl.value;
+  const {ops,grand}=rollup(),norm=$('norm').checked;
+  const mins=EPS.reduce((s,e)=>s+e.dur,0)/60,use=EPS.filter(e=>e.verdict==='keep').reduce((s,e)=>s+e.dur,0)/60;
+  $('kEp').textContent=EPS.length;$('kMin').textContent=mins.toFixed(1);$('kUse').textContent=use.toFixed(1);
+  $('kYield').textContent=(use/mins*100).toFixed(0)+'%';$('kScore').textContent=grand.toFixed(1);
+  $('rankMode').textContent=norm?'· ranked by task-adjusted score':'· ranked by raw score';
+  const sorted=[...ops].sort((a,b)=>norm?b.adj-a.adj:b.raw-a.raw);
+  $('opBody').innerHTML=sorted.map((o,i)=>{
+    const mv=norm?o.rRaw-o.rAdj:0;
+    const arrow=mv>0?`<span class="up">▲${mv}</span>`:mv<0?`<span class="down">▼${-mv}</span>`:'';
+    return `<tr data-o="${o.oi}" class="${o.oi===selOp?'sel':''}"><td>${i+1} ${arrow}</td><td>${o.name}</td><td><b>${(norm?o.adj:o.raw).toFixed(1)}</b></td><td class="hint">${o.raw.toFixed(1)}</td><td>${spark(o.sessions)}</td><td>${(o.yield*100).toFixed(0)}%</td></tr>`}).join('');
+  $('opBody').querySelectorAll('tr').forEach(tr=>tr.onclick=()=>{selOp=+tr.dataset.o;$('fOp').value=selOp;render()});
+  $('coach').innerHTML=coaching(ops[selOp]);
+  renderTable(fresh);
+  if(!selected)selected=EPS.find(e=>e.verdict==='review')||EPS[0];
+  inspect(selected);
+}
+function spark(v){
+  const w=70,h=18,lo=40,hi=95;
+  const pts=v.map((x,i)=>`${v.length>1?i/(v.length-1)*w:w/2},${h-(clamp((x-lo)/(hi-lo))*h)}`).join(' ');
+  return `<svg width="${w}" height="${h}" style="vertical-align:middle;overflow:visible"><polyline points="${pts}" fill="none" stroke="#2c4a7a" stroke-width="1.5"/><circle cx="${pts.split(' ').pop().split(',')[0]}" cy="${pts.split(' ').pop().split(',')[1]}" r="2.2" fill="#2c4a7a"/></svg> <span class="hint">${v.length}</span>`;
+}
+function renderTable(fresh){
+  const fo=$('fOp').value,ft=$('fTask').value,fv=$('fVer').value;
+  let rows=EPS.filter(e=>(fo===''||e.op==fo)&&(ft===''||e.task==ft)&&(fv===''||e.verdict===fv));
+  const key={id:e=>e.id,op:e=>OPS[e.op].name,task:e=>e.task,session:e=>e.session,dur:e=>e.dur,success:e=>+e.success,worst:e=>e.worst?e.worst.label:'',score:e=>e.score,verdict:e=>e.score}[lastSort.k];
+  rows.sort((a,b)=>{const x=key(a),y=key(b);return(x<y?-1:x>y?1:0)*lastSort.dir});
+  $('epBody').innerHTML=rows.map(e=>`<tr data-id="${e.id}" class="${e===selected?'sel':''} ${fresh.includes(e)?'fresh':''}"><td class="mono">${e.id}</td><td>${OPS[e.op].name}</td><td>${TASKS[e.task].name}</td><td class="mono">${e.session}</td><td>${e.dur.toFixed(1)} s</td><td>${e.success?'pass':'<span class="down">fail</span>'}</td><td class="hint">${e.worst?e.worst.label+' '+e.m[e.worst.k].toFixed(0):''}</td><td><b>${e.score.toFixed(1)}</b></td><td><span class="pill ${e.verdict}">${e.verdict}</span></td></tr>`).join('');
+  $('epBody').querySelectorAll('tr').forEach(tr=>tr.onclick=()=>{selected=EPS.find(e=>e.id===tr.dataset.id);renderTable([]);inspect(selected)});
+}
+function setupCanvas(c){const r=c.getBoundingClientRect(),d=window.devicePixelRatio||1,h=+(c.dataset.h||(c.dataset.h=c.getAttribute('height')));c.width=r.width*d;c.height=h*d;c.style.height=h+'px';const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return[x,r.width,h]}
+function inspect(ep){
+  $('epTitle').textContent=`${ep.id} · ${OPS[ep.op].name} · ${TASKS[ep.task].name} · ${ep.score.toFixed(1)}`;
+  const {sm,speed,idleMask,valid}=ep.sig,N=sm.length;
+  // top-down path
+  let [g,w,h]=setupCanvas($('path'));
+  const X=p=>12+p[0]*(w-24),Y=p=>12+p[1]*(h-24);
+  g.clearRect(0,0,w,h);
+  g.fillStyle='#e9e3d6';g.fillRect(X([ep.G[0]-.06,0]),Y([0,ep.G[1]-.08]),(w-24)*.12,(h-24)*.16);
+  g.lineWidth=2;g.strokeStyle='#2c4a7a';g.beginPath();let pen=false;
+  for(let i=0;i<N;i++){if(!valid[i]){pen=false;continue}const p=ep.pos[i];pen?g.lineTo(X(p),Y(p)):g.moveTo(X(p),Y(p));pen=true}
+  g.stroke();
+  g.setLineDash([4,4]);g.strokeStyle='#9aa0a8';g.lineWidth=1;g.beginPath();g.moveTo(X(ep.S),Y(ep.S));g.lineTo(X(ep.O),Y(ep.O));g.lineTo(X(ep.G),Y(ep.G));g.stroke();g.setLineDash([]);
+  // idle blobs
+  for(let i=0;i<N;){if(idleMask[i]){let j=i;while(j<N&&idleMask[j])j++;if(j-i>8){g.fillStyle='rgba(201,138,27,.35)';g.beginPath();g.arc(X(sm[i]),Y(sm[i]),3+Math.sqrt(j-i)*1.4,0,7);g.fill()}i=j}else i++}
+  // re-grasps
+  let c=0;for(let i=1;i<N;i++)if(ep.grip[i]&&!ep.grip[i-1]){c++;if(c>1){const p=sm[i],k=4;g.strokeStyle='#b5482f';g.lineWidth=2;g.beginPath();g.moveTo(X(p)-k+c*3,Y(p)-k);g.lineTo(X(p)+k+c*3,Y(p)+k);g.moveTo(X(p)+k+c*3,Y(p)-k);g.lineTo(X(p)-k+c*3,Y(p)+k);g.stroke()}}
+  g.fillStyle='#1d232b';g.beginPath();g.arc(X(ep.S),Y(ep.S),4,0,7);g.fill();
+  g.fillRect(X(ep.O)-5,Y(ep.O)-5,10,10);
+  g.font='11px ui-sans-serif,sans-serif';g.fillText('start',X(ep.S)-8,Y(ep.S)-8);g.fillText('object',X(ep.O)+8,Y(ep.O)+4);g.fillText('target',X(ep.G)-14,Y(ep.G)-(h-24)*.08-4);
+  // speed trace
+  [g,w,h]=setupCanvas($('speed'));g.clearRect(0,0,w,h);
+  const mx=Math.max(.3,...speed),tx=i=>8+i/(N-1)*(w-16),ty=s=>h-16-s/mx*(h-26);
+  for(let i=0;i<N;i++){if(idleMask[i]){g.fillStyle='rgba(201,138,27,.22)';g.fillRect(tx(i),4,(w-16)/N+.5,h-20)}if(!valid[i]){g.fillStyle='rgba(120,126,134,.45)';g.fillRect(tx(i),4,(w-16)/N+.5,h-20)}}
+  g.strokeStyle='#2c4a7a';g.lineWidth=1.5;g.beginPath();speed.forEach((s,i)=>i?g.lineTo(tx(i),ty(s)):g.moveTo(tx(i),ty(s)));g.stroke();
+  for(let i=0;i<N;i++)if(ep.grip[i]){g.fillStyle='#2f7a5e';g.fillRect(tx(i),h-9,(w-16)/N+.5,5)}
+  g.fillStyle='#6b6f76';g.font='10px ui-sans-serif,sans-serif';g.fillText('speed (m/s, smoothed)',10,13);g.fillText(ep.dur.toFixed(1)+' s',w-40,13);
+  // metric bars
+  $('bars').innerHTML=METRICS.map(m=>`<span>${m.label}</span><div class="bar"><i style="width:${ep.m[m.k]}%;background:${ep.m[m.k]>=70?'var(--keep)':ep.m[m.k]>=45?'var(--review)':'var(--drop)'}"></i></div><span class="mono">${ep.m[m.k].toFixed(0)}</span><span class="hint">×${W[m.k]}</span><div class="why">${why(ep,m.k)}</div>`).join('')+
+    `<span><b>Overall</b></span><div></div><span class="mono"><b>${ep.score.toFixed(1)}</b></span><span class="pill ${ep.verdict}">${ep.verdict}</span>`;
+}
+
+// ---------- events ----------
+buildControls();
+thrEl.oninput=()=>render();$('norm').onchange=()=>render();
+['fOp','fTask','fVer'].forEach(id=>$(id).onchange=()=>{if(id==='fOp'&&$('fOp').value!=='')selOp=+$('fOp').value;render()});
+document.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;lastSort={k,dir:lastSort.k===k?-lastSort.dir:-1};renderTable([])});
+$('reset').onclick=()=>{METRICS.forEach(m=>W[m.k]=m.w);buildControls();render()};
+$('simBtn').onclick=async()=>{
+  const oi=+$('simOp').value,btn=$('simBtn');btn.disabled=true;
+  const sid='S-'+(nextSession++);
+  for(let i=0;i<6;i++){
+    btn.textContent=`Scoring ${i+1}/6…`;
+    await new Promise(r=>setTimeout(r,320));
+    const ep=genEpisode(oi,pick(OPS[oi].mix));ep.id='ep-'+String(nextId++).padStart(4,'0');ep.session=sid;analyze(ep);EPS.push(ep);
+    selected=ep;selOp=oi;$('fOp').value=oi;render([ep]);
+  }
+  btn.disabled=false;btn.textContent='Collect 6 episodes';
+};
+window.addEventListener('resize',()=>selected&&inspect(selected));
+render();
+</script>
+</body>
+</html>

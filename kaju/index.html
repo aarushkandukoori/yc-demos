@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pebble - a toy proactive nudge engine</title>
+<style>
+:root{--bg:#f4f1ea;--card:#fffdf8;--ink:#1d2a2a;--mute:#6b7472;--line:#e2ddd2;--teal:#1f6f6a;--teal2:#e3f0ee;--coral:#d4573b;--coral2:#fbe9e3;--gold:#b88a1e;--gold2:#f7efd9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 24px 10px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+h1{margin:0;font-size:20px;letter-spacing:-.01em}
+h1 small{font-weight:500;color:var(--mute);font-size:13px;margin-left:6px}
+.sub{color:var(--mute);margin:4px 0 0;max-width:640px}
+.clock{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.clock b{font-variant-numeric:tabular-nums;font-size:18px;min-width:120px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--ink)}
+button:hover{border-color:var(--teal)}
+button.pri{background:var(--teal);color:#fff;border-color:var(--teal)}
+button.warn{background:var(--coral);color:#fff;border-color:var(--coral)}
+button:disabled{opacity:.45;cursor:default}
+input[type=range]{accent-color:var(--teal)}
+main{display:grid;grid-template-columns:300px 1fr 330px;gap:14px;padding:6px 24px 20px}
+@media(max-width:1050px){main{grid-template-columns:1fr}}
+.col{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:200px}
+.col h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+.sig{border-left:3px solid var(--line);padding:6px 8px;margin:0 0 8px;background:#faf8f3;border-radius:0 8px 8px 0;animation:in .35s ease}
+.sig .k{font-size:11px;color:var(--mute);display:flex;justify-content:space-between}
+.sig.sms{border-color:var(--gold)}.sig.cal{border-color:var(--teal)}.sig.mail{border-color:#6c5fb3}.sig.note{border-color:#8a8f3c}.sig.rx{border-color:var(--coral)}.sig.bank{border-color:#2f8f4e}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}to{opacity:1}}
+.addsig{display:flex;gap:6px;margin-top:10px}
+.addsig input{flex:1;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chip{font-size:11px;padding:2px 7px;border-radius:99px;background:var(--teal2);color:var(--teal);cursor:pointer;border:0}
+.nudge{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fff;animation:in .35s ease}
+.nudge.hot{border-color:var(--coral);box-shadow:0 0 0 3px var(--coral2)}
+.nudge .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.nudge h3{margin:0;font-size:15px}
+.score{font-variant-numeric:tabular-nums;font-weight:700;font-size:13px;padding:2px 8px;border-radius:99px;background:var(--teal2);color:var(--teal);white-space:nowrap}
+.hot .score{background:var(--coral2);color:var(--coral)}
+.why{margin:6px 0;color:var(--mute);font-size:12.5px}
+.bars{display:grid;grid-template-columns:70px 1fr 34px;gap:3px 8px;font-size:11px;color:var(--mute);align-items:center;margin:8px 0}
+.bar{height:6px;background:#eee8dc;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--teal)}
+.step{background:var(--gold2);border-radius:8px;padding:8px 10px;font-size:13px;margin:8px 0}
+.step .tag{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
+.tag.ok{color:var(--teal)}.tag.ap{color:var(--coral)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+table.rides{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+.rides td,.rides th{padding:3px 4px;text-align:left;border-bottom:1px solid var(--line)}
+.rides tr.best td{font-weight:700;color:var(--teal)}
+.watch{font-size:12.5px;color:var(--mute);border-top:1px dashed var(--line);padding-top:8px;margin-top:6px}
+.watch div{display:flex;justify-content:space-between;padding:2px 0}
+.empty{color:var(--mute);text-align:center;padding:30px 10px;font-size:13px}
+.sheet{border:1px solid var(--coral);border-radius:12px;padding:12px;background:var(--coral2);margin-bottom:12px}
+.sheet h4{margin:0 0 6px}
+.kv{display:grid;grid-template-columns:80px 1fr;gap:2px 8px;font-size:12.5px;margin:6px 0}
+.kv span:nth-child(odd){color:var(--mute)}
+code{font:11px/1.4 ui-monospace,Menlo,monospace;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px;display:block;word-break:break-all;margin:6px 0}
+.log div{font-size:12px;padding:4px 0;border-bottom:1px solid #f0ece3}
+.log .t{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+.pill{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;margin-left:4px}
+.pill.pend{background:var(--gold2);color:var(--gold)}.pill.done{background:#e1f2e6;color:#2f8f4e}.pill.fail{background:var(--coral2);color:var(--coral)}
+.modal{position:fixed;inset:0;background:rgba(20,28,28,.55);display:none;align-items:center;justify-content:center;z-index:9}
+.modal.on{display:flex}
+.phone{width:290px;background:#16202a;color:#e9eef2;border-radius:24px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.phone .bank{font-size:11px;color:#8ea1b2;text-transform:uppercase;letter-spacing:.08em}
+.phone .amt{font-size:30px;font-weight:700;margin:6px 0}
+.dots{display:flex;gap:10px;justify-content:center;margin:14px 0}
+.dots i{width:12px;height:12px;border-radius:50%;border:2px solid #8ea1b2}.dots i.f{background:#e9eef2;border-color:#e9eef2}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pad button{background:#243240;color:#e9eef2;border:0;padding:12px;font-size:18px;border-radius:10px}
+.phone .note{font-size:11px;color:#8ea1b2;margin-top:10px;text-align:center}
+footer{text-align:center;color:var(--mute);font-size:12px;padding:10px 24px 26px}
+label.th{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Pebble <small>a toy proactive nudge engine</small></h1>
+    <p class="sub">Signals arrive on the left as the day runs. For each open task, the engine scores <b>whether it is worth interrupting you right now</b>, speaks only above the threshold, and routes every payment through an approval step and a UPI handoff where the PIN never reaches the assistant.</p>
+  </div>
+  <div class="clock">
+    <button id="play" class="pri">Play</button>
+    <button id="step">+30 min</button>
+    <b id="now"></b>
+    <input id="slider" type="range" min="420" max="2820" step="10" value="420" aria-label="time of day">
+  </div>
+</header>
+
+<main>
+  <section class="col">
+    <h2>What Pebble can see <span id="sigcount"></span></h2>
+    <div id="signals"></div>
+    <div class="addsig"><input id="sigin" placeholder="Add a signal, e.g. water bill 480 due tomorrow"><button id="sigadd">Add</button></div>
+    <div class="chips">
+      <button class="chip" data-s="gas bill 910 due tomorrow">gas bill 910 due tomorrow</button>
+      <button class="chip" data-s="meeting at 4:30 pm in HSR Layout">meeting at 4:30 pm</button>
+      <button class="chip" data-s="remind me to call Mom by 9 pm">call Mom by 9 pm</button>
+    </div>
+  </section>
+
+  <section class="col">
+    <h2>Nudges right now
+      <label class="th">chattiness threshold <input id="thr" type="range" min="30" max="85" value="55"> <b id="thrv">55</b></label>
+    </h2>
+    <div id="nudges"></div>
+    <div class="watch" id="watch"></div>
+  </section>
+
+  <section class="col">
+    <h2>Approvals and payments</h2>
+    <div id="sheet"></div>
+    <h2 style="margin-top:12px">Activity log</h2>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+
+<div class="modal" id="modal">
+  <div class="phone">
+    <div class="bank">Your UPI app (mock) · not Pebble</div>
+    <div id="mpayee" style="margin-top:8px"></div>
+    <div class="amt" id="mamt"></div>
+    <div style="font-size:12px;color:#8ea1b2" id="mnote"></div>
+    <div class="dots" id="dots"></div>
+    <div class="pad" id="pad"></div>
+    <div class="note">Any 4 digits work. The PIN is checked by this mock app and is never passed back to Pebble.</div>
+  </div>
+</div>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Kaju (YC S26). Not affiliated with Kaju. All names, payees, fares and messages are synthetic.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const fmt = t => { const d = Math.floor(t/1440), m = ((t%1440)+1440)%1440; let h = Math.floor(m/60), mm = m%60;
+  const ap = h >= 12 ? 'PM' : 'AM'; h = h%12 || 12; return `${DAYS[d]} ${h}:${String(mm).padStart(2,'0')} ${ap}`; };
+const rupee = n => '₹' + Number(n).toLocaleString('en-IN');
+const clamp = (x,a=0,b=1) => Math.max(a, Math.min(b, x));
+
+// ---------- synthetic world ----------
+// time = minutes since Monday 00:00
+const SCRIPT = [
+  {t:430, kind:'sms', src:'SMS · CITYPWR', text:'City Power: bill of ₹1,240 for A/c 50xx81 is due Tue 6:00 PM. Late fee ₹100.',
+    task:{type:'bill', title:'Pay City Power bill', payee:'City Power Co.', vpa:'citypower.bills@upi', amount:1240, due:2520, lateFee:100}},
+  {t:450, kind:'cal', src:'Calendar', text:'Design review, Koramangala office, Mon 10:30 AM',
+    task:{type:'ride', title:'Get to design review', place:'Koramangala', km:9, due:630}},
+  {t:495, kind:'rx', src:'Pharmacy order history', text:'Metformin 500 mg · 30 tablets · bought 26 days ago · 1 a day',
+    task:{type:'refill', title:'Refill Metformin', payee:'Neighbourhood Pharmacy', vpa:'nbpharma.store@upi', amount:186, left:4, due:495+4*1440}},
+  {t:760, kind:'note', src:'Saved note', text:'Paneer butter masala, Tue dinner for 6',
+    task:{type:'grocery', title:'Groceries for Tuesday dinner', payee:'QuickBasket', vpa:'quickbasket.orders@upi', due:1440+17*60}},
+  {t:845, kind:'mail', src:'Email · Arjun (Acme)', text:'"Could you send the revised deck by tomorrow noon?"',
+    task:{type:'follow', title:'Send Arjun the revised deck', who:'Arjun', due:1440+720}},
+  {t:1050, kind:'cal', src:'Calendar', text:'Dinner with Priya, Indiranagar, Mon 8:00 PM',
+    task:{type:'ride', title:'Get to dinner with Priya', place:'Indiranagar', km:6, due:1200}},
+  {t:1140, kind:'sms', src:'SMS · TELCO', text:'Your prepaid plan ends Tue 9:00 PM. Recharge ₹299 to stay connected.',
+    task:{type:'bill', title:'Recharge mobile plan', payee:'Telco Prepaid', vpa:'telco.recharge@upi', amount:299, due:1440+21*60, lateFee:0}},
+];
+const PANTRY = ['salt','oil','onion','ginger','garlic','garam masala','chilli powder','rice'];
+const RECIPE = [['paneer',600,'g',90],['tomato',1,'kg',40],['butter',200,'g',110],['cream',200,'ml',65],['kasuri methi',1,'pack',35],['onion',1,'kg',38],['cashews',100,'g',95],['garam masala',1,'pack',60]];
+const RIDES = [ // synthetic providers
+  {name:'ZipCab Go', base:40, km:14, surgeAt:[[8,10,1.5],[18,21,1.7]], eta:6},
+  {name:'AutoNow', base:30, km:12, surgeAt:[[8,10,1.2],[18,21,1.3]], eta:4},
+  {name:'BikeTaxi', base:15, km:7, surgeAt:[[8,10,1.4],[18,21,2.4]], eta:5, slow:.9},
+];
+// how far ahead each task type starts to matter, how much it matters, and minimum gap between nudges
+const KIND = {bill:{h:36*60,w:.9}, ride:{h:120,w:1}, refill:{h:3*1440,w:.95}, grocery:{h:30*60,w:.9}, follow:{h:20*60,w:.8}, custom:{h:6*60,w:.8}};
+
+const S = {now:420, sig:[], tasks:[], log:[], pending:null, playing:null, thr:55, next:0, ref:1000};
+
+function rideQuotes(task, t){
+  const hr = Math.floor((t%1440)/60);
+  return RIDES.map(r => { const sm = (r.surgeAt.find(([a,b]) => hr>=a && hr<b) || [0,0,1])[2];
+    const fare = Math.round((r.base + r.km*task.km)*sm); const mins = Math.round(task.km*3.2*(r.slow||1)) + r.eta;
+    return {name:r.name, fare, mins, surge:sm}; }).sort((a,b) => a.fare-b.fare);
+}
+function groceryCart(){ return RECIPE.filter(([n]) => !PANTRY.includes(n)).map(([n,q,u,p]) => ({n,q,u,p})); }
+
+// ---------- signal -> task ----------
+function ingest(sig){
+  S.sig.unshift(sig);
+  if (sig.task){ const task = {...sig.task, id:'T'+(S.next++), born:sig.t, status:'open', snoozeTill:0, nudges:0, lastNudge:-1e9};
+    if (task.type==='grocery'){ const c = groceryCart(); task.cart = c; task.amount = c.reduce((s,x)=>s+x.p,0); }
+    S.tasks.push(task); addLog(`New task from ${sig.src}: ${task.title}`); }
+  if (sig.reconcile) reconcile(sig.reconcile);
+}
+
+// "Leave by" for rides depends on the cheapest option's travel time
+function deadline(task, t){
+  if (task.type==='ride'){ const q = rideQuotes(task, t)[0]; return task.due - q.mins - 10; }
+  if (task.type==='refill') return task.due - 1440; // pharmacy needs a day to deliver
+  return task.due;
+}
+
+// ---------- the core: should Pebble interrupt now? ----------
+function score(task, t){
+  const k = KIND[task.type]; const left = deadline(task, t) - t;
+  const urgency = clamp(1 - left / k.h);
+  const money = clamp((task.lateFee || 0) / 150 + (task.type==='refill' ? .6 : 0));
+  const hr = (t%1440)/60; const quiet = (hr >= 22 || hr < 7) && left > 180 ? 1 : 0;
+  const fatigue = clamp(task.nudges * .18) * (left > 120 ? 1 : .3);
+  const total = Math.round(100 * clamp(.62*urgency*k.w + .22*money + .16*k.w - .35*quiet - .25*fatigue));
+  let why;
+  if (left < 0) why = `Overdue by ${Math.round(-left)} min.`;
+  else if (quiet) why = 'Quiet hours, holding unless it becomes urgent.';
+  else if (left < 90) why = `Only ${Math.round(left)} min left to act.`;
+  else why = `${(left/60).toFixed(left<600?1:0)} h until it matters${task.lateFee ? `, ${rupee(task.lateFee)} late fee at stake` : ''}.`;
+  return {total, urgency, money, quiet, fatigue, left, why};
+}
+
+function nextStep(task, t){
+  switch(task.type){
+    case 'bill': return {label:`Pay ${rupee(task.amount)} to ${task.payee} by UPI`, pay:true};
+    case 'refill': return {label:`Order 30 more tablets from ${task.payee} (${rupee(task.amount)}), ${task.left} days left`, pay:true};
+    case 'grocery': return {label:`Order ${task.cart.length} missing items for ${rupee(task.amount)} (already have ${PANTRY.filter(p=>RECIPE.some(r=>r[0]===p)).length} in pantry)`, pay:true};
+    case 'ride': { const q = rideQuotes(task, t)[0]; return {label:`Leave by ${fmt(deadline(task,t)).slice(4)}. Cheapest: ${q.name} at ${rupee(q.fare)}`, pay:true, quote:q}; }
+    case 'follow': return {label:`Draft a reply to ${task.who} and remind you at 10 AM tomorrow`, pay:false};
+    default: return {label:task.step || 'Remind you', pay:false};
+  }
+}
+
+// ---------- rendering ----------
+function render(){
+  $('now').textContent = fmt(S.now); $('slider').value = S.now;
+  $('sigcount').textContent = S.sig.length + ' signals';
+  $('signals').innerHTML = S.sig.map(s => `<div class="sig ${s.kind}"><div class="k"><span>${esc(s.src)}</span><span>${fmt(s.t).slice(4)}</span></div>${esc(s.text)}</div>`).join('') || '<div class="empty">Nothing yet. Press Play.</div>';
+
+  S.tasks.forEach(x => { if (x.status==='open' && x.type==='ride' && S.now > x.due){ x.status = 'missed'; addLog(`Event started, dropped "${x.title}"`); } });
+  const open = S.tasks.filter(x => x.status==='open').map(x => ({x, s:score(x, S.now)}));
+  const live = open.filter(o => o.s.total >= S.thr && o.x.snoozeTill <= S.now).sort((a,b) => b.s.total - a.s.total);
+  const held = open.filter(o => !live.includes(o)).sort((a,b) => b.s.total - a.s.total);
+  live.forEach(o => { if (S.now - o.x.lastNudge >= 60){ o.x.nudges++; o.x.lastNudge = S.now; } });
+
+  $('nudges').innerHTML = live.map(({x,s}) => { const st = nextStep(x, S.now); const hot = s.left < 120;
+    const rides = x.type==='ride' ? `<table class="rides"><tr><th>Option</th><th>Fare</th><th>Trip</th><th>Surge</th></tr>${rideQuotes(x,S.now).map((q,i)=>`<tr class="${i?'':'best'}"><td>${q.name}</td><td>${rupee(q.fare)}</td><td>${q.mins} min</td><td>${q.surge>1?q.surge+'x':'-'}</td></tr>`).join('')}</table>` : '';
+    const cart = x.type==='grocery' ? `<div class="why">${x.cart.map(c=>`${c.n} ${c.q}${c.u}`).join(' · ')}</div>` : '';
+    return `<div class="nudge ${hot?'hot':''}"><div class="top"><h3>${esc(x.title)}</h3><span class="score">${s.total}</span></div>
+      <div class="why">${esc(s.why)}</div>
+      <div class="bars"><span>urgency</span><span class="bar"><i style="width:${s.urgency*100}%"></i></span><span>${Math.round(s.urgency*100)}</span>
+      <span>money</span><span class="bar"><i style="width:${s.money*100}%"></i></span><span>${Math.round(s.money*100)}</span>
+      <span>fatigue</span><span class="bar"><i style="width:${s.fatigue*100}%;background:var(--coral)"></i></span><span>-${Math.round(s.fatigue*100)}</span></div>
+      ${rides}${cart}
+      <div class="step"><span class="tag ${st.pay?'ap':'ok'}">${st.pay?'needs your approval':'safe to do'}</span>${esc(st.label)}</div>
+      <div class="acts"><button class="pri" data-do="${x.id}">${st.pay?'Review and pay':'Do it'}</button><button data-snz="${x.id}">Snooze 2h</button><button data-dis="${x.id}">Not needed</button></div></div>`;
+  }).join('') || `<div class="empty">Pebble is staying quiet. ${open.length ? 'Nothing open is worth an interruption at this threshold.' : 'No open tasks.'}</div>`;
+
+  $('watch').innerHTML = held.length ? '<b>Watching silently</b>' + held.map(({x,s}) =>
+    `<div><span>${esc(x.title)}${x.snoozeTill > S.now ? ' (snoozed)' : ''}</span><span>${s.total} / ${S.thr}</span></div>`).join('') : '';
+
+  const p = S.pending;
+  $('sheet').innerHTML = !p ? '<div class="empty">No payment waiting. Pebble always stops here before money moves.</div>' :
+    `<div class="sheet"><h4>${esc(p.title)} <span class="pill ${p.state==='done'?'done':p.state==='failed'?'fail':'pend'}">${p.state}</span></h4>
+     <div class="kv"><span>Payee</span><span>${esc(p.payee)}</span><span>UPI ID</span><span>${esc(p.vpa)}</span><span>Amount</span><span><b>${rupee(p.amount)}</b></span><span>Purpose</span><span>${esc(p.purpose)}</span><span>Ref</span><span>${p.ref}</span></div>
+     <code>${esc(p.link)}</code>
+     ${p.state==='review' ? '<div class="acts"><button class="warn" id="approve">Approve, open UPI app</button><button id="cancel">Cancel</button></div>' : ''}
+     ${p.state==='awaiting bank SMS' ? `<div class="why">UPI app said <b>${p.cb}</b>. Pebble does not mark it paid until a matching debit SMS shows up (amount ${rupee(p.amount)}, ref ${p.ref}).</div>` : ''}
+     ${p.state==='done' || p.state==='failed' ? '<div class="acts"><button id="clear">Close</button></div>' : ''}</div>`;
+  $('log').innerHTML = S.log.slice(0,40).map(l => `<div><span class="t">${fmt(l.t).slice(4)}</span>${esc(l.m)}</div>`).join('');
+}
+function addLog(m){ S.log.unshift({t:S.now, m}); }
+
+// ---------- time ----------
+function advance(to){
+  to = Math.min(to, 2820);
+  SCRIPT.forEach(s => { if (!s.done && s.t <= to){ s.done = true; S.now = s.t; ingest({...s}); } });
+  S.now = to; render();
+  if (to >= 2820) stop();
+}
+function stop(){ clearInterval(S.playing); S.playing = null; $('play').textContent = 'Play'; }
+$('play').onclick = () => { if (S.playing) return stop(); $('play').textContent = 'Pause'; S.playing = setInterval(() => advance(S.now + 10), 350); };
+$('step').onclick = () => advance(S.now + 30);
+$('slider').oninput = e => { const v = +e.target.value; if (v > S.now) advance(v); else e.target.value = S.now; };
+$('thr').oninput = e => { S.thr = +e.target.value; $('thrv').textContent = S.thr; render(); };
+
+// ---------- actions ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const task = id => S.tasks.find(x => x.id === id);
+  if (b.dataset.snz){ const x = task(b.dataset.snz); x.snoozeTill = S.now + 120; addLog(`Snoozed "${x.title}" until ${fmt(x.snoozeTill).slice(4)}`); render(); }
+  if (b.dataset.dis){ const x = task(b.dataset.dis); x.status = 'dismissed'; addLog(`Dropped "${x.title}"`); render(); }
+  if (b.dataset.do){ const x = task(b.dataset.do); const st = nextStep(x, S.now);
+    if (!st.pay){ x.status = 'done'; addLog(`Done without asking: ${st.label}`); render(); return; }
+    if (S.pending && !['done','failed'].includes(S.pending.state)) { addLog('Finish the open payment first.'); render(); return; }
+    const amount = st.quote ? st.quote.fare : x.amount; const payee = st.quote ? st.quote.name : x.payee;
+    const vpa = st.quote ? st.quote.name.toLowerCase().replace(/[^a-z]/g,'') + '.rides@upi' : x.vpa;
+    const ref = 'PBL' + (S.ref++); const purpose = st.quote ? `Ride to ${x.place}` : x.title;
+    const link = `upi://pay?pa=${vpa}&pn=${encodeURIComponent(payee)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(purpose)}&tr=${ref}`;
+    S.pending = {task:x.id, title:x.title, payee, vpa, amount, purpose, ref, link, state:'review'};
+    addLog(`Asked for approval: ${rupee(amount)} to ${payee}`); render(); }
+  if (b.id==='cancel'){ S.pending.state = 'failed'; addLog('You declined. Nothing was paid; task stays open.'); render(); }
+  if (b.id==='clear'){ S.pending = null; render(); }
+  if (b.id==='approve'){ stop(); openUpi(); }
+});
+
+// ---------- mock UPI app (separate trust boundary) ----------
+let pin = '';
+function openUpi(){
+  const p = S.pending; pin = ''; $('mpayee').textContent = `Paying ${p.payee} · ${p.vpa}`;
+  $('mamt').textContent = rupee(p.amount); $('mnote').textContent = p.purpose; drawPin(); $('modal').classList.add('on');
+}
+function drawPin(){ $('dots').innerHTML = [0,1,2,3].map(i => `<i class="${i<pin.length?'f':''}"></i>`).join(''); }
+$('pad').innerHTML = [1,2,3,4,5,6,7,8,9,'✕',0,'⌫'].map(k => `<button data-k="${k}">${k}</button>`).join('');
+$('pad').onclick = e => { const k = e.target.dataset.k; if (k === undefined) return;
+  if (k === '✕'){ $('modal').classList.remove('on'); upiReturn('FAILURE'); return; }
+  if (k === '⌫'){ pin = pin.slice(0,-1); drawPin(); return; }
+  if (pin.length < 4){ pin += k; drawPin(); }
+  if (pin.length === 4){ setTimeout(() => { $('modal').classList.remove('on'); pin = '';
+    upiReturn(Math.random() < .25 ? 'SUBMITTED' : 'SUCCESS'); }, 350); } };
+
+// The app returns a status string to Pebble. It might be SUCCESS, a vague SUBMITTED, or FAILURE.
+// Pebble treats none of them as final except FAILURE; the bank's debit SMS is the source of truth.
+function upiReturn(cb){
+  const p = S.pending; p.cb = cb;
+  if (cb === 'FAILURE'){ p.state = 'failed'; addLog('UPI app returned FAILURE. Task stays open.'); render(); return; }
+  p.state = 'awaiting bank SMS'; addLog(`UPI app returned ${cb} for ${p.ref}. Waiting for bank confirmation.`); render();
+  const delay = cb === 'SUCCESS' ? 1500 : 4500;
+  setTimeout(() => { S.now += cb === 'SUCCESS' ? 1 : 3;
+    ingest({t:S.now, kind:'bank', src:'SMS · YOURBANK', text:`A/c xx42 debited ${rupee(p.amount)} to ${p.vpa}. UPI Ref ${p.ref}.`, reconcile:{ref:p.ref, amount:p.amount}});
+    render(); }, delay);
+}
+function reconcile(r){
+  const p = S.pending; if (!p || p.ref !== r.ref || p.amount !== r.amount) return;
+  p.state = 'done'; const x = S.tasks.find(t => t.id === p.task); x.status = 'done';
+  addLog(`Matched debit SMS to ${p.ref}. Marked "${x.title}" paid.`);
+}
+
+// ---------- user-typed signals ----------
+function parseSignal(text){
+  const s = text.trim(); if (!s) return null; const lo = s.toLowerCase();
+  const day0 = Math.floor(S.now/1440)*1440;
+  let m = lo.match(/^(.+?)\s+bill\s+(?:₹|rs\.?\s*)?(\d+)\s+due\s+(today|tomorrow)/);
+  if (m){ const name = m[1].replace(/\b\w/g, c => c.toUpperCase());
+    return {kind:'sms', src:'SMS · you', text:s, task:{type:'bill', title:`Pay ${name} bill`, payee:`${name} Utility`, vpa:m[1].replace(/\W/g,'')+'.bills@upi',
+      amount:+m[2], due:day0 + (m[3]==='tomorrow'?1440:0) + 18*60, lateFee:50}}; }
+  m = lo.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/);
+  const at = m ? day0 + ((+m[1])%12 + (m[3]==='pm'?12:0))*60 + (+(m[2]||0)) : null;
+  if (at && /meeting|dinner|lunch|appointment/.test(lo)){
+    const place = (s.match(/\bin\s+(.+)$/i) || [0,'the venue'])[1];
+    return {kind:'cal', src:'Calendar · you', text:s, task:{type:'ride', title:`Get to ${place}`, place, km:7, due:at}}; }
+  if (at) return {kind:'note', src:'Note · you', text:s, task:{type:'custom', title:s.replace(/^remind me to\s*/i,'').replace(/\s+by\s+.*$/i,''), step:'Remind you 20 minutes before', due:at}};
+  return {kind:'note', src:'Note · you', text:s + ' (no date found, Pebble only logs it)'};
+}
+function addSignal(text){ const sig = parseSignal(text); if (!sig) return; sig.t = S.now;
+  if (sig.task && sig.task.due <= S.now){ sig.task.due += 1440; }
+  ingest(sig); render(); $('sigin').value = ''; }
+$('sigadd').onclick = () => addSignal($('sigin').value);
+$('sigin').onkeydown = e => { if (e.key === 'Enter') addSignal(e.target.value); };
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => addSignal(c.dataset.s));
+
+addLog('Day starts. Pebble is watching your SMS, calendar, email and orders (all synthetic).');
+render();
+</script>
+</body>
+</html>
