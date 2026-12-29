@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yieldline - a toy residential feasibility drafter</title>
+<style>
+:root{
+  --paper:#f3f0e8;--card:#fbfaf6;--ink:#1c2228;--mute:#6a7077;--line:#dcd5c6;
+  --lot:#e9e3d3;--lotk:#41505f;--road:#cbc4b4;--wet:#4d8b79;--slope:#b8773d;--flood:#5a7db0;
+  --ease:#8b6fa8;--bad:#b0392c;--warn:#b98420;--ok:#2e6a4a;--acc:#243f5c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:32px 32px;background-attachment:fixed}
+header{display:flex;align-items:baseline;gap:16px;padding:18px 24px 6px;flex-wrap:wrap}
+h1{margin:0;font:600 22px/1 ui-serif,Georgia,serif;letter-spacing:.2px}
+h1 span{color:var(--acc);font-style:italic}
+.tag{color:var(--mute);font-size:13px}
+main{display:grid;grid-template-columns:270px minmax(0,1fr) 370px;gap:16px;padding:12px 24px 20px}
+@media (max-width:1150px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;box-shadow:0 1px 0 rgba(0,0,0,.03)}
+.card+.card{margin-top:12px}
+h2{font:600 11px/1 ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:1.2px;color:var(--mute);margin:0 0 10px}
+.parcel{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font:inherit;color:inherit}
+.parcel b{display:block;font-size:13px}.parcel small{color:var(--mute)}
+.parcel.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+select{width:100%;padding:6px;border:1px solid var(--line);border-radius:5px;background:#fff;font:inherit}
+.ctl{margin:12px 0 0}.ctl label{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.ctl label b{color:var(--ink);font-family:ui-monospace,Menlo,monospace}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.chk{display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:12px}
+.zon{font:12px/1.6 ui-monospace,Menlo,monospace;color:var(--mute)}
+.zon b{color:var(--ink);font-weight:600}
+.plan{position:relative}
+svg#site{width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:6px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.tile{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:#fff}
+.tile small{display:block;color:var(--mute);font-size:11px}
+.tile b{font:600 20px/1.2 ui-serif,Georgia,serif}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font:12px/1.4 ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:4px;opacity:0;transition:opacity .1s;white-space:nowrap}
+.status{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:10px}
+.pill{font:600 11px ui-monospace,Menlo,monospace;padding:3px 8px;border-radius:99px;border:1px solid}
+.pill.draft{color:var(--warn);border-color:var(--warn)}.pill.done{color:var(--ok);border-color:var(--ok)}
+.memo{font:13px/1.5 ui-serif,Georgia,serif;border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:0 0 12px}
+.f{display:grid;grid-template-columns:18px 1fr;gap:6px;padding:8px 0;border-top:1px dashed var(--line);font-size:12.5px}
+.f b{display:block;font-size:13px}.f p{margin:2px 0 0;color:#3d444b}
+.sev{font:600 10px ui-monospace,Menlo,monospace;padding:1px 5px;border-radius:3px;margin-left:6px;vertical-align:1px}
+.sev.high{background:#f3d9d5;color:var(--bad)}.sev.med{background:#f4e7c9;color:#7d5a12}.sev.info{background:#dde8e1;color:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+td{padding:3px 0;border-bottom:1px dotted var(--line)}td:last-child{text-align:right;font-family:ui-monospace,Menlo,monospace}
+tr.tot td{font-weight:700;border-bottom:none;padding-top:6px}
+.neg{color:var(--bad)}
+button.go{width:100%;margin-top:12px;padding:9px;border:0;border-radius:6px;background:var(--acc);color:#fff;font:600 13px/1.2 ui-sans-serif,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;cursor:pointer}
+button.go:disabled{background:#a9b1b9;cursor:not-allowed}
+.sens{display:flex;align-items:flex-end;gap:3px;height:70px;margin-top:6px}
+.sens div{flex:1;background:#c7cfd6;border-radius:2px 2px 0 0;position:relative;cursor:pointer}
+.sens div.cur{background:var(--acc)}
+.sens div span{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font:10px ui-monospace,Menlo,monospace;color:var(--mute)}
+.sensx{display:flex;justify-content:space-between;font:10px ui-monospace,Menlo,monospace;color:var(--mute)}
+.note{font-size:11.5px;color:var(--mute);margin-top:6px}
+footer{text-align:center;color:var(--mute);font-size:12px;padding:10px 24px 26px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Yield<span>line</span></h1>
+  <div class="tag">Toy feasibility drafter: zoning + site constraints in, concept lot plan, site findings and land residual out. All parcels and numbers are synthetic.</div>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>1 · Pick a parcel</h2>
+      <div id="parcels"></div>
+    </div>
+    <div class="card">
+      <h2>2 · Program</h2>
+      <select id="prod"></select>
+      <div class="ctl"><label>Lot depth <b id="vDepth"></b></label><input id="depth" type="range" min="80" max="180" step="5"></div>
+      <div class="ctl"><label>Street right-of-way <b id="vRow"></b></label><input id="row" type="range" min="40" max="66" step="2"></div>
+      <div class="ctl"><label>Perimeter buffer <b id="vBuf"></b></label><input id="buf" type="range" min="20" max="80" step="5"></div>
+      <label class="chk"><input id="cap" type="checkbox" checked> Enforce zoning density cap</label>
+    </div>
+    <div class="card">
+      <h2>Zoning (synthetic code)</h2>
+      <div class="zon" id="zon"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card plan">
+      <h2>Concept plan · <span id="planTitle"></span></h2>
+      <svg id="site" role="img" aria-label="Concept lot layout"></svg>
+      <div id="tip"></div>
+      <div class="legend">
+        <span><i style="background:var(--lot);border:1px solid var(--lotk)"></i>Homesite</span>
+        <span><i style="background:#f2d2cc;border:1px solid var(--bad)"></i>Lost to constraint</span>
+        <span><i style="background:#e4e4e4;border:1px dashed #888"></i>Cut by density cap</span>
+        <span><i style="background:var(--road)"></i>Street</span>
+        <span><i style="background:var(--wet);opacity:.5"></i>Wetland</span>
+        <span><i style="background:var(--slope);opacity:.5"></i>Steep slope</span>
+        <span><i style="background:var(--flood);opacity:.5"></i>Floodplain</span>
+        <span><i style="background:var(--ease);opacity:.5"></i>Easement</span>
+      </div>
+      <div class="tiles">
+        <div class="tile"><small>Homesites</small><b id="tLots"></b></div>
+        <div class="tile"><small>Gross density</small><b id="tDen"></b></div>
+        <div class="tile"><small>Street length</small><b id="tRoad"></b></div>
+        <div class="tile"><small>Residual land value</small><b id="tRlv"></b></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Yield vs lot depth (same parcel, same product)</h2>
+      <div class="sens" id="sens"></div>
+      <div class="sensx" id="sensx"></div>
+      <div class="note">Click a bar to try that depth. Streets come in discrete bands (lot + street + lot), so yield moves in steps, not a smooth curve.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <div class="status"><h2 style="margin:0">Feasibility draft <span id="ver"></span></h2><span class="pill draft" id="pill">DRAFT</span></div>
+      <p class="memo" id="memo"></p>
+      <h2>Site investigation findings</h2>
+      <div id="finds"></div>
+      <button class="go" id="approve" disabled>Reviewer: approve and deliver</button>
+      <div class="note" id="revNote">Every finding must be checked off by a human reviewer before the draft can go out.</div>
+    </div>
+    <div class="card">
+      <h2>Pro forma (per program)</h2>
+      <table id="pf"></table>
+      <div class="note">Residual = revenue minus build, site work, soft costs and an 18% builder margin. It is the most a builder could pay for the land.</div>
+    </div>
+  </section>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Parca. Not affiliated with Parca. Parcels, zoning codes, prices and reviewers are invented.</footer>
+
+<script>
+const PARCELS = [
+  {id:'hc', name:'Hollis Creek', apn:'APN 07-114', W:1400, D:900, market:1.00, sewerMi:0.3,
+   zoning:{code:'R-2', minW:50, minD:110, maxDU:4.0},
+   constraints:[
+     {type:'wetland', shape:'ellipse', cx:980, cy:560, rx:190, ry:130, label:'Wetland W-1'},
+     {type:'easement', shape:'rect', x:0, y:300, w:1400, h:30, label:'30 ft gas easement'}]},
+  {id:'rs', name:'Ridgeway South', apn:'APN 12-031', W:1800, D:700, market:0.92, sewerMi:0.8,
+   zoning:{code:'R-3', minW:40, minD:100, maxDU:6.0},
+   constraints:[
+     {type:'slope', shape:'rect', x:1350, y:0, w:450, h:380, label:'Slopes over 15%'},
+     {type:'wetland', shape:'ellipse', cx:600, cy:640, rx:150, ry:80, label:'Wetland W-2'}]},
+  {id:'om', name:'Old Mill Tract', apn:'APN 03-209', W:1100, D:1100, market:1.12, sewerMi:0.1,
+   zoning:{code:'R-1', minW:60, minD:120, maxDU:3.0},
+   constraints:[
+     {type:'flood', shape:'rect', x:0, y:930, w:1100, h:170, label:'Floodplain (Zone AE)'},
+     {type:'wetland', shape:'ellipse', cx:260, cy:420, rx:110, ry:90, label:'Wetland W-3'}]}
+];
+const PRODUCTS = [
+  {k:'th', name:'Townhome, 24 ft', f:24, asp:385000, sf:1850},
+  {k:'40', name:'Single-family, 40 ft', f:40, asp:465000, sf:2200},
+  {k:'50', name:'Single-family, 50 ft', f:50, asp:540000, sf:2600},
+  {k:'60', name:'Single-family, 60 ft', f:60, asp:615000, sf:3000}
+];
+const COST = {perSf:120, lotSite:42000, roadFt:620, crossFt:2400, sewerFt:180, soft:0.06, margin:0.18};
+const TYPE = {wetland:'Wetland', slope:'Steep slope', flood:'Floodplain', easement:'Easement'};
+const COLOR = {wetland:'var(--wet)', slope:'var(--slope)', flood:'var(--flood)', easement:'var(--ease)'};
+
+const S = {p:PARCELS[0], prod:PRODUCTS[2], depth:115, row:50, buf:30, cap:true, ver:1, checked:new Set(), approved:null};
+const $ = id => document.getElementById(id);
+const fmt$ = n => (n<0?'-':'') + '$' + Math.abs(Math.round(n)).toLocaleString();
+const fmtK = n => (n<0?'-':'') + '$' + (Math.abs(n)>=1e6 ? (Math.abs(n)/1e6).toFixed(2)+'M' : Math.round(Math.abs(n)/1e3)+'k');
+
+// ---------- geometry ----------
+function inside(px, py, c){
+  if (c.shape === 'ellipse') return ((px-c.cx)/c.rx)**2 + ((py-c.cy)/c.ry)**2 <= 1;
+  return px >= c.x && px <= c.x+c.w && py >= c.y && py <= c.y+c.h;
+}
+function overlaps(r, c){
+  if (c.shape === 'rect') return r.x < c.x+c.w && r.x+r.w > c.x && r.y < c.y+c.h && r.y+r.h > c.y;
+  for (let i=0;i<=4;i++) for (let j=0;j<=4;j++)       // sample a 5x5 grid of the lot
+    if (inside(r.x + r.w*i/4, r.y + r.h*j/4, c)) return true;
+  return false;
+}
+
+// ---------- the core: zoning + constraints -> concept lot plan ----------
+function layout(p, prod, depth, row, buf, capOn){
+  const x0=buf, y0=buf, x1=p.W-buf, y1=p.D-buf;
+  const roads = [{x:x0, y:y0, w:row, h:y1-y0, dir:'v'}];          // collector spine on the west edge
+  const band = 2*depth + row;                                      // lots | street | lots
+  const nBands = Math.max(0, Math.floor((y1-y0)/band));
+  const lx0 = x0 + row, nPer = Math.max(0, Math.floor((x1-lx0)/prod.f));
+  const lots = []; let id = 1;
+  for (let b=0; b<nBands; b++){
+    const by = y0 + b*band;
+    roads.push({x:lx0, y:by+depth, w:nPer*prod.f, h:row, dir:'h'});
+    for (const ry of [by, by+depth+row]) for (let i=0; i<nPer; i++){
+      const r = {x:lx0+i*prod.f, y:ry, w:prod.f, h:depth};
+      const hit = p.constraints.find(c => overlaps(r, c));
+      lots.push({...r, id:id++, status: hit ? 'lost' : 'ok', hit});
+    }
+  }
+  const acres = p.W*p.D/43560, cap = Math.floor(acres*p.zoning.maxDU);
+  let ok = lots.filter(l => l.status==='ok');
+  let capped = 0;
+  if (capOn && ok.length > cap){                                   // drop the lots farthest from the spine
+    ok.sort((a,b) => (b.x-a.x) || (b.y-a.y)).slice(0, ok.length-cap).forEach(l => {l.status='capped'; capped++;});
+  }
+  // street length, and how much of it runs through wetland or floodplain
+  let roadFt = 0, crossFt = 0; const crossBy = {};
+  for (const r of roads){
+    const len = r.dir==='v' ? r.h : r.w; roadFt += len;
+    for (let s=5; s<len; s+=10){
+      const px = r.dir==='v' ? r.x+r.w/2 : r.x+s, py = r.dir==='v' ? r.y+s : r.y+r.h/2;
+      const c = p.constraints.find(c => (c.type==='wetland'||c.type==='flood') && inside(px,py,c));
+      if (c){ crossFt += 10; crossBy[c.label] = (crossBy[c.label]||0) + 10; }
+    }
+  }
+  const kept = lots.filter(l => l.status==='ok').length;
+  const lostBy = {};
+  lots.filter(l => l.status==='lost').forEach(l => { lostBy[l.hit.label] = (lostBy[l.hit.label]||0) + 1; });
+  return {lots, roads, kept, capped, cap, acres, band, roadFt, crossFt, crossBy, lostBy, nBands,
+          leftover: (y1-y0) - nBands*band, density: kept/acres, x0, y0, x1, y1};
+}
+
+function proforma(p, prod, L){
+  const n = L.kept, asp = prod.asp*p.market, rev = n*asp;
+  const vert = n*prod.sf*COST.perSf;
+  const site = n*COST.lotSite + L.roadFt*COST.roadFt + L.crossFt*COST.crossFt + p.sewerMi*5280*COST.sewerFt;
+  const soft = COST.soft*(vert+site), margin = COST.margin*rev;
+  const rlv = rev - vert - site - soft - margin;
+  return {asp, rev, vert, site, soft, margin, rlv, perAc: rlv/L.acres, perLot: n ? rlv/n : 0};
+}
+
+function findings(p, prod, depth, L, F){
+  const out = [], z = p.zoning;
+  if (prod.f < z.minW) out.push({sev:'high', t:'Frontage below zoning minimum',
+    d:`${prod.name} lots are ${prod.f} ft wide; ${z.code} requires ${z.minW} ft. Not by-right: needs a rezoning or PUD.`});
+  if (depth < z.minD) out.push({sev:'high', t:'Lot depth below zoning minimum',
+    d:`${depth} ft drawn vs ${z.minD} ft required in ${z.code}.`});
+  if (prod.f >= z.minW && depth >= z.minD) out.push({sev:'info', t:'Lot dimensions comply',
+    d:`${prod.f} x ${depth} ft meets ${z.code} minimums (${z.minW} x ${z.minD} ft).`});
+  for (const [label, n] of Object.entries(L.lostBy)){
+    const c = p.constraints.find(c => c.label===label);
+    const next = {wetland:'Order a wetland delineation before committing to this layout.',
+                  slope:'Get a grading study; retaining walls may recover some lots.',
+                  flood:'Lots must stay out of the floodplain; check the effective flood map.',
+                  easement:'Confirm with the easement holder whether lots can back onto it.'}[c.type];
+    out.push({sev: n>=6 ? 'high' : 'med', t:`${TYPE[c.type]} removes ${n} homesite${n>1?'s':''}`, d:`${label}. ${next}`});
+  }
+  for (const [label, ft] of Object.entries(L.crossBy))
+    out.push({sev:'high', t:`Street crosses ${label}`, d:`About ${ft} ft of street runs through ${label}. Expect a crossing permit and roughly ${fmtK(ft*COST.crossFt)} in extra site work.`});
+  if (L.capped) out.push({sev:'med', t:'Density cap is binding',
+    d:`Geometry fits ${L.kept+L.capped} homes but ${z.code} allows ${L.cap} (${z.maxDU} per acre). ${L.capped} lots cut; a larger product may earn more per acre.`});
+  else if (L.kept > L.cap) out.push({sev:'high', t:'Exceeds zoning density cap',
+    d:`${L.kept} homes vs ${L.cap} allowed by ${z.code}. Not by-right: needs a density bonus or rezoning.`});
+  else out.push({sev:'info', t:'Density headroom', d:`${L.density.toFixed(2)} homes per acre vs ${z.maxDU} allowed: room for ${Math.max(0,L.cap-L.kept)} more under the cap.`});
+  if (L.leftover > 40) out.push({sev:'info', t:`${Math.round(L.leftover)} ft strip left over at the south edge`,
+    d:`Too shallow for another street band (${L.band} ft). Good spot for stormwater or open space, or shave lot depth to fit a band.`});
+  if (p.sewerMi > 0.5) out.push({sev:'med', t:'Off-site sewer extension', d:`Nearest main is ${p.sewerMi} mi away, about ${fmtK(p.sewerMi*5280*COST.sewerFt)} in off-site cost.`});
+  if (F.rlv < 0) out.push({sev:'high', t:'Program does not pencil', d:`Residual land value is ${fmtK(F.rlv)}. At this layout a builder could not pay anything for the land.`});
+  return out;
+}
+
+// ---------- rendering ----------
+function drawPlan(p, L){
+  const pad = 30, svg = $('site');
+  svg.setAttribute('viewBox', `${-pad} ${-pad} ${p.W+2*pad} ${p.D+2*pad}`);
+  const ns = 'vector-effect="non-scaling-stroke"';
+  let h = `<rect x="0" y="0" width="${p.W}" height="${p.D}" fill="#fbfaf5" stroke="#1c2228" stroke-width="2" ${ns}/>`;
+  h += `<rect x="${L.x0}" y="${L.y0}" width="${L.x1-L.x0}" height="${L.y1-L.y0}" fill="none" stroke="#9aa2aa" stroke-dasharray="6 5" ${ns}/>`;
+  for (const c of p.constraints){
+    const st = `fill="${COLOR[c.type]}" fill-opacity=".28" stroke="${COLOR[c.type]}" ${ns}`;
+    h += c.shape==='ellipse' ? `<ellipse cx="${c.cx}" cy="${c.cy}" rx="${c.rx}" ry="${c.ry}" ${st}/>`
+                             : `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" ${st}/>`;
+  }
+  for (const r of L.roads) h += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="var(--road)"/>`;
+  for (const l of L.lots){
+    const st = l.status==='ok' ? 'fill="var(--lot)" stroke="var(--lotk)"'
+             : l.status==='lost' ? 'fill="#f2d2cc" fill-opacity=".85" stroke="var(--bad)"'
+             : 'fill="#e4e4e4" stroke="#888" stroke-dasharray="3 2"';
+    h += `<rect data-id="${l.id}" x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}" ${st} stroke-width=".7" ${ns}/>`;
+  }
+  for (const c of p.constraints){
+    const [tx, ty] = c.shape==='ellipse' ? [c.cx, c.cy] : [c.x+c.w/2, c.y+c.h/2];
+    h += `<text x="${tx}" y="${ty}" text-anchor="middle" font-size="${p.W/60}" font-family="ui-monospace,Menlo,monospace" fill="#1c2228" opacity=".75" pointer-events="none">${c.label}</text>`;
+  }
+  h += `<text x="${p.W/2}" y="${-10}" text-anchor="middle" font-size="${p.W/70}" font-family="ui-monospace,Menlo,monospace" fill="#6a7077">${p.W} ft</text>`;
+  h += `<text x="${-10}" y="${p.D/2}" text-anchor="middle" font-size="${p.W/70}" font-family="ui-monospace,Menlo,monospace" fill="#6a7077" transform="rotate(-90 ${-10} ${p.D/2})">${p.D} ft</text>`;
+  svg.innerHTML = h;
+}
+
+function drawSens(){
+  const p = S.p, depths = [];
+  for (let d=Math.max(80, p.zoning.minD-10); d<=p.zoning.minD+55; d+=5) depths.push(d);
+  const ys = depths.map(d => layout(p, S.prod, d, S.row, S.buf, S.cap).kept);
+  const mx = Math.max(1, ...ys);
+  $('sens').innerHTML = depths.map((d,i) =>
+    `<div class="${d===S.depth?'cur':''}" data-d="${d}" style="height:${Math.max(3, ys[i]/mx*100)}%" title="${d} ft: ${ys[i]} homes"><span>${ys[i]}</span></div>`).join('');
+  $('sensx').innerHTML = `<span>${depths[0]} ft</span><span>lot depth</span><span>${depths[depths.length-1]} ft</span>`;
+}
+
+let L, F, FIND;
+function render(){
+  const p = S.p;
+  L = layout(p, S.prod, S.depth, S.row, S.buf, S.cap);
+  F = proforma(p, S.prod, L);
+  FIND = findings(p, S.prod, S.depth, L, F);
+  $('vDepth').textContent = S.depth + ' ft'; $('vRow').textContent = S.row + ' ft'; $('vBuf').textContent = S.buf + ' ft';
+  $('planTitle').textContent = `${p.name}, ${L.acres.toFixed(1)} ac`;
+  const z = p.zoning;
+  $('zon').innerHTML = `District <b>${z.code}</b><br>Min lot <b>${z.minW} x ${z.minD} ft</b><br>Max density <b>${z.maxDU} homes/ac</b> (cap ${L.cap})<br>Sewer main <b>${p.sewerMi} mi</b>`;
+  drawPlan(p, L); drawSens();
+  $('tLots').textContent = L.kept;
+  $('tDen').textContent = L.density.toFixed(2) + '/ac';
+  $('tRoad').textContent = Math.round(L.roadFt).toLocaleString() + ' ft';
+  const rl = $('tRlv'); rl.textContent = fmtK(F.rlv); rl.className = F.rlv < 0 ? 'neg' : '';
+  const lost = Object.values(L.lostBy).reduce((a,b)=>a+b, 0);
+  $('memo').textContent = `${p.name} (${p.apn}, ${L.acres.toFixed(1)} ac, ${z.code}) supports ${L.kept} ${S.prod.name.toLowerCase()} homesites at ${S.prod.f} x ${S.depth} ft in ${L.nBands} street band${L.nBands===1?'':'s'}. `
+    + `${lost} lots are lost to site constraints${L.capped ? ` and ${L.capped} to the density cap` : ''}. `
+    + (F.rlv >= 0 ? `Estimated land residual is ${fmtK(F.rlv)} (${fmtK(F.perAc)} per acre, ${fmtK(F.perLot)} per lot).` : `The program does not support a positive land value.`);
+  $('ver').textContent = 'v' + S.ver;
+  const pill = $('pill');
+  if (S.approved){ pill.textContent = 'DELIVERED'; pill.className = 'pill done'; }
+  else { pill.textContent = 'DRAFT'; pill.className = 'pill draft'; }
+  $('finds').innerHTML = FIND.map((f,i) => `<label class="f"><input type="checkbox" data-i="${i}" ${S.checked.has(f.t)||S.approved?'checked':''} ${S.approved?'disabled':''}>
+    <span><b>${f.t}<span class="sev ${f.sev}">${f.sev.toUpperCase()}</span></b><p>${f.d}</p></span></label>`).join('');
+  updateApprove();
+  const rows = [['Homes', L.kept], ['Avg sale price', fmt$(F.asp)], ['Revenue', fmt$(F.rev)], ['Vertical build', '-'+fmt$(F.vert)],
+    ['Site work, streets, sewer', '-'+fmt$(F.site)], ['Soft costs (6%)', '-'+fmt$(F.soft)], ['Builder margin (18%)', '-'+fmt$(F.margin)]];
+  $('pf').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')
+    + `<tr class="tot"><td>Residual land value</td><td class="${F.rlv<0?'neg':''}">${fmt$(F.rlv)}</td></tr>`
+    + `<tr><td>per acre / per lot</td><td>${fmtK(F.perAc)} / ${fmtK(F.perLot)}</td></tr>`;
+}
+
+function updateApprove(){
+  const all = FIND.every(f => S.checked.has(f.t));
+  const b = $('approve');
+  b.disabled = !!S.approved || !all;
+  b.textContent = S.approved ? 'Delivered' : `Reviewer: approve and deliver (${FIND.filter(f=>S.checked.has(f.t)).length}/${FIND.length} checked)`;
+  $('revNote').textContent = S.approved
+    ? `Approved by M. Reyes (sample reviewer) at ${S.approved}. Change any input and it becomes a new draft.`
+    : 'Every finding must be checked off by a human reviewer before the draft can go out.';
+}
+
+function changed(){ S.ver++; S.checked.clear(); S.approved = null; render(); }
+
+// ---------- wiring ----------
+$('parcels').innerHTML = PARCELS.map(p => `<button class="parcel" data-id="${p.id}"><b>${p.name}</b><small>${p.apn} · ${(p.W*p.D/43560).toFixed(1)} ac · ${p.zoning.code} · synthetic</small></button>`).join('');
+$('parcels').addEventListener('click', e => {
+  const b = e.target.closest('.parcel'); if (!b) return;
+  S.p = PARCELS.find(p => p.id === b.dataset.id);
+  S.depth = Math.max(S.p.zoning.minD, 100) + 5;
+  const fit = PRODUCTS.find(x => x.f >= S.p.zoning.minW); S.prod = fit; $('prod').value = fit.k;
+  $('depth').value = S.depth;
+  document.querySelectorAll('.parcel').forEach(x => x.classList.toggle('on', x === b));
+  changed();
+});
+$('prod').innerHTML = PRODUCTS.map(x => `<option value="${x.k}">${x.name} · ${fmtK(x.asp)} base</option>`).join('');
+$('prod').value = S.prod.k;
+$('prod').onchange = e => { S.prod = PRODUCTS.find(x => x.k === e.target.value); changed(); };
+for (const k of ['depth','row','buf']){ $(k).value = S[k]; $(k).oninput = e => { S[k] = +e.target.value; changed(); }; }
+$('cap').onchange = e => { S.cap = e.target.checked; changed(); };
+$('sens').addEventListener('click', e => {
+  const d = e.target.closest('[data-d]'); if (!d) return;
+  S.depth = +d.dataset.d; $('depth').value = S.depth; changed();
+});
+$('finds').addEventListener('change', e => {
+  const f = FIND[+e.target.dataset.i]; if (!f) return;
+  e.target.checked ? S.checked.add(f.t) : S.checked.delete(f.t);
+  updateApprove();
+});
+$('approve').onclick = () => { S.approved = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); render(); };
+
+const tip = $('tip'), svg = $('site');
+svg.addEventListener('mousemove', e => {
+  const id = e.target.dataset && e.target.dataset.id;
+  if (!id){ tip.style.opacity = 0; return; }
+  const l = L.lots[id-1];
+  const why = l.status==='ok' ? 'buildable' : l.status==='lost' ? 'lost: ' + l.hit.label : 'cut by density cap';
+  tip.textContent = `Lot ${l.id} · ${l.w} x ${l.h} ft · ${(l.w*l.h).toLocaleString()} sf · ${why}`;
+  const box = svg.parentElement.getBoundingClientRect();
+  tip.style.left = (e.clientX - box.left + 12) + 'px'; tip.style.top = (e.clientY - box.top + 12) + 'px';
+  tip.style.opacity = 1;
+});
+svg.addEventListener('mouseleave', () => tip.style.opacity = 0);
+
+document.querySelector('.parcel').classList.add('on');
+render();
+</script>
+</body>
+</html>

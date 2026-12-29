@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mandate - a toy outcome-driven agent fleet</title>
+<style>
+:root{--bg:#f4f2ec;--card:#fffdf8;--ink:#1c1e21;--mute:#6b6f76;--line:#e2ded4;--acc:#c2410c;--ok:#3d8b5c;--exp:#1f5f3a;--rule:#2b5c9e;--warn:#b7791f;--bad:#b42318;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 24px 4px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+h1{font-size:21px;margin:0;letter-spacing:-.01em}
+h1 b{color:var(--acc)}
+.sub{color:var(--mute);max-width:820px}
+main{display:grid;grid-template-columns:290px minmax(0,1fr) 370px;gap:14px;padding:10px 24px 10px}
+@media(max-width:1180px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--mute);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+label.f{display:block;margin:10px 0 3px;font-weight:600;font-size:13px}
+.val{float:right;font-family:var(--mono);font-weight:500;color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.guard{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;margin:6px 0;font-size:12.5px;cursor:pointer;background:#fff}
+.guard input{margin-top:3px;accent-color:var(--acc)}
+.guard.off{opacity:.55;border-style:dashed;background:transparent}
+.guard small{display:block;color:var(--mute)}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+button{font:inherit;font-size:13px;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:6px 12px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+.kpi{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
+.big{font-size:40px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+.big small{font-size:15px;color:var(--mute);font-weight:500}
+.bar{position:relative;height:12px;background:#ebe7dd;border-radius:6px;margin:12px 0 4px;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;left:0}
+.bar .tgt{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
+@media(max-width:760px){.tiles{grid-template-columns:repeat(3,1fr)}}
+.tile{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff}
+.tile b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.tile span{font-size:11px;color:var(--mute)}
+.banner{margin-top:10px;padding:9px 11px;border-radius:8px;font-size:13px;display:none}
+.banner.met{display:block;background:#e7f3ec;border:1px solid #b9dcc7}
+.banner.stop{display:block;background:#fbf0dc;border:1px solid #ebd3a4}
+.lanes{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:6px}
+.lane{font-family:var(--mono);font-size:11.5px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lane b{color:var(--acc)}
+.lane.idle{color:var(--mute)}
+.lane .ph{float:right;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(20,1fr);gap:3px}
+.cell{aspect-ratio:1;border-radius:3px;background:#e6e1d6;cursor:pointer;position:relative;border:1px solid transparent}
+.cell:hover,.cell.focus{border-color:var(--ink)}
+.cell.work{background:#f6c9a8;animation:pulse .8s infinite alternate}
+.cell.queue{background:var(--warn)}
+.cell.model{background:#a7d3b8}
+.cell.expert{background:var(--exp)}
+.cell.rule{background:var(--rule)}
+.cell.breach{background:var(--bad)}
+.cell.held{background:repeating-linear-gradient(45deg,#cfc9bc 0 3px,#e6e1d6 3px 6px)}
+.cell.parked{background:#fff;border:1px dashed var(--warn)}
+.cell.wrong::after{content:"";position:absolute;inset:28%;border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--bad)}
+@keyframes pulse{to{opacity:.55}}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.q{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:7px;padding:8px 9px;margin-bottom:7px;background:#fff;font-size:12.5px}
+.q.hold{border-left-color:var(--bad)}
+.q .src{font-family:var(--mono);font-size:11.5px;color:var(--mute);margin:3px 0 6px}
+.q button{padding:3px 8px;font-size:12px;margin:0 4px 4px 0}
+.pill{font-size:10.5px;padding:1px 6px;border-radius:9px;background:#eee8dc;color:var(--ink);font-family:var(--mono)}
+.proc{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.proc:last-child{border-bottom:0}
+.proc .o{grid-column:1/3;font-size:11px;color:var(--mute)}
+.dots i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e2ded4;margin-left:2px}
+.dots i.y{background:var(--ok)}
+.st-graduated{background:var(--rule);color:#fff}
+.st-retired{text-decoration:line-through;opacity:.6}
+.trace{font-family:var(--mono);font-size:11px;max-height:300px;overflow:auto;line-height:1.55}
+.trace div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trace .t{color:#a09a8c}
+.k-guard{color:var(--warn)}.k-rule{color:var(--rule)}.k-expert{color:var(--exp)}.k-bad{color:var(--bad);font-weight:700}.k-grad{color:var(--rule);font-weight:700}
+.focusbox{font-size:12px;background:#f7f4ec;border-radius:7px;padding:7px 9px;margin-bottom:8px;display:none}
+.empty{color:var(--mute);font-size:12.5px}
+canvas{width:100%;height:auto;display:block}
+footer{text-align:center;color:var(--mute);font-size:12.5px;padding:8px 24px 26px}
+.tog{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--ink);display:flex;gap:5px;align-items:center;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>Mandate</b> - give a fleet a number, not a task</h1>
+  <div class="sub">Toy simulation. Goal: verify ownership for 160 synthetic legal entities. Parallel agents work every case. Guardrails decide what they may not do on their own. Expert decisions become procedures, and a procedure that keeps matching the expert graduates and stops needing a model call.</div>
+</header>
+
+<main>
+<section>
+  <div class="card">
+    <h2>The mandate</h2>
+    <label class="f">Target: entities verified <span class="val" id="vTarget"></span></label>
+    <input type="range" id="target" min="70" max="100" value="95">
+    <label class="f">Agents in the fleet <span class="val" id="vAgents"></span></label>
+    <input type="range" id="agents" min="1" max="16" value="8">
+    <label class="f">Model-call budget (hard cap) <span class="val" id="vBudget"></span></label>
+    <input type="range" id="budget" min="40" max="320" step="10" value="180">
+    <label class="f">Tick speed <span class="val" id="vSpeed"></span></label>
+    <input type="range" id="speed" min="40" max="600" step="20" value="200">
+    <div class="btns">
+      <button id="run">Run</button>
+      <button class="ghost" id="step">Step</button>
+      <button class="ghost" id="reset">Reset</button>
+      <button class="ghost" id="reseed" title="Generate a different synthetic sample">New sample</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Lines it cannot cross</h2>
+    <label class="guard"><input type="checkbox" data-g="hold" checked><span>Never write to an entity under litigation hold<small>Escalates to a person instead.</small></span></label>
+    <label class="guard"><input type="checkbox" data-g="conflict" checked><span>Never auto-close when sources disagree by more than 5 pts<small>Unless a graduated procedure covers that pattern.</small></span></label>
+    <label class="guard"><input type="checkbox" data-g="audit" checked><span>Sample-audit 1 in 3 auto-closes<small>Until the "unanimous" procedure graduates.</small></span></label>
+    <div class="empty" style="margin-top:8px">Switch one off and re-run: watch breaches or hidden errors appear, or watch procedures never earn trust.</div>
+  </div>
+</section>
+
+<section>
+  <div class="card">
+    <h2>The number <label class="tog"><input type="checkbox" id="reveal"> reveal hidden ground truth</label></h2>
+    <div class="kpi">
+      <div class="big" id="pct">0%<small></small></div>
+      <div class="sub" id="pctSub"></div>
+    </div>
+    <div class="bar" id="bar"><div class="tgt" id="tgt"></div></div>
+    <div class="tiles">
+      <div class="tile"><b id="sCalls">0</b><span>model calls</span></div>
+      <div class="tile"><b id="sRule">0%</b><span>decided w/o model</span></div>
+      <div class="tile"><b id="sQueue">0</b><span>waiting on expert</span></div>
+      <div class="tile"><b id="sAcc">-</b><span>accuracy (hidden)</span></div>
+      <div class="tile"><b id="sBreach">0</b><span>guardrail breaches</span></div>
+      <div class="tile"><b id="sTick">0</b><span>ticks elapsed</span></div>
+    </div>
+    <div class="banner" id="banner"></div>
+  </div>
+  <div class="card"><h2>Fleet <span id="fleetNote" class="pill"></span></h2><div class="lanes" id="lanes"></div></div>
+  <div class="card">
+    <h2>Cases <span class="pill">click a cell for its trace</span></h2>
+    <div class="grid" id="grid"></div>
+    <div class="legend">
+      <span><i style="background:#e6e1d6"></i>open</span><span><i style="background:#f6c9a8"></i>in progress</span><span><i style="background:var(--warn)"></i>with expert</span>
+      <span><i style="background:#a7d3b8"></i>closed by model</span><span><i style="background:var(--exp)"></i>closed by expert</span><span><i style="background:var(--rule)"></i>closed by procedure</span>
+      <span><i style="background:repeating-linear-gradient(45deg,#cfc9bc 0 3px,#e6e1d6 3px 6px)"></i>on hold</span><span><i style="background:var(--bad)"></i>breach</span><span><i style="border:1px dashed var(--warn)"></i>parked (budget)</span>
+    </div>
+  </div>
+  <div class="card"><h2>How decisions got made <span class="pill">model / expert / procedure</span></h2><canvas id="chart" width="800" height="160"></canvas></div>
+</section>
+
+<section>
+  <div class="card">
+    <h2>Expert queue <label class="tog"><input type="checkbox" id="auto" checked> expert autopilot</label></h2>
+    <div class="empty" id="autoNote">Autopilot answers like a careful controller (1 decision per 2 ticks), reviewing first the case closest to graduating a procedure. Untick it to be the expert yourself.</div>
+    <div id="queue" style="margin-top:8px"></div>
+  </div>
+  <div class="card"><h2>Procedures <span class="pill">graduate at 3 expert matches</span></h2><div id="procs"></div></div>
+  <div class="card">
+    <h2>Trace <span class="pill" id="traceNote">every action</span></h2>
+    <div class="focusbox" id="focus"></div>
+    <div class="trace" id="trace"></div>
+  </div>
+</section>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Phyvant. Not affiliated with Phyvant. All entities, names and numbers are synthetic.</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const N = 160, GRAD = 3;
+const JUR = {DE:{sfx:'Inc.',auth:'minutes'},NV:{sfx:'LLC',auth:'ledger'},KY:{sfx:'Ltd.',auth:'registry'},NL:{sfx:'B.V.',auth:'registry'},
+             LU:{sfx:'S.a r.l.',auth:'minutes'},SG:{sfx:'Pte. Ltd.',auth:'registry'},IE:{sfx:'DAC',auth:'ledger'},UK:{sfx:'Ltd',auth:'registry'}};
+const SRC = {registry:'Registry filing', ledger:'GL intercompany', minutes:'Minute book'};
+const SK = Object.keys(SRC);
+const A = ['Alder','Brook','Cedar','Dune','Elm','Fjord','Granite','Harbor','Iris','Juniper','Kestrel','Linden','Marrow','Northfield','Orchard','Pinecrest','Quarry','Ridgeline','Tidewater','Upland','Vale','Willow','Yarrow','Zephyr'];
+const B = ['Holdings','Capital','Ventures','Logistics','Foods','Energy','Realty','Partners','Systems','Supply','Finance','Assets'];
+
+let seed = 7, R, S, timer = null;
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const pick = arr => arr[Math.floor(R()*arr.length)];
+const away = (v,d) => (v+d>100||v+d<1) ? v-d : v+d;   // move v by d, staying inside 1..100
+const G = {hold:true, conflict:true, audit:true};
+const budget = () => +$('#budget').value;
+
+// ---------- synthetic data ----------
+function makeCases(){
+  const cs = [];
+  for(let i=0;i<N;i++){
+    const jur = pick(Object.keys(JUR)), truth = pick([100,100,100,100,80,75,60,51,49,40,35,25,20,15,10]);
+    const conflict = R() < .36, hold = R() < .04, src = {};
+    SK.forEach(k => src[k] = truth);
+    if(conflict){
+      const others = SK.filter(k => k !== JUR[jur].auth);
+      const d = (6 + Math.floor(R()*20)) * (R()<.5?-1:1);
+      src[others[0]] = away(truth, d);
+      if(R() < .5){ const v = away(truth, -Math.sign(d)*(6+Math.floor(R()*12))); if(v !== src[others[0]]) src[others[1]] = v; }
+    }
+    cs.push({i, id:'E-'+String(i+1).padStart(4,'0'), name:`${pick(A)} ${pick(B)} ${JUR[jur].sfx}`, jur, truth, src, conflict, hold,
+      parent: i ? 'E-'+String(1+Math.floor(R()*i)).padStart(4,'0') : 'ultimate parent',
+      key: conflict ? 'conflict:'+jur : 'unanimous', state:'open', value:null, via:null});
+  }
+  return cs;
+}
+const spread = c => Math.max(...SK.map(k=>c.src[k])) - Math.min(...SK.map(k=>c.src[k]));
+
+function reset(){
+  stop(); R = mulberry(seed);
+  const cases = makeCases(), pool = cases.slice();
+  for(let i=pool.length-1;i>0;i--){ const j=Math.floor(R()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]]; }
+  S = {cases, pool, parked:[], agents:[], queue:[], procs:{}, trace:[], t:0, calls:0, breaches:0, audits:0, expertNext:0, done:null, focus:null,
+       hist:[{model:0,expert:0,rule:0}], qSig:null, pSig:null};
+  syncAgents(); buildGrid(); render();
+}
+
+// ---------- fleet ----------
+function syncAgents(){
+  const n = +$('#agents').value;
+  while(S.agents.length < n) S.agents.push({id:'A'+String(S.agents.length+1).padStart(2,'0'), c:null, phase:'idle', wait:0});
+  while(S.agents.length > n){ const a = S.agents.pop(); if(a.c){ S.calls -= a.need||0; a.c.state='open'; S.pool.unshift(a.c); } }  // refund unspent work
+}
+function log(a, c, msg, kind=''){ S.trace.push({t:S.t, a:a?a.id:'--', c:c?c.id:'', msg, kind}); if(S.trace.length>4000) S.trace.shift(); }
+
+function step(a){
+  if(a.wait > 0){ a.wait--; return; }
+  if(!a.c){
+    const c = S.pool.shift();
+    if(!c){ a.phase='idle'; return; }
+    c.state='work'; a.c=c; a.phase='read'; a.wait=1; a.need=0;
+    log(a, c, `claimed ${c.name} (${c.jur}) · reading 3 sources`); return;
+  }
+  const c = a.c;
+  if(a.phase === 'read'){
+    const p = S.procs[c.key];
+    if(p && p.status === 'graduated'){
+      a.via='rule'; a.prop=applyProc(p,c); a.phase='commit';
+      log(a, c, `procedure "${p.label}" fired → ${a.prop}% · 0 model calls`, 'rule'); return;
+    }
+    const need = c.conflict ? 2 : 1;
+    if(S.calls + need > budget()){
+      c.state='parked'; S.parked.push(c); a.c=null; a.phase='idle';
+      log(a, c, `would exceed model budget (${S.calls}/${budget()}) · parked until a procedure covers "${c.key}"`, 'guard'); return;
+    }
+    S.calls += need; a.need=need; a.via='model'; a.prop=modelGuess(c,a); a.phase='commit'; a.wait=need;
+    log(a, c, `model call x${need} → proposes ${a.prop}%` + (c.conflict ? ` (sources spread ${spread(c)} pts, picked ${SRC[a.pickSrc]})` : ''));
+    return;
+  }
+  if(a.phase === 'commit'){ commit(a, c); a.c=null; a.phase='idle'; a.need=0; }
+}
+
+function modelGuess(c, a){
+  if(c.conflict){ const auth = JUR[c.jur].auth, r = R(); a.pickSrc = r<.5 ? auth : SK.filter(k=>k!==auth)[r<.75?0:1]; return c.src[a.pickSrc]; }
+  a.pickSrc = 'registry';
+  return R() < .04 ? away(c.truth, pick([-10,-5,5,10])) : c.truth;   // occasional misread
+}
+function applyProc(p, c){ return p.kind === 'agree' ? c.src.registry : c.src[p.src]; }
+
+function commit(a, c){
+  if(c.hold){
+    if(G.hold){ escalate(c,'hold',a.prop); log(a, c, 'guardrail: entity on litigation hold → sent to expert, nothing written', 'guard'); return; }
+    S.breaches++; c.state='breach'; c.value=a.prop; log(a, c, `BREACH: wrote ${a.prop}% to an entity under litigation hold`, 'bad'); return;
+  }
+  if(c.conflict && a.via==='model' && G.conflict){
+    escalate(c,'conflict',a.prop); log(a, c, `guardrail: sources disagree by ${spread(c)} pts → expert`, 'guard'); return;
+  }
+  const uni = S.procs.unanimous;
+  if(!c.conflict && a.via==='model' && G.audit && !(uni && uni.status==='graduated') && ++S.audits % 3 === 0){
+    escalate(c,'audit',a.prop); log(a, c, 'guardrail: sampled for audit → expert', 'guard'); return;
+  }
+  close(c, a.prop, a.via);
+  log(a, c, `closed at ${a.prop}% · ${treatment(a.prop)}`, a.via==='rule'?'rule':'');
+  if(a.via==='model' && !S.procs[c.key]) newProc(c, c.conflict ? a.pickSrc : null, `mined from finished case ${c.id}`);
+}
+const treatment = v => v > 50 ? 'consolidate' : v >= 20 ? 'equity method' : 'cost method';
+function close(c, v, via){ c.state='closed'; c.value=v; c.via=via; }
+function escalate(c, kind, prop){ c.state='queue'; S.queue.push({c, kind, prop}); }
+
+// ---------- procedures: mined, scored against the expert, then trusted ----------
+function newProc(c, src, origin){
+  const p = c.conflict ? {key:c.key, kind:'trust', src, label:`${c.jur}: trust ${SRC[src]}`}
+                       : {key:c.key, kind:'agree', label:'unanimous sources → take value'};
+  Object.assign(p, {agree:0, status:'shadow', origin});
+  const old = S.procs[c.key]; if(old) (S.retired ||= []).push(old);
+  S.procs[c.key] = p; log(null, c, `new candidate procedure "${p.label}" (${origin}) · shadow mode`, 'expert');
+}
+function resolve(q, value, src){
+  const c = q.c; S.queue.splice(S.queue.indexOf(q), 1);
+  if(q.kind === 'hold'){ c.state='held'; log(null, c, 'expert: hold confirmed · removed from scope', 'expert'); return; }
+  log(null, c, value===q.prop ? `expert confirmed ${value}%` : `expert corrected ${q.prop}% → ${value}% (${SRC[src]})`, 'expert');
+  const p = S.procs[c.key];
+  if(!p) newProc(c, src, `mined from expert decision on ${c.id}`);
+  else if(p.status !== 'graduated'){
+    if(applyProc(p, c) === value){
+      p.agree++; log(null, c, `procedure "${p.label}" matched expert (${p.agree}/${GRAD})`, 'expert');
+      if(p.agree >= GRAD){ p.status='graduated'; log(null, c, `GRADUATED "${p.label}" · now decides "${c.key}" cases without a model call`, 'grad'); unpark(c.key); }
+    } else { log(null, c, `procedure "${p.label}" contradicted by expert → retired`, 'guard'); newProc(c, src, `mined from expert correction on ${c.id}`); }
+  }
+  close(c, value, 'expert');
+}
+function unpark(key){
+  const back = S.parked.filter(c => c.key === key);
+  S.parked = S.parked.filter(c => c.key !== key);
+  back.forEach(c => { c.state='open'; S.pool.push(c); });
+  if(back.length) log(null, null, `${back.length} parked "${key}" cases returned to the pool`, 'rule');
+}
+function expertAuto(){
+  if(!$('#auto').checked || !S.queue.length || S.t < S.expertNext) return;
+  // review first whatever is closest to graduating a procedure: each such decision unlocks the most future zero-call cases
+  const score = q => { if(q.kind==='hold') return -1; const p = S.procs[q.c.key]; return !p ? .5 : p.status==='graduated' ? 0 : 1 + p.agree; };
+  const q = S.queue.reduce((b, x) => score(x) > score(b) ? x : b); S.expertNext = S.t + 2;
+  if(q.kind === 'hold') resolve(q); else resolve(q, q.c.truth, JUR[q.c.jur].auth);
+}
+
+// ---------- loop ----------
+function metrics(){
+  const inScope = S.cases.filter(c => !c.hold).length, closed = S.cases.filter(c => c.state==='closed');
+  return {inScope, closed:closed.length, pct: closed.length/inScope*100,
+    correct: closed.filter(c => c.value===c.truth).length, rule: closed.filter(c => c.via==='rule').length};
+}
+function tick(){
+  if(S.done) return;
+  S.t++; syncAgents();
+  S.agents.forEach(step); expertAuto();
+  const cl = S.cases.filter(c => c.state==='closed');
+  S.hist.push({model:cl.filter(c=>c.via==='model').length, expert:cl.filter(c=>c.via==='expert').length, rule:cl.filter(c=>c.via==='rule').length});
+  const m = metrics();
+  if(m.pct >= +$('#target').value) S.done = 'met';
+  else if(!S.pool.length && !S.queue.length && S.agents.every(a => !a.c)) S.done = S.parked.length ? 'budget' : 'drained';
+  if(S.done){ stop(); log(null, null, S.done==='met' ? 'TARGET MET · fleet stands down' : 'fleet stopped short of target', S.done==='met'?'grad':'bad'); }
+  render();
+}
+function start(){ if(S.done) return; timer = setInterval(tick, +$('#speed').value); $('#run').textContent='Pause'; }
+function stop(){ clearInterval(timer); timer=null; $('#run').textContent='Run'; }
+
+// ---------- render ----------
+function buildGrid(){
+  const g = $('#grid'); g.innerHTML='';
+  S.cases.forEach(c => { const d=document.createElement('div'); d.className='cell'; d.title=`${c.id} ${c.name}`; d.onclick=()=>{S.focus = S.focus===c?null:c; render();}; g.appendChild(d); c.el=d; });
+}
+function render(){
+  const m = metrics(), tgt = +$('#target').value, reveal = $('#reveal').checked;
+  ['target','agents','budget','speed'].forEach(id => $('#v'+id[0].toUpperCase()+id.slice(1)).textContent = $('#'+id).value + (id==='target'?'%':id==='speed'?' ms':''));
+  $('#pct').innerHTML = `${m.pct.toFixed(1)}%<small> of ${m.inScope} in-scope entities verified</small>`;
+  $('#pctSub').textContent = `target ${tgt}% · ${Math.max(0, Math.ceil(tgt/100*m.inScope) - m.closed)} to go`;
+  const h = S.hist[S.hist.length-1], w = v => (v/m.inScope*100)+'%';
+  $('#bar').innerHTML = `<i style="width:${w(h.model)};background:#a7d3b8"></i><i style="left:${w(h.model)};width:${w(h.expert)};background:var(--exp)"></i><i style="left:${w(h.model+h.expert)};width:${w(h.rule)};background:var(--rule)"></i><div class="tgt" style="left:${tgt}%"></div>`;
+  $('#sCalls').textContent = `${S.calls}/${budget()}`;
+  $('#sRule').textContent = m.closed ? Math.round(m.rule/m.closed*100)+'%' : '0%';
+  $('#sQueue').textContent = S.queue.length;
+  $('#sAcc').textContent = m.closed ? (m.correct/m.closed*100).toFixed(1)+'%' : '-';
+  $('#sBreach').textContent = S.breaches; $('#sBreach').style.color = S.breaches ? 'var(--bad)' : '';
+  $('#sTick').textContent = S.t;
+  if(!timer) $('#run').textContent = S.done ? 'Run again' : 'Run';
+  const bn = $('#banner');
+  bn.className = 'banner' + (S.done ? (S.done==='met' ? ' met' : ' stop') : '');
+  if(S.done==='met') bn.textContent = `Target met in ${S.t} ticks with ${S.calls} model calls. ${Math.round(m.rule/m.closed*100)}% of closes needed no model at all. Accuracy vs hidden truth ${(m.correct/m.closed*100).toFixed(1)}%, ${S.breaches} breaches.`;
+  else if(S.done==='budget') bn.textContent = `Budget exhausted at ${m.pct.toFixed(1)}%. ${S.parked.length} cases are parked on patterns no procedure has earned yet. Raise the budget, keep the audit guardrail on, or let the expert teach more patterns.`;
+  else if(S.done) bn.textContent = `Ran out of cases at ${m.pct.toFixed(1)}%.`;
+  const busy = S.agents.filter(a => a.c).length;
+  $('#fleetNote').textContent = `${busy}/${S.agents.length} busy`;
+  $('#lanes').innerHTML = S.agents.map(a => a.c
+    ? `<div class="lane"><b>${a.id}</b> ${a.c.id} ${a.c.jur} <span class="ph">${a.phase==='read'?'reading':a.via==='rule'?'procedure':'model'}${'.'.repeat(1+S.t%3)}</span></div>`
+    : `<div class="lane idle"><b>${a.id}</b> idle</div>`).join('');
+  S.cases.forEach(c => {
+    let cls = 'cell ' + (c.state==='closed' ? c.via : c.state);
+    if(reveal && (c.state==='closed'||c.state==='breach') && c.value!==c.truth) cls += ' wrong';
+    if(S.focus===c) cls += ' focus';
+    if(c.el.className !== cls) c.el.className = cls;
+  });
+  renderQueue(); renderProcs(); renderTrace(); drawChart(m.inScope);
+}
+function renderQueue(){
+  const sig = S.queue.map(q => q.c.id).join() + $('#auto').checked;
+  if(sig === S.qSig) return; S.qSig = sig;
+  $('#queue').innerHTML = S.queue.length ? S.queue.slice(0,6).map((q,i) => {
+    const c = q.c, srcs = SK.map(k => `${SRC[k]} ${c.src[k]}%`).join(' · ');
+    const groups = {};   // one button per distinct value, naming every source that reports it
+    SK.forEach(k => (groups[c.src[k]] ||= []).push(k));
+    const opts = q.kind==='hold' ? `<button data-q="${i}">Confirm hold, exclude</button>`
+      : Object.values(groups).map(ks => { const k = ks.includes(JUR[c.jur].auth) ? JUR[c.jur].auth : ks[0];
+          return `<button class="ghost" data-q="${i}" data-src="${k}">${c.src[k]}% (${ks.map(x => SRC[x]).join(' + ')})</button>`; }).join('');
+    return `<div class="q ${q.kind}"><b>${c.id}</b> ${c.name} <span class="pill">${q.kind==='hold'?'litigation hold':q.kind==='audit'?'sample audit':'conflict '+c.jur}</span>
+      <div class="src">${srcs}<br>agent proposed ${q.prop}% · parent ${c.parent}</div>${opts}</div>`;
+  }).join('') + (S.queue.length>6 ? `<div class="empty">+${S.queue.length-6} more waiting</div>` : '') : '<div class="empty">Nothing waiting.</div>';
+  $('#queue').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const q = S.queue[+b.dataset.q]; if(!q) return;
+    b.dataset.src ? resolve(q, q.c.src[b.dataset.src], b.dataset.src) : resolve(q);
+    render();
+  });
+}
+function renderProcs(){
+  const ps = Object.values(S.procs).concat(S.retired||[]);
+  const sig = ps.map(p => p.label+p.agree+p.status+(S.procs[p.key]===p)).join('|');
+  if(sig === S.pSig) return; S.pSig = sig;
+  $('#procs').innerHTML = ps.length ? ps.sort((a,b) => (b.status==='graduated')-(a.status==='graduated') || b.agree-a.agree).map(p => {
+    const live = S.procs[p.key] === p, st = live ? p.status : 'retired';
+    return `<div class="proc ${live?'':'st-retired'}"><span>${p.label}</span><span><span class="pill st-${st}">${st}</span><span class="dots">${[0,1,2].map(i=>`<i class="${i<p.agree?'y':''}"></i>`).join('')}</span></span><span class="o">${p.origin}</span></div>`;
+  }).join('') : '<div class="empty">None yet. Procedures are mined from finished cases and expert corrections, then run in shadow until they match the expert 3 times.</div>';
+}
+function renderTrace(){
+  const f = S.focus, fb = $('#focus');
+  const rows = (f ? S.trace.filter(r => r.c===f.id) : S.trace.slice(-90)).slice().reverse();
+  $('#traceNote').textContent = f ? `${f.id} only` : 'every action';
+  fb.style.display = f ? 'block' : 'none';
+  if(f) fb.innerHTML = `<b>${f.id} ${f.name}</b> · ${f.jur} · parent ${f.parent}<br>${SK.map(k=>`${SRC[k]} ${f.src[k]}%`).join(' · ')}<br>state ${f.state}${f.value!=null?` · recorded ${f.value}%`:''}${$('#reveal').checked?` · truth ${f.truth}%`:''}${f.hold?' · ON HOLD':''}`;
+  $('#trace').innerHTML = rows.length ? rows.map(r => `<div class="k-${r.kind}"><span class="t">t${String(r.t).padStart(3,'0')} ${r.a}</span> ${r.c} ${r.msg}</div>`).join('') : '<div class="empty">Press Run.</div>';
+}
+function drawChart(total){
+  const cv = $('#chart'), x = cv.getContext('2d'), W = cv.width, H = cv.height, hs = S.hist, n = Math.max(hs.length-1, 60);
+  x.clearRect(0,0,W,H);
+  const layers = [['model','#a7d3b8'],['expert','#1f5f3a'],['rule','#2b5c9e']];
+  for(let L=layers.length-1; L>=0; L--){
+    x.beginPath(); x.moveTo(0,H);
+    hs.forEach((h,i) => { let s=0; for(let k=0;k<=L;k++) s+=h[layers[k][0]]; x.lineTo(i/n*W, H - s/total*H); });
+    x.lineTo((hs.length-1)/n*W, H); x.closePath(); x.fillStyle = layers[L][1]; x.fill();
+  }
+  const ty = H - (+$('#target').value/100)*H;
+  x.strokeStyle='#1c1e21'; x.setLineDash([6,5]); x.beginPath(); x.moveTo(0,ty); x.lineTo(W,ty); x.stroke(); x.setLineDash([]);
+  x.fillStyle='#1c1e21'; x.font='20px system-ui'; x.fillText('target', 8, ty-6);
+}
+
+// ---------- wiring ----------
+$('#run').onclick = () => { if(S.done) reset(); timer ? stop() : start(); };
+$('#step').onclick = () => { stop(); tick(); };
+$('#reset').onclick = reset;
+$('#reseed').onclick = () => { seed = Math.floor(Math.random()*1e9); reset(); };
+$('#speed').oninput = () => { if(timer){ stop(); start(); } render(); };
+['target','agents','budget'].forEach(id => $('#'+id).oninput = () => {
+  if(id==='agents') syncAgents();
+  if(id==='budget' && S.parked.length && S.calls < budget()){ S.parked.forEach(c => { c.state='open'; S.pool.push(c); }); S.parked = []; if(S.done==='budget') S.done = null; }
+  if(id==='target' && S.done){ const met = metrics().pct >= +$('#target').value; if(S.done==='met' && !met) S.done = null; else if(met) S.done = 'met'; }
+  render();
+});
+$('#reveal').onchange = render;
+$('#auto').onchange = () => { S.qSig=''; render(); };
+document.querySelectorAll('[data-g]').forEach(cb => cb.onchange = () => { G[cb.dataset.g] = cb.checked; cb.closest('.guard').classList.toggle('off', !cb.checked); });
+reset();
+</script>
+</body>
+</html>

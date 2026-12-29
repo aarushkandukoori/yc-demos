@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hushline - a toy on-device dictation pipeline</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#f3efe6,#121416);
+  --panel:light-dark(#fffdf8,#1b1e21);
+  --ink:light-dark(#1d1b16,#e8e4da);
+  --mute:light-dark(#6b665c,#9a958a);
+  --line:light-dark(#ddd6c7,#2c3034);
+  --acc:light-dark(#0e6b5c,#4fd1b5);
+  --accbg:light-dark(#e2f1ec,#16302b);
+  --warn:light-dark(#b45309,#f5b14a);
+  --bad:light-dark(#b42318,#ff8a7a);
+  --badbg:light-dark(#fbe7e4,#3a1f1c);
+  --good:light-dark(#15803d,#6fe39a);
+  --goodbg:light-dark(#e3f5e8,#183322);
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid var(--line)}
+.brand{display:flex;gap:12px;align-items:center}
+.mark{width:34px;height:34px;border-radius:50%;border:2px solid var(--acc);display:grid;place-items:center}
+.mark i{display:block;width:4px;height:14px;background:var(--acc);border-radius:2px;box-shadow:-7px 3px 0 -0px var(--acc),7px 3px 0 0 var(--acc)}
+h1{font-size:18px;margin:0;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:13px;margin:0}
+.egress{font-family:var(--mono);font-size:12px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--good)}
+.egress.hit .dot{background:var(--bad)}
+main{display:grid;grid-template-columns:minmax(260px,1fr) minmax(340px,1.4fr) minmax(300px,1.2fr);gap:16px;padding:16px 24px;align-items:start}
+@media (max-width:1100px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+section+section{margin-top:16px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 10px;font-weight:600}
+ol.steps{margin:0;padding-left:18px;color:var(--mute);font-size:13px}
+ol.steps b{color:var(--ink)}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.seg button,.btn{font:inherit;font-size:13px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;padding:5px 10px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
+.btn:hover,.seg button:hover{border-color:var(--acc)}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--panel);font-weight:600}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#mic{width:100%;padding:12px;font-size:15px;display:flex;justify-content:center;gap:8px;align-items:center}
+#mic.rec{background:var(--bad);border-color:var(--bad)}
+#mic .kbd{font-family:var(--mono);font-size:11px;opacity:.75}
+canvas{width:100%;height:64px;display:block;margin:10px 0 6px;border-radius:6px;background:var(--bg)}
+.meta{font-family:var(--mono);font-size:11px;color:var(--mute)}
+textarea,input[type=text]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px}
+#custom{min-height:70px;font-family:var(--mono);font-size:12px;margin-bottom:10px}
+.stage{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+.stage.off{opacity:.45}
+.stage .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.stage .name{font-weight:600}
+.stage .desc{color:var(--mute);font-size:12px}
+.stage .ms{font-family:var(--mono);font-size:11px;color:var(--mute)}
+.sw{font:inherit;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;background:transparent;color:var(--mute);cursor:pointer}
+.sw[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
+.chips{margin-top:8px;font-family:var(--mono);font-size:12.5px;line-height:1.9}
+.chips span{padding:1px 3px;border-radius:3px}
+.chips .low{border-bottom:2px dotted var(--warn);color:var(--warn)}
+.chips .del{background:var(--badbg);color:var(--bad);text-decoration:line-through}
+.chips .add{background:var(--goodbg);color:var(--good)}
+.chips .wait{color:var(--mute);font-family:system-ui;font-style:italic}
+.notes{font-size:12px;color:var(--mute);margin-top:4px}
+.total{font-family:var(--mono);font-size:12px;color:var(--mute);text-align:right}
+#ed{min-height:190px;font-size:14.5px;line-height:1.6;resize:vertical}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.learn{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px}
+.learn li{padding:6px 8px;border-radius:6px;margin-bottom:4px;border:1px solid var(--line)}
+.learn li.ok{background:var(--goodbg);border-color:transparent}
+.learn code,.dict code{font-family:var(--mono);font-size:12px}
+.dict{width:100%;border-collapse:collapse;font-size:12.5px}
+.dict td,.dict th{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}
+.dict th{color:var(--mute);font-weight:500;font-size:11px}
+.badge{font-size:10.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+.badge.learned{color:var(--acc);border-color:var(--acc)}
+.x{border:0;background:none;color:var(--mute);cursor:pointer;font-size:14px}
+.addf{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:8px}
+.addf input{padding:5px 7px;font-size:12.5px}
+.hint{font-family:var(--mono);font-size:11.5px;color:var(--mute);margin-top:10px;word-break:break-word}
+footer{padding:14px 24px 28px;color:var(--mute);font-size:12.5px;text-align:center;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="mark" aria-hidden="true"><i></i></div>
+    <div><h1>Hushline</h1><p class="sub">Toy on-device dictation: speech-to-text, local cleanup, paste at cursor, learn from your corrections.</p></div></div>
+  <div class="egress" id="egress" role="status" aria-live="polite"><span class="dot"></span><span id="egressTxt">network: 0 requests, 0 B sent</span></div>
+</header>
+
+<main>
+<div>
+  <section>
+    <h2>Try it</h2>
+    <ol class="steps">
+      <li>Pick a clip, press <b>Dictate</b>. Words stream in. <b style="color:var(--warn)">Amber</b> = the recognizer was unsure.</li>
+      <li>Each local stage rewrites the text, then it pastes at your cursor in the editor.</li>
+      <li>Fix a misheard word (try <b>okay four</b> to <b>Okafor</b>), press <b>Learn from my edits</b>, dictate again.</li>
+    </ol>
+  </section>
+  <section>
+    <h2>Microphone (simulated)</h2>
+    <div class="seg" id="clips" role="group" aria-label="Sample clip"></div>
+    <textarea id="custom" hidden aria-label="Type what you would say">um so i think we should uh ship the the beta on friday no wait on monday period scratch that period ship it monday</textarea>
+    <button class="btn primary" id="mic"><span id="micTxt">Dictate</span><span class="kbd">Ctrl + .</span></button>
+    <canvas id="wave" aria-hidden="true"></canvas>
+    <div class="meta" id="frames">16 kHz mono, 20 ms frames: 0 processed, 0 uploaded</div>
+  </section>
+</div>
+
+<div>
+  <section>
+    <h2>Local pipeline (runs in this tab)</h2>
+    <div id="stages"></div>
+    <div class="total" id="total"></div>
+  </section>
+</div>
+
+<div>
+  <section>
+    <h2>Any app: the text lands at your cursor</h2>
+    <textarea id="ed" aria-label="Target editor" placeholder="Click here to place your cursor, then dictate."></textarea>
+    <div class="row"><button class="btn primary" id="learnBtn">Learn from my edits</button><button class="btn" id="clearBtn">Clear</button></div>
+    <ul class="learn" id="learnOut" aria-live="polite"></ul>
+  </section>
+  <section>
+    <h2>Dictionary</h2>
+    <table class="dict"><thead><tr><th>Heard</th><th>Write</th><th>Source</th><th>Hits</th><th></th></tr></thead><tbody id="dictBody"></tbody></table>
+    <form class="addf" id="addForm"><input type="text" id="addFrom" placeholder="heard: pie torch" aria-label="Heard"><input type="text" id="addTo" placeholder="write: PyTorch" aria-label="Write"><button class="btn">Add</button></form>
+    <div class="hint" id="bias"></div>
+  </section>
+</div>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by OpenWhispr. Not affiliated with OpenWhispr. All clips, names and data are synthetic.</footer>
+
+<script>
+"use strict";
+// ---------- Egress monitor: every network API is wrapped, so any attempt is counted and refused ----------
+let egressCount = 0;
+function refuse(){ egressCount++; renderEgress(); throw new Error("Hushline demo: network is disabled"); }
+[[window,"fetch"],[navigator,"sendBeacon"],[XMLHttpRequest.prototype,"send"],[window,"WebSocket"],[window,"EventSource"]]
+  .forEach(([obj,key]) => { try { obj[key] = refuse; } catch(e){} });
+function renderEgress(){
+  document.getElementById("egressTxt").textContent = egressCount ? `network: ${egressCount} attempt(s) blocked, 0 B sent` : "network: 0 requests, 0 B sent";
+  document.getElementById("egress").classList.toggle("hit", egressCount > 0);
+}
+
+// ---------- Synthetic clips. "~" marks words the fake recognizer is unsure about ----------
+const CLIPS = {
+  clinic:  {name:"Clinic note", text:"um patient seen by doctor okay~ four~ this morning comma uh reports mild chest pain period increase metoprolol to twenty five milligrams no wait to fifty milligrams period follow up in two weeks"},
+  deal:    {name:"Deal memo", text:"uh send the draft term sheet to marcus tonight period scratch that period hold the term sheet until the board call period the e~ bit~ da~ margin is you know about twenty two percent"},
+  standup: {name:"Standup", text:"yesterday i i migrated the cuber~ netties~ cluster period um today i'm fixing the post~ grass~ connection pool comma the one that leaks period new line blocker colon waiting on infra for the uh staging creds"},
+  custom:  {name:"Your own", text:null}
+};
+let dict = [{from:["cuber","netties"], to:"Kubernetes", src:"manual", hits:0}];
+let clipId = "clinic";
+
+function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function asr(text){
+  const r = rng(text.length * 7919);
+  return text.toLowerCase().replace(/[^a-z0-9'~\s]/g," ").split(/\s+/).filter(Boolean).map(w => {
+    const unsure = w.endsWith("~");
+    return {w:w.replace(/~/g,""), c: unsure ? 0.3 + r()*0.28 : 0.86 + r()*0.13, k:"word"};
+  });
+}
+
+// ---------- Pipeline stages: each takes tokens and returns new tokens ----------
+const norm = w => w.toLowerCase().replace(/[^a-z0-9']/g,"");
+const isBound = t => t.k !== "word";
+const CMDS = Object.assign(Object.create(null), {"comma":",","period":".","full stop":".","question mark":"?","colon":":","new line":"\n","new paragraph":"\n\n"});
+
+function stCommands(t){
+  const out=[], notes=[];
+  for (let i=0;i<t.length;i++){
+    const two = t[i+1] ? t[i].w+" "+t[i+1].w : "";
+    const n = CMDS[two] !== undefined ? 2 : CMDS[t[i].w] !== undefined ? 1 : 0;
+    if (!n){ out.push(t[i]); continue; }
+    const sym = CMDS[n === 2 ? two : t[i].w];
+    out.push({w:sym, c:1, k: sym.includes("\n") ? "nl" : "punct"});
+    notes.push(`"${n===2?two:t[i].w}"`); i += n-1;
+  }
+  return {out, notes: notes.length ? ["turned into symbols: "+notes.join(", ")] : []};
+}
+function stCorrections(t){
+  const out=[], notes=[];
+  for (let i=0;i<t.length;i++){
+    const w=t[i].w, w2=t[i+1] && t[i+1].w;
+    if (t[i].k==="word" && w==="scratch" && w2==="that"){
+      let j=out.length-1; if (j>=0 && isBound(out[j])) j--;
+      while (j>=0 && !isBound(out[j])) j--;
+      const gone = out.splice(j+1);
+      notes.push(`"scratch that" dropped "${joinText(gone)}"`);
+      i++; if (t[i+1] && t[i+1].k==="punct") i++;
+      continue;
+    }
+    const cue = t[i].k==="word" && ((w==="no"&&w2==="wait")||(w==="i"&&w2==="mean")) ? 2 : 0;
+    if (cue){
+      const repl=[]; for (let m=i+cue; m<t.length && !isBound(t[m]) && repl.length<5; m++) if (!FILLERS.has(t[m].w)) repl.push(t[m].w);
+      let start=out.length; while (start>0 && !isBound(out[start-1])) start--;
+      // restart rule: if the fix begins with a word said earlier ("to 25 ... no wait to 50"), cut from there
+      let cut=-1; for (let m=out.length-1; m>=start; m--) if (out[m].w===repl[0]){ cut=m; break; }
+      if (cut<0) cut=Math.max(start, out.length-repl.length);
+      const gone = out.splice(cut);
+      notes.push(`"${w} ${w2}" replaced "${joinText(gone)}"`);
+      i += cue-1; continue;
+    }
+    out.push(t[i]);
+  }
+  return {out, notes};
+}
+const FILLERS = new Set(["um","umm","uh","uhh","er","erm","hmm"]);
+function stFillers(t){
+  const out=[], gone=[];
+  for (let i=0;i<t.length;i++){
+    const x=t[i], prev=out[out.length-1];
+    if (x.k==="word" && FILLERS.has(x.w)){ gone.push(x.w); continue; }
+    if (x.k==="word" && x.w==="you" && t[i+1] && t[i+1].w==="know"){ gone.push("you know"); i++; continue; }
+    if (x.k==="word" && prev && prev.k==="word" && prev.w===x.w && x.w.length<5){ gone.push(`stutter "${x.w} ${x.w}"`); continue; }
+    out.push(x);
+  }
+  return {out, notes: gone.length ? ["removed: "+gone.join(", ")] : []};
+}
+function stDictionary(t){
+  const out=[], notes=[], entries=[...dict].sort((a,b)=>b.from.length-a.from.length);
+  for (let i=0;i<t.length;i++){
+    const hit = entries.find(e => i+e.from.length<=t.length && e.from.every((f,j)=>t[i+j].k==="word" && norm(t[i+j].w)===f));
+    if (!hit){ out.push(t[i]); continue; }
+    out.push({w:hit.to, c:1, k:"word"}); if (countHits) hit.hits++;
+    notes.push(`"${hit.from.join(" ")}" to "${hit.to}" (${hit.src})`); i += hit.from.length-1;
+  }
+  return {out, notes};
+}
+function stFormat(t){
+  const out=[], notes=[]; let cap=true;
+  for (const x of t){
+    const prev=out[out.length-1];
+    if (x.k==="punct" && (!prev || prev.k!=="word")) continue;
+    if (x.k!=="word"){ out.push(x); if (/[.?!\n]/.test(x.w)) cap=true; continue; }
+    let w = /^i('|$)/.test(x.w) ? "I"+x.w.slice(1) : x.w;
+    if (cap) w = w[0].toUpperCase()+w.slice(1);
+    cap=false; out.push(w===x.w ? x : {...x, w});
+  }
+  if (out.length && out[out.length-1].k==="word"){ out.push({w:".", c:1, k:"punct"}); notes.push("added final period"); }
+  return {out, notes};
+}
+const STAGES = [
+  {id:"cmd",  name:"Spoken commands", desc:'"comma", "period", "new line", "colon" become symbols', fn:stCommands, on:true},
+  {id:"fix",  name:"Self-corrections", desc:'"scratch that", "no wait", "I mean" rewrite what came before', fn:stCorrections, on:true},
+  {id:"fill", name:"Disfluencies", desc:"drop um / uh / you know and stutters", fn:stFillers, on:true},
+  {id:"dict", name:"Dictionary", desc:"manual + learned replacements, applied before casing", fn:stDictionary, on:true},
+  {id:"fmt",  name:"Casing & punctuation", desc:'sentence case, "i" to "I", final period', fn:stFormat, on:true}
+];
+
+function joinText(t){
+  let s="";
+  for (const x of t){
+    if (x.k!=="word"){ s = s.replace(/ +$/,"")+x.w; continue; }
+    s += (s && !s.endsWith("\n") ? " " : "")+x.w;
+  }
+  return s;
+}
+
+// ---------- Generic LCS diff, used for stage views and for learning from edits ----------
+function diff(a,b,eq){
+  const n=a.length, m=b.length, L=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for (let i=n-1;i>=0;i--) for (let j=m-1;j>=0;j--) L[i][j] = eq(a[i],b[j]) ? L[i+1][j+1]+1 : Math.max(L[i+1][j],L[i][j+1]);
+  const ops=[]; let i=0, j=0;
+  while (i<n && j<m){
+    if (eq(a[i],b[j])) ops.push({op:"=",a:a[i++],b:b[j++]});
+    else if (L[i+1][j]>=L[i][j+1]) ops.push({op:"-",a:a[i++]});
+    else ops.push({op:"+",b:b[j++]});
+  }
+  while (i<n) ops.push({op:"-",a:a[i++]});
+  while (j<m) ops.push({op:"+",b:b[j++]});
+  return ops;
+}
+
+// ---------- Rendering the pipeline ----------
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const chip = (x,cls) => `<span class="${cls||""}"${x.k==="word"&&x.c<1?` title="confidence ${x.c.toFixed(2)}"`:""}>${x.k==="nl"?"&#8629;":esc(x.w)}</span>`;
+let lastRaw = null, countHits = false;
+
+function renderStages(raw, live){
+  let html = `<div class="stage"><div class="top"><div><div class="name">0. Raw transcript</div><div class="desc">what a local speech model hears, word by word</div></div></div><div class="chips">${
+    raw && raw.length ? raw.map(x=>chip(x, x.c<0.7?"low":"")).join(" ") : '<span class="wait">press Dictate</span>'}</div></div>`;
+  let cur = raw, total = 0, final = null;
+  STAGES.forEach((s,i) => {
+    let body, ms = "";
+    if (!raw || live){ body = `<span class="wait">${live?"listening, runs when you stop":"waiting"}</span>`; }
+    else if (!s.on){ body = '<span class="wait">skipped</span>'; }
+    else {
+      const t0 = performance.now(), res = s.fn(cur), dt = performance.now()-t0; total += dt;
+      ms = dt.toFixed(2)+" ms";
+      body = diff(cur, res.out, (a,b)=>a===b).map(o => o.op==="=" ? chip(o.a) : o.op==="-" ? chip(o.a,"del") : chip(o.b,"add")).join(" ")
+        + (res.notes.length ? `<div class="notes">${res.notes.map(esc).join("<br>")}</div>` : "");
+      cur = res.out;
+    }
+    html += `<div class="stage${s.on?"":" off"}"><div class="top"><div><div class="name">${i+1}. ${s.name}</div><div class="desc">${esc(s.desc)}</div></div>
+      <div style="text-align:right"><button class="sw" data-i="${i}" aria-pressed="${s.on}">${s.on?"on":"off"}</button><div class="ms">${ms}</div></div></div><div class="chips">${body}</div></div>`;
+  });
+  if (raw && !live) final = cur;
+  $("stages").innerHTML = html;
+  $("total").textContent = final ? `whole pipeline: ${total.toFixed(2)} ms on this device, 0 bytes sent` : "";
+  return final;
+}
+$("stages").addEventListener("click", e => {
+  const b = e.target.closest(".sw"); if (!b) return;
+  const s = STAGES[+b.dataset.i]; s.on = !s.on; renderStages(lastRaw, false); renderDict();
+});
+
+// ---------- Microphone simulation ----------
+const clipsEl = $("clips");
+clipsEl.innerHTML = Object.entries(CLIPS).map(([id,c]) => `<button data-id="${id}" aria-pressed="${id===clipId}">${c.name}</button>`).join("");
+clipsEl.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || rec) return;
+  clipId = b.dataset.id;
+  clipsEl.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x===b));
+  $("custom").hidden = clipId !== "custom";
+});
+
+let rec=false, queue=[], heard=[], timer=null, level=0.02, frames=0;
+function startRec(){
+  const text = clipId==="custom" ? $("custom").value : CLIPS[clipId].text;
+  queue = asr(text); heard = []; if (!queue.length) return;
+  rec = true; $("mic").classList.add("rec"); $("micTxt").textContent = "Listening... click to stop";
+  const step = () => {
+    if (!queue.length){ timer = setTimeout(stopRec, 350); return; }
+    heard.push(queue.shift()); level = 0.55+Math.random()*0.45; renderStages(heard, true);
+    timer = setTimeout(step, 110+Math.random()*120);
+  };
+  step();
+}
+function stopRec(){
+  if (!rec) return;
+  clearTimeout(timer); rec=false; $("mic").classList.remove("rec"); $("micTxt").textContent = "Dictate";
+  if (!heard.length) return;
+  lastRaw = heard; countHits = true;
+  const final = renderStages(lastRaw, false); countHits = false;
+  paste(final); renderDict();
+}
+$("mic").addEventListener("click", () => rec ? stopRec() : startRec());
+document.addEventListener("keydown", e => { if ((e.ctrlKey||e.metaKey) && e.key==="."){ e.preventDefault(); rec ? stopRec() : startRec(); } });
+
+// waveform: rolling bars driven by the simulated speech level
+const cv=$("wave"), cx=cv.getContext("2d"), hist=new Array(120).fill(0.02);
+function draw(){
+  const dpr=devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight;
+  if (cv.width!==W*dpr){ cv.width=W*dpr; cv.height=H*dpr; }
+  cx.setTransform(dpr,0,0,dpr,0,0); cx.clearRect(0,0,W,H);
+  level += ((rec?0.12:0.02)-level)*0.12;
+  hist.push(rec ? level*(0.6+Math.random()*0.4) : 0.02+Math.random()*0.01); hist.shift();
+  if (rec){ frames++; $("frames").textContent = `16 kHz mono, 20 ms frames: ${frames} processed, 0 uploaded`; }
+  const color = getComputedStyle(rec?$("mic"):document.body).getPropertyValue(rec?"background-color":"color");
+  cx.fillStyle = color; cx.globalAlpha = rec ? 0.9 : 0.35;
+  const bw = W/hist.length;
+  hist.forEach((v,i) => { const h=Math.max(2,v*H); cx.fillRect(i*bw+1, (H-h)/2, Math.max(1,bw-2), h); });
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// ---------- Target editor: paste at cursor, remember per-word confidence ----------
+const ed = $("ed");
+let snap = {words:[], conf:[]};
+const words = s => s.split(/\s+/).filter(Boolean);
+function paste(final){
+  let text = joinText(final);
+  const pieces = []; // confidence per whitespace-separated piece, punctuation glued to its word
+  final.forEach(x => { if (x.k==="word") pieces.push(x.c); else if (x.k==="punct" && !pieces.length) pieces.push(1); });
+  // edits made since the last paste are learned first, so per-word confidence stays aligned
+  if (words(ed.value).join(" ") !== snap.words.join(" ")) learn();
+  const s = ed.selectionStart, e = ed.selectionEnd, before = ed.value.slice(0,s), after = ed.value.slice(e);
+  if (before && !/\s$/.test(before)) text = " "+text;
+  if (after && !/^\s/.test(after)) text += " ";
+  ed.setRangeText(text, s, e, "end"); ed.focus();
+  const ops = diff(snap.words, words(ed.value), (a,b)=>a===b), nw=[], nc=[]; let k=0, q=[...pieces];
+  ops.forEach(o => { if (o.op==="=" ){ nw.push(o.b); nc.push(snap.conf[k++]); } else if (o.op==="-") k++; else { nw.push(o.b); nc.push(q.length?q.shift():1); } });
+  snap = {words:nw, conf:nc};
+}
+
+// ---------- Learning from corrections ----------
+function pkey(s){ // crude sound-alike key: consonant skeleton, similar consonants merged
+  s = s.toLowerCase().replace(/[^a-z]/g,"").replace(/ph/g,"f").replace(/ck/g,"k");
+  const map={c:"k",q:"k",g:"k",j:"k",z:"s",v:"f",d:"t",b:"p"}; let out="";
+  for (let i=0;i<s.length;i++){
+    let ch=s[i];
+    if ("aeiouyhw".includes(ch)){ if (i===0) out+="a"; continue; }
+    ch = map[ch]||ch; if (out[out.length-1]!==ch) out+=ch;
+  }
+  return out;
+}
+function lev(a,b){
+  const d=Array.from({length:a.length+1},(_,i)=>[i]);
+  for (let j=1;j<=b.length;j++) d[0][j]=j;
+  for (let i=1;i<=a.length;i++) for (let j=1;j<=b.length;j++) d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[a.length][b.length];
+}
+function clean(w){
+  w = w.replace(/^[("'[]+/,"").replace(/[)"'\],;:!?]+$/,"");
+  return /^(dr|mr|mrs|ms|st|jr|vs|etc|inc)\.$/i.test(w) ? w : w.replace(/\.+$/,"");
+}
+function judge(A, B){
+  const from = A.map(x=>norm(x.w)).filter(Boolean), to = B.map(clean).join(" ");
+  if (!A.length || !B.length) return {ok:false, why:"pure insert or delete: an edit, not a mishearing"};
+  if (to===A.map(x=>clean(x.w)).join(" ")) return {ok:false, why:"punctuation only"};
+  if (A.length>4 || B.length>3) return {ok:false, why:"too long: looks like a rewrite"};
+  const ka=pkey(from.join("")), kb=pkey(to), sim = 1-lev(ka,kb)/Math.max(ka.length,kb.length,1);
+  const low = A.some(x=>x.c<0.7), minC = Math.min(...A.map(x=>x.c));
+  if (sim>=0.67) return {ok:true, from, to, why:`sounds alike (${sim.toFixed(2)})`};
+  if (sim>=0.4 && low) return {ok:true, from, to, why:`recognizer was unsure (${minC.toFixed(2)}) and it sounds close (${sim.toFixed(2)})`};
+  return {ok:false, why:`sounds different (${sim.toFixed(2)}): treated as you rewriting, not the model mishearing`};
+}
+$("learnBtn").addEventListener("click", () => learn());
+function learn(){
+  const cur = words(ed.value), ops = diff(snap.words, cur, (a,b)=>a===b), out=[], hunks=[];
+  let k=0, h=null; const nc=[];
+  ops.forEach(o => {
+    if (o.op==="="){ if (h){ hunks.push(h); h=null; } nc.push(snap.conf[k++]); return; }
+    h = h || {A:[], B:[]};
+    if (o.op==="-") h.A.push({w:o.a, c:snap.conf[k++]}); else { h.B.push(o.b); nc.push(1); }
+  });
+  if (h) hunks.push(h);
+  hunks.forEach(({A,B}) => {
+    const r = judge(A,B), label = `<code>${esc(A.map(x=>x.w).join(" ")||"(nothing)")}</code> to <code>${esc(B.join(" ")||"(nothing)")}</code>`;
+    if (r.ok){
+      const ex = dict.find(d=>d.from.join(" ")===r.from.join(" "));
+      if (ex){ ex.to=r.to; ex.src="learned"; } else dict.push({from:r.from, to:r.to, src:"learned", hits:0});
+      out.push(`<li class="ok">Learned ${label}: ${esc(r.why)}</li>`);
+    } else out.push(`<li>Ignored ${label}: ${esc(r.why)}</li>`);
+  });
+  snap = {words:cur, conf:nc};
+  $("learnOut").innerHTML = out.join("") || "<li>No edits since the last paste.</li>";
+  renderDict();
+}
+$("clearBtn").addEventListener("click", () => { ed.value=""; snap={words:[],conf:[]}; $("learnOut").innerHTML=""; ed.focus(); });
+
+// ---------- Dictionary view ----------
+function renderDict(){
+  $("dictBody").innerHTML = dict.map((d,i) => `<tr><td><code>${esc(d.from.join(" "))}</code></td><td><code>${esc(d.to)}</code></td>
+    <td><span class="badge ${d.src}">${d.src}</span></td><td>${d.hits}</td><td><button class="x" data-i="${i}" aria-label="Remove ${esc(d.to)}">&times;</button></td></tr>`).join("")
+    || '<tr><td colspan="5" class="meta">empty</td></tr>';
+  const prompt = dict.map(d=>d.to).join(", "), toks = Math.ceil(prompt.length/3.6);
+  $("bias").textContent = `decoder hint you could also bias the speech model with: "${prompt}" (~${toks} of 224 prompt tokens)`;
+}
+$("dictBody").addEventListener("click", e => { const b=e.target.closest(".x"); if (b){ dict.splice(+b.dataset.i,1); renderDict(); } });
+$("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const from = words($("addFrom").value).map(norm).filter(Boolean), to = $("addTo").value.trim();
+  if (!from.length || !to) return;
+  dict.push({from, to, src:"manual", hits:0}); $("addFrom").value = $("addTo").value = ""; renderDict();
+});
+
+renderStages(null, false); renderDict(); renderEgress();
+</script>
+</body>
+</html>
