@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relearn - a toy continual-learning loop for an agent</title>
+<style>
+:root{--bg:#f5f3ee;--card:#fff;--ink:#1c1c1a;--mute:#6b6a64;--line:#e2dfd6;--acc:#2f6b4f;--accs:#e3efe8;--bad:#b0482a;--bads:#f6e4dc;--warn:#93680f;--warns:#f5ecd5;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:22px 28px 8px}
+h1{font-size:21px;margin:0;letter-spacing:-.01em}
+h1 small{font-weight:400;color:var(--mute);font-size:13px;margin-left:8px}
+.sub{color:var(--mute);max-width:820px;margin:6px 0 12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 370px;gap:14px;padding:12px 28px 20px}
+@media(max-width:1180px){main{grid-template-columns:1fr}}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+button{font:inherit;font-size:13px;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:7px 12px;cursor:pointer}
+button.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+button.sm{font-size:12px;padding:4px 9px}
+button:disabled{opacity:.33;cursor:not-allowed}
+button .n{font-family:var(--mono);font-size:11px;opacity:.65;margin-right:5px}
+.rule{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:7px;font-family:var(--mono);font-size:12px}
+.rule .meta{font-family:system-ui,sans-serif;font-size:11px;color:var(--mute);margin-top:2px}
+.rule.new{border-color:var(--acc);background:var(--accs)}
+.tag{display:inline-block;font-size:11px;padding:0 7px;border-radius:99px;background:#eee;font-family:var(--mono)}
+.tag.reject{background:var(--bads);color:var(--bad)}.tag.escalate{background:var(--warns);color:var(--warn)}.tag.approve{background:var(--accs);color:var(--acc)}
+.scroll{max-height:340px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;color:var(--mute);font-weight:500;border-bottom:1px solid var(--line);padding:5px 6px;position:sticky;top:0;background:#fff}
+td{padding:4px 6px;border-bottom:1px solid #f0eee8;font-family:var(--mono);white-space:nowrap}
+tr.fail td:first-child{box-shadow:inset 3px 0 var(--bad)}
+tbody tr:hover td{background:#faf9f5;cursor:pointer}
+tr.sel td{background:#efece2 !important}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.kpi div{border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.kpi b{display:block;font-size:19px;font-family:var(--mono)}
+.kpi span{font-size:11px;color:var(--mute)}
+.lesson{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
+.lesson.on{border-color:var(--acc);background:var(--accs)}
+.lesson code{font-family:var(--mono);font-size:12px;display:block;margin-bottom:5px}
+.ev{font-size:12px;color:var(--mute);margin-bottom:7px}
+.g{color:var(--acc)}.r{color:var(--bad)}
+a.id{color:inherit;font-family:var(--mono);cursor:pointer;text-decoration:underline dotted}
+.fields label{display:inline-flex;gap:4px;align-items:center;margin:0 10px 6px 0;font-family:var(--mono);font-size:12px;cursor:pointer}
+.alert{border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:8px}
+.alert.bad{background:var(--bads);color:#6e2a17}.alert.ok{background:var(--accs);color:#1d4a35}.alert.info{background:#efede6}
+.cmp{width:100%;font-size:12.5px;margin-top:6px}
+.cmp td,.cmp th{font-size:12px}
+.trace{font-family:var(--mono);font-size:12px;background:#faf9f5;border-radius:8px;padding:10px;white-space:pre-wrap;line-height:1.6;margin:0}
+.log{font-size:12px;color:var(--mute);max-height:160px;overflow:auto}
+.log div{padding:3px 0;border-bottom:1px dashed #ebe8df}
+.drift{background:var(--warns);color:#5d430b;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:10px}
+.muted{color:var(--mute)}.empty{color:var(--mute);font-size:12.5px;padding:6px 0}
+.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0}
+svg text{font:10px var(--mono);fill:var(--mute)}
+footer{margin:0 28px;padding:14px 0 28px;color:var(--mute);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Relearn <small>a toy continual-learning loop for one agent</small></h1>
+  <p class="sub">An expense-review agent handles synthetic claims. Every wrong call gets corrected by a reviewer. The loop mines those corrections into candidate lessons, replays each lesson in a world rebuilt from the traces, and ships the ones that hold up. The rules the (fictional) finance team actually wants drift every week, so an agent that stops learning slowly gets worse.</p>
+  <div class="bar">
+    <button id="bServe"><span class="n">1</span>Serve week 1</button>
+    <button id="bDistill"><span class="n">2</span>Distill lessons</button>
+    <button id="bReplay"><span class="n">3</span>Replay in world</button>
+    <button id="bShip"><span class="n">4</span>Ship</button>
+    <span class="sep"></span>
+    <button class="ghost" id="bAuto">Autopilot: run 4 weeks</button>
+    <button class="ghost" id="bReset">Reset</button>
+  </div>
+</header>
+
+<main>
+  <div class="stack">
+    <section class="card"><h2>Agent policy <span id="ver" class="tag">v1</span></h2><div id="policy"></div>
+      <div class="muted" style="font-size:11.5px">Rules run top to bottom, first match wins, otherwise approve. Learned approve-exceptions sit above rejects, rejects above escalations.</div></section>
+    <section class="card"><h2>Accuracy on live traffic</h2><svg id="chart" viewBox="0 0 270 130" width="100%"></svg><div id="driftBox"></div></section>
+    <section class="card"><h2>Ground truth <button class="ghost sm" id="bTruth">reveal</button></h2>
+      <div id="truth" class="empty">Hidden from the agent. Only the demo knows what finance really wants.</div></section>
+    <section class="card"><h2>Event log</h2><div class="log" id="log"></div></section>
+  </div>
+
+  <div class="stack">
+    <section class="card"><h2><span id="tTitle">Traces</span>
+      <span class="seg"><button class="ghost sm" data-f="all">all</button><button class="ghost sm" data-f="fail">corrected</button><button class="ghost sm" data-f="flip">changed by candidate</button></span></h2>
+      <div class="kpi" id="kpi"></div>
+      <div class="scroll"><table><thead id="thead"></thead><tbody id="rows"></tbody></table></div>
+      <div id="noRows" class="empty">Press <b>Serve week 1</b> to send 120 synthetic claims through the agent.</div></section>
+    <section class="card"><h2>Trace detail</h2><pre class="trace" id="detail">Click any trace row.</pre></section>
+  </div>
+
+  <div class="stack">
+    <section class="card"><h2>Candidate lessons</h2><div id="lessons" class="empty">Distill after serving a week. The miner searches ~400 one- and two-condition rules and keeps those whose net fixes on this week's traces clear the bar.</div></section>
+    <section class="card"><h2>World replay</h2>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">The world builder compresses each trace into a state (amount and lateness are bucketed). Uncheck fields to make it lossier, then see whether replay still tells the truth.</div>
+      <div class="fields" id="fields"></div>
+      <div class="bar" style="margin-bottom:4px"><button class="ghost sm" id="pFull">full fidelity</button><button class="ghost sm" id="pComp">compressed: 3 fields</button></div>
+      <div id="world" class="empty">Try a lesson to replay it against the current agent.</div></section>
+  </div>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Proper Motion. Not affiliated with Proper Motion. All claims, people and rules are synthetic and generated in your browser.</footer>
+
+<script>
+// ---------- seeded randomness ----------
+function rng(seed){return function(){seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let R=rng(7);
+const $=s=>document.querySelector(s);
+const NAMES=['D. Okafor','M. Lindqvist','A. Reyes','P. Nair','J. Haddad','S. Kowalski','T. Mbeki','L. Chen','R. Alvarez','K. Sato','E. Brennan','F. Ito'];
+const CATS=[['meals',.3],['travel',.24],['software',.14],['office',.16],['alcohol',.16]];
+const FIELDS=['category','amount','receipt','client','late','region'];
+const ACTS=['reject','escalate','approve'];
+const BATCH=120,NOISE=.02;
+function pick(w){let x=R(),a=0;for(const [k,p] of w){a+=p;if(x<a)return k}return w[w.length-1][0]}
+function normal(){return Math.sqrt(-2*Math.log(R()||1e-9))*Math.cos(2*Math.PI*R())}
+let nextId=1001;
+function makeClaim(){
+  return {id:'EXP-'+(nextId++),who:NAMES[Math.floor(R()*NAMES.length)],category:pick(CATS),
+    amount:Math.max(8,Math.min(2400,Math.round(Math.exp(4.7+.95*normal())))),
+    receipt:R()<.8?'yes':'no',client:R()<.3?'yes':'no',late:Math.round(-Math.log(1-R())*22),region:R()<.27?'intl':'domestic'};
+}
+
+// ---------- hidden ground truth (drifts by week) ----------
+const TRUTH=[
+  {week:1,when:[['receipt','=','no'],['amount','>',75]],act:'reject'},
+  {week:2,when:[['category','=','alcohol'],['client','=','no']],act:'reject',note:'Finance now rejects alcohol unless it was client entertainment.'},
+  {week:3,when:[['late','>',60]],act:'reject',note:'A 60-day filing deadline takes effect.'},
+  {week:1,when:[['amount','>',500]],act:'escalate'},
+  {week:4,when:[['region','=','intl'],['amount','>',200]],act:'escalate',note:'Audit wants international claims over $200 escalated.'},
+];
+function holds(c,[f,op,v]){const x=c[f];if(x===undefined)return false;return op==='='?x===v:x>v}
+function truth(c,w){for(const r of TRUTH)if(r.week<=w&&r.when.every(p=>holds(c,p)))return r.act;return'approve'}
+
+// ---------- the agent ----------
+const PRI={approve:0,reject:1,escalate:2};
+function insertRule(pol,rule){return pol.concat([rule]).map((r,i)=>[r,i]).sort((a,b)=>PRI[a[0].act]-PRI[b[0].act]||a[1]-b[1]).map(x=>x[0])}
+function decide(pol,c,steps){
+  for(let i=0;i<pol.length;i++){const m=pol[i].when.every(p=>holds(c,p));if(steps)steps.push([i,m]);if(m)return{act:pol[i].act,rule:i}}
+  return{act:'approve',rule:-1};
+}
+const fp=([f,op,v])=>f==='amount'?`amount > $${v}`:f==='late'?`late > ${v}d`:`${f} = ${v}`;
+const fr=r=>`IF ${r.when.map(fp).join(' AND ')} → ${r.act}`;
+const same=(a,b)=>a.act===b.act&&a.when.length===b.when.length&&a.when.every(p=>b.when.some(q=>q.join()===p.join()));
+const tag=a=>`<span class="tag ${a}">${a}</span>`;
+const pct=x=>(x*100).toFixed(1)+'%';
+const pts=x=>(x>=0?'+':'')+(x*100).toFixed(1)+' pts';
+
+// ---------- lesson mining ----------
+function predLib(){
+  const L=[['receipt','=','no'],['receipt','=','yes'],['client','=','yes'],['client','=','no'],['region','=','intl'],['region','=','domestic']];
+  for(const [c] of CATS)L.push(['category','=',c]);
+  for(const t of [75,200,500])L.push(['amount','>',t]);
+  for(const t of [30,60,90])L.push(['late','>',t]);
+  return L;
+}
+function mine(pol,traces){
+  const L=predLib(),cands=[];
+  for(let i=0;i<L.length;i++){cands.push([L[i]]);for(let j=i+1;j<L.length;j++)if(L[i][0]!==L[j][0])cands.push([L[i],L[j]])}
+  const base=traces.map(t=>decide(pol,t.claim).act===t.expected);
+  const out=[];let tried=0;
+  for(const when of cands)for(const act of ACTS){
+    const rule={when,act};if(pol.some(r=>same(r,rule)))continue;
+    tried++;let cover=0;
+    traces.forEach((t,k)=>{if(!base[k]&&t.expected===act&&when.every(p=>holds(t.claim,p)))cover++});
+    if(cover<3)continue;
+    const np=insertRule(pol,rule);const fix=[],brk=[];
+    traces.forEach((t,k)=>{const ok=decide(np,t.claim).act===t.expected;if(ok&&!base[k])fix.push(t.claim.id);if(!ok&&base[k])brk.push(t.claim.id)});
+    if(fix.length-brk.length>=3)out.push({when,act,fix,brk,score:fix.length-brk.length-.5*(when.length-1)});
+  }
+  out.sort((a,b)=>b.score-a.score||a.brk.length-b.brk.length);
+  const keep=[];
+  for(const c of out){if(keep.some(k=>c.fix.filter(x=>k.fix.includes(x)).length>.6*c.fix.length))continue;keep.push(c);if(keep.length>=3)break}
+  return{lessons:keep,tried,errors:base.filter(b=>!b).length};
+}
+
+// ---------- world builder + replay ----------
+const BANDS={amount:{cut:[75,200,500],rep:[50,150,350,900],name:['≤$75','$75-200','$200-500','>$500']},late:{cut:[30,60,90],rep:[10,45,75,100],name:['≤30d','30-60d','60-90d','>90d']}};
+function band(f,v){const b=BANDS[f];if(!b)return v;let i=0;while(i<b.cut.length&&v>b.cut[i])i++;return i}
+function buildWorld(traces,keep){
+  const g=new Map();
+  for(const t of traces){
+    const vals=keep.map(f=>band(f,t.claim[f])),key=vals.join('|');
+    if(!g.has(key))g.set(key,{vals,n:0,lab:{}});
+    const s=g.get(key);s.n++;s.lab[t.expected]=(s.lab[t.expected]||0)+1;
+  }
+  const states=[];let minority=0,conflicted=0;
+  for(const s of g.values()){
+    const [maj,mc]=Object.entries(s.lab).sort((a,b)=>b[1]-a[1])[0];
+    s.label=maj;s.minor=s.n-mc;minority+=s.minor;if(s.minor)conflicted++;
+    s.claim={};keep.forEach((f,i)=>s.claim[f]=BANDS[f]?BANDS[f].rep[s.vals[i]]:s.vals[i]);
+    states.push(s);
+  }
+  return{states,minority,conflicted};
+}
+function simAcc(world,pol){let ok=0,n=0;for(const s of world.states){n+=s.n;if(decide(pol,s.claim).act===s.label)ok+=s.n}return ok/n}
+let oracleCache={};
+function oracleSet(w){
+  if(oracleCache[w])return oracleCache[w];
+  const saveR=R,saveId=nextId;R=rng(9000+w);const a=[];for(let i=0;i<400;i++)a.push(makeClaim());R=saveR;nextId=saveId;
+  return oracleCache[w]=a;
+}
+function oracleAcc(pol){const set=oracleSet(S.week);return set.filter(c=>decide(pol,c).act===truth(c,S.week)).length/set.length}
+
+// ---------- state ----------
+const BASE=[{when:[['amount','>',500]],act:'escalate',origin:'hand-written at launch',v:1}];
+let S;
+function reset(){
+  R=rng(7);nextId=1001;oracleCache={};
+  S={week:0,version:1,policy:BASE.map(r=>({...r})),traces:[],lessons:null,mined:null,cand:null,replay:null,history:[],sel:null,filter:'all',keep:new Set(FIELDS),showTruth:false,log:[]};
+  log('Agent v1 deployed with one hand-written rule.');render();
+}
+function log(m){S.log.unshift(`${S.week?'wk'+S.week+' · ':''}${m}`)}
+
+// ---------- loop steps ----------
+function serve(){
+  S.week++;const w=S.week;
+  for(const r of TRUTH)if(r.week===w&&r.note)log('Drift: '+r.note);
+  S.traces=[];
+  for(let i=0;i<BATCH;i++){
+    const c=makeClaim(),agent=decide(S.policy,c).act;let exp=truth(c,w);
+    if(R()<NOISE){const o=ACTS.filter(a=>a!==exp);exp=o[Math.floor(R()*o.length)]}
+    S.traces.push({claim:c,agent,expected:exp,ver:S.version});
+  }
+  const acc=S.traces.filter(t=>t.agent===t.expected).length/BATCH;
+  S.history.push({week:w,acc,ver:S.version});
+  S.lessons=null;S.cand=null;S.replay=null;S.sel=null;
+  log(`Served ${BATCH} claims with v${S.version}: ${pct(acc)} matched the reviewer.`);
+}
+function distill(){
+  const m=mine(S.policy,S.traces);S.lessons=m.lessons;S.mined=m;
+  log(`Mined ${m.tried} candidate rules against ${m.errors} corrections; ${m.lessons.length} cleared the bar.`);
+}
+function tryLesson(i){
+  const L=S.lessons[i];
+  S.cand={idx:i,lesson:L,policy:insertRule(S.policy,{when:L.when,act:L.act,origin:`learned wk${S.week}: fixed ${L.fix.length}, broke ${L.brk.length}`,v:S.version+1})};
+  replay();
+}
+function replay(){
+  if(!S.cand)return;
+  const keep=FIELDS.filter(f=>S.keep.has(f)),world=buildWorld(S.traces,keep);
+  const r={keep,world,simCur:simAcc(world,S.policy),simNew:simAcc(world,S.cand.policy),orCur:oracleAcc(S.policy),orNew:oracleAcc(S.cand.policy)};
+  r.simDelta=r.simNew-r.simCur;r.orDelta=r.orNew-r.orCur;
+  r.blind=[...new Set(S.cand.lesson.when.map(p=>p[0]).filter(f=>!S.keep.has(f)))];
+  r.collapsed=world.minority>Math.max(3,.04*S.traces.length);
+  r.restore=FIELDS.filter(f=>!S.keep.has(f)).map(f=>({f,minority:buildWorld(S.traces,FIELDS.filter(x=>S.keep.has(x)||x===f)).minority})).sort((a,b)=>a.minority-b.minority);
+  S.replay=r;
+}
+function ship(){
+  if(!S.cand)return;
+  const L=S.cand.lesson,r=S.replay;
+  S.policy=S.cand.policy;S.version++;
+  log(`Shipped v${S.version}: ${fr(L)}${r?` (replay said ${pts(r.simDelta)}, oracle ${pts(r.orDelta)})`:''}.`);
+  S.cand=null;S.replay=null;distill();
+}
+
+// ---------- rendering ----------
+function render(){
+  $('#bServe').innerHTML=`<span class="n">1</span>Serve week ${S.week+1}`;
+  $('#bDistill').disabled=!S.week;$('#bReplay').disabled=!S.cand;$('#bShip').disabled=!S.cand;
+  $('#bShip').innerHTML=`<span class="n">4</span>Ship v${S.version+1}`;
+  $('#ver').textContent='v'+S.version;
+  renderPolicy();renderChart();renderTruth();renderTraces();renderDetail();renderLessons();renderWorld();
+  $('#log').innerHTML=S.log.map(m=>`<div>${m}</div>`).join('');
+}
+function renderPolicy(){
+  const pol=S.cand?S.cand.policy:S.policy;
+  $('#policy').innerHTML=pol.map((r,i)=>`<div class="rule ${S.policy.includes(r)?'':'new'}">r${i+1} ${fr(r)}<div class="meta">${S.policy.includes(r)?'v'+r.v+' · '+r.origin:'candidate for v'+(S.version+1)+' · not shipped'}</div></div>`).join('')+`<div class="rule muted">default → approve</div>`;
+}
+function renderChart(){
+  const W=270,H=130,x0=30,y0=10,w=W-x0-8,h=H-y0-22,lo=.6;
+  const n=Math.max(5,S.history.length),X=i=>x0+(n<2?0:i*w/(n-1)),Y=a=>y0+h-(Math.max(lo,a)-lo)/(1-lo)*h;
+  let s='';
+  for(const g of [.6,.7,.8,.9,1])s+=`<line x1="${x0}" x2="${W-8}" y1="${Y(g)}" y2="${Y(g)}" stroke="#eee"/><text x="2" y="${Y(g)+3}">${g*100}%</text>`;
+  for(let i=0;i<n;i++)s+=`<text x="${X(i)-8}" y="${H-6}">wk${i+1}</text>`;
+  if(S.history.length){
+    s+=`<polyline fill="none" stroke="#2f6b4f" stroke-width="2" points="${S.history.map((p,i)=>X(i)+','+Y(p.acc)).join(' ')}"/>`;
+    S.history.forEach((p,i)=>s+=`<circle cx="${X(i)}" cy="${Y(p.acc)}" r="3.5" fill="#fff" stroke="#2f6b4f" stroke-width="2"><title>week ${p.week}: ${pct(p.acc)} with v${p.ver}</title></circle><text x="${X(i)-6}" y="${Y(p.acc)-7}">v${p.ver}</text>`);
+  }
+  $('#chart').innerHTML=s;
+  const notes=TRUTH.filter(r=>r.note&&r.week===S.week+1);
+  $('#driftBox').innerHTML=S.week?`<div class="drift">${notes.length?'Next week the rules change. Ship lessons now and watch whether the agent recovers.':'Reviewer feedback is 2% noisy, so the miner needs 3+ net fixes before it proposes anything.'}</div>`:'';
+}
+function renderTruth(){
+  $('#bTruth').textContent=S.showTruth?'hide':'reveal';
+  if(!S.showTruth){$('#truth').className='empty';$('#truth').textContent='Hidden from the agent. Only the demo knows what finance really wants.';return}
+  $('#truth').className='';
+  $('#truth').innerHTML=TRUTH.map(r=>{const live=r.week<=Math.max(1,S.week),known=S.policy.some(p=>same(p,r));
+    return `<div class="rule" style="${live?'':'opacity:.4'}">${fr(r)}<div class="meta">from week ${r.week}${live?(known?' · <span class="g">agent has learned this</span>':' · <span class="r">agent does not know this yet</span>'):' · not active yet'}</div></div>`}).join('');
+}
+function rowsFor(){
+  const flip=t=>S.cand&&decide(S.cand.policy,t.claim).act!==decide(S.policy,t.claim).act;
+  return S.traces.filter(t=>S.filter==='all'||(S.filter==='fail'&&t.agent!==t.expected)||(S.filter==='flip'&&flip(t)));
+}
+function renderTraces(){
+  document.querySelectorAll('.seg button').forEach(b=>{b.style.background=b.dataset.f===S.filter?'#efece2':'#fff'});
+  $('#noRows').style.display=S.week?'none':'block';
+  if(!S.week){$('#kpi').innerHTML='';$('#thead').innerHTML='';$('#rows').innerHTML='';return}
+  const errs=S.traces.filter(t=>t.agent!==t.expected).length;
+  const nowOk=S.traces.filter(t=>decide(S.policy,t.claim).act===t.expected).length;
+  $('#tTitle').textContent=`Traces · week ${S.week}`;
+  $('#kpi').innerHTML=`<div><b>${BATCH}</b><span>claims served</span></div><div><b class="r">${errs}</b><span>corrected by reviewer</span></div><div><b class="g">${pct(nowOk/BATCH)}</b><span>v${S.version} on these traces now</span></div>`;
+  const c=!!S.cand;
+  $('#thead').innerHTML=`<tr><th>id</th><th>category</th><th>amount</th><th>receipt</th><th>client</th><th>late</th><th>region</th><th>agent</th><th>reviewer</th>${c?'<th>candidate</th>':''}</tr>`;
+  $('#rows').innerHTML=rowsFor().map(t=>{const k=t.claim,nd=c?decide(S.cand.policy,k).act:'';
+    return `<tr data-id="${k.id}" class="${t.agent!==t.expected?'fail':''} ${S.sel===k.id?'sel':''}"><td>${k.id}</td><td>${k.category}</td><td>$${k.amount}</td><td>${k.receipt}</td><td>${k.client}</td><td>${k.late}d</td><td>${k.region}</td><td>${tag(t.agent)}</td><td>${t.agent===t.expected?'<span class="muted">ok</span>':tag(t.expected)}</td>${c?`<td>${nd===decide(S.policy,k).act?'<span class="muted">same</span>':tag(nd)+(nd===t.expected?' <span class="g">✓</span>':' <span class="r">✗</span>')}</td>`:''}</tr>`}).join('')||`<tr><td colspan="10" class="muted">nothing matches this filter</td></tr>`;
+}
+function traceText(pol,c,label){
+  const st=[];const d=decide(pol,c,st);
+  let s=`${label}\n`;
+  for(const [i,m] of st)s+=`  r${i+1} ${fr(pol[i]).padEnd(46)} ${m?'MATCH':'no match'}\n`;
+  if(d.rule<0)s+=`  default → approve\n`;
+  return [s,d.act];
+}
+function renderDetail(){
+  const t=S.traces.find(x=>x.claim.id===S.sel);
+  if(!t){$('#detail').textContent='Click any trace row.';return}
+  const k=t.claim;
+  let s=`${k.id} · ${k.who} · week ${S.week} · served by v${t.ver}\nclaim  category=${k.category} amount=$${k.amount} receipt=${k.receipt} client=${k.client} late=${k.late}d region=${k.region}\n\n`;
+  const [a,act]=traceText(S.policy,k,`agent v${S.version} (current)`);s+=a+`decision  ${act}\nreviewer  ${t.expected}  ${act===t.expected?'(agrees)':'(correction recorded)'}\n`;
+  if(S.cand){const [b,na]=traceText(S.cand.policy,k,`\ncandidate v${S.version+1}`);s+=b+`decision  ${na}  ${na===t.expected?'matches reviewer':'still disagrees'}\n`}
+  if(t.expected!==truth(k,S.week))s+=`\nnote: this reviewer label is one of the 2% noisy corrections.`;
+  $('#detail').textContent=s;
+}
+function renderLessons(){
+  if(!S.lessons){$('#lessons').className='empty';$('#lessons').textContent=S.week?'Press Distill to mine this week\'s corrections into lessons.':'Distill after serving a week. The miner searches ~400 one- and two-condition rules and keeps those whose net fixes on this week\'s traces clear the bar.';return}
+  $('#lessons').className='';
+  if(!S.lessons.length){$('#lessons').innerHTML=`<div class="empty">No rule clears the bar (net +3 fixes on ${S.mined.errors} remaining corrections). Serve the next week.</div>`;return}
+  $('#lessons').innerHTML=S.lessons.map((L,i)=>`<div class="lesson ${S.cand&&S.cand.idx===i?'on':''}"><code>${fr(L)}</code>
+    <div class="ev">fixes <b class="g">${L.fix.length}</b> · breaks <b class="r">${L.brk.length}</b> of this week's traces<br>e.g. ${L.fix.slice(0,3).map(id=>`<a class="id" data-id="${id}">${id}</a>`).join(', ')}${L.brk.length?` · breaks ${L.brk.slice(0,2).map(id=>`<a class="id" data-id="${id}">${id}</a>`).join(', ')}`:''}</div>
+    <button class="sm ${S.cand&&S.cand.idx===i?'ghost':''}" data-try="${i}">${S.cand&&S.cand.idx===i?'in replay':'Try this lesson'}</button></div>`).join('');
+}
+function renderWorld(){
+  $('#fields').innerHTML=FIELDS.map(f=>`<label><input type="checkbox" data-k="${f}" ${S.keep.has(f)?'checked':''}>${f}</label>`).join('');
+  const r=S.replay;
+  if(!r){$('#world').className='empty';$('#world').textContent=S.cand?'Press Replay.':'Try a lesson to replay it against the current agent.';return}
+  $('#world').className='';
+  const w=r.world,gap=Math.abs(r.simDelta-r.orDelta);
+  let h=`<div class="muted" style="font-size:12px">${S.traces.length} traces → <b>${w.states.length}</b> world states · ${w.conflicted} states merge traces with different correct answers (${w.minority} traces outvoted)</div>
+  <table class="cmp"><tr><th></th><th>world replay</th><th>oracle (400 fresh)</th></tr>
+  <tr><td>v${S.version} current</td><td>${pct(r.simCur)}</td><td>${pct(r.orCur)}</td></tr>
+  <tr><td>v${S.version+1} candidate</td><td>${pct(r.simNew)}</td><td>${pct(r.orNew)}</td></tr>
+  <tr><td><b>lesson gain</b></td><td><b class="${r.simDelta>0?'g':'r'}">${pts(r.simDelta)}</b></td><td><b class="${r.orDelta>0?'g':'r'}">${pts(r.orDelta)}</b></td></tr></table>
+  <div class="muted" style="font-size:11px;margin-top:3px">Oracle = what the demo knows and a real team never sees. It is here only to show when replay lies.</div>`;
+  if(r.blind.length)h+=`<div class="alert bad">Blind spot: this lesson reads <b>${r.blind.join(', ')}</b>, which the world dropped. Replay cannot see it fire, so the gain shows as ~0.</div>`;
+  if(r.collapsed)h+=`<div class="alert bad">World collapse: ${w.minority} traces have a right answer that differs from their merged state, so replay is scoring against the wrong answer. ${r.restore.length?`Restoring <b>${r.restore[0].f}</b> brings that to ${r.restore[0].minority}.`:''}</div>`;
+  if(gap>.03)h+=`<div class="alert bad">Replay and oracle disagree by ${(gap*100).toFixed(1)} pts on this lesson's value.</div>`;
+  if(!r.blind.length&&!r.collapsed&&gap<=.03)h+=`<div class="alert ok">Replay agrees with the oracle within ${(gap*100).toFixed(1)} pts. ${r.simDelta>0&&r.orDelta>0?'Safe to ship.':'Not worth shipping.'}</div>`;
+  $('#world').innerHTML=h;
+}
+
+// ---------- wiring ----------
+$('#bServe').onclick=()=>{serve();render()};
+$('#bDistill').onclick=()=>{distill();render()};
+$('#bReplay').onclick=()=>{replay();render()};
+$('#bShip').onclick=()=>{ship();render()};
+$('#bReset').onclick=()=>{clearTimeout(autoTimer);auto=false;reset()};
+$('#bTruth').onclick=()=>{S.showTruth=!S.showTruth;render()};
+$('#pFull').onclick=()=>{S.keep=new Set(FIELDS);replay();render()};
+$('#pComp').onclick=()=>{S.keep=new Set(['category','amount','region']);replay();render()};
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.filter=b.dataset.f;render()});
+document.addEventListener('click',e=>{
+  const row=e.target.closest('tr[data-id]'),a=e.target.closest('a.id'),t=e.target.closest('[data-try]');
+  if(row||a){S.sel=(row||a).dataset.id;S.filter=a?'all':S.filter;render();if(a)document.querySelector(`tr[data-id="${S.sel}"]`)?.scrollIntoView({block:'center'})}
+  if(t){tryLesson(+t.dataset.try);render()}
+});
+document.addEventListener('change',e=>{const f=e.target.dataset.k;if(!f)return;e.target.checked?S.keep.add(f):S.keep.delete(f);replay();render()});
+let auto=false,autoTimer=null;
+$('#bAuto').onclick=()=>{
+  if(auto)return;auto=true;let left=4;
+  const step=()=>{
+    serve();distill();
+    for(let k=0;k<3&&S.lessons.length;k++){
+      tryLesson(0);const r=S.replay;
+      if(r.simDelta>0&&!r.blind.length&&!r.collapsed)ship();
+      else{log(`Held back ${fr(S.cand.lesson)}: replay could not vouch for it.`);S.cand=null;S.replay=null;break}
+    }
+    render();
+    if(--left>0)autoTimer=setTimeout(step,700);else auto=false;
+  };
+  step();
+};
+reset();
+</script>
+</body>
+</html>

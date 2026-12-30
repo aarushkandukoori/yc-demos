@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draftcut - a toy prompt-to-edit agent</title>
+<style>
+:root{--bg:#f3f0e8;--ink:#1d1b18;--mute:#6f6a60;--line:#dad3c5;--card:#fffdf8;--acc:#d9481c;--ok:#2f6f5e;--hl:#ffd75e}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;padding:18px 24px 6px}
+header h1{font:700 23px/1 ui-serif,Georgia,serif;margin:0;letter-spacing:-.4px}
+header h1 i{color:var(--acc);font-style:normal}
+header p{margin:0;color:var(--mute)}
+main{display:grid;grid-template-columns:290px minmax(0,1fr) 330px;gap:14px;padding:10px 24px 14px;align-items:start}
+@media(max-width:1120px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.step{font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin:0 0 6px}
+h2{font-size:15px;margin:0 0 10px}
+textarea,input[type=text]{width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);resize:vertical}
+textarea:focus,input:focus{outline:2px solid var(--acc);outline-offset:-1px}
+button{font:inherit;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:7px 12px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.ghost:hover{border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.chip{font-size:12px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:3px 9px}
+.chip:hover{border-color:var(--acc);color:var(--acc)}
+.bin{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 12px}
+.clip{position:relative;border:2px solid transparent;border-radius:8px;overflow:hidden;aspect-ratio:9/14;background:#000;padding:0}
+.clip canvas{width:100%;height:100%;display:block}
+.clip span{position:absolute;left:4px;right:3px;bottom:3px;font-size:9.5px;color:#fff;text-shadow:0 1px 2px #000;line-height:1.1;text-align:left}
+.clip.on{border-color:var(--acc)}
+.clip:not(.on){opacity:.4}
+.hint{font-size:12px;color:var(--mute);margin:4px 0 0}
+.row{display:flex;gap:8px;align-items:center}
+.stats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.stat{font:12px ui-monospace,Menlo,monospace;background:#f1ece1;border-radius:6px;padding:3px 7px}
+.stat b{color:var(--ok)}
+.scenes{display:flex;flex-direction:column;gap:6px;max-height:360px;overflow:auto;padding-right:2px}
+.scene{display:grid;grid-template-columns:44px 1fr;gap:10px;border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff}
+.scene.now{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.scene.flash{animation:fl 1.2s}
+@keyframes fl{0%{background:var(--hl)}100%{background:#fff}}
+.scene canvas{width:44px;height:70px;border-radius:6px;display:block}
+.meta{font:11px ui-monospace,Menlo,monospace;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;margin-bottom:4px}
+.meta b{color:var(--ink)}
+.role{text-transform:uppercase;letter-spacing:.06em;color:var(--acc)}
+.scene input{padding:4px 7px;font-weight:600;margin-bottom:4px}
+.scene textarea{padding:4px 7px;font-size:12.5px;min-height:34px}
+.trim{font-size:11px;color:var(--acc)}
+.chat{display:flex;flex-direction:column;gap:8px;height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:#faf7f0;margin:12px 0 8px}
+.msg{max-width:88%;padding:7px 10px;border-radius:10px;font-size:13px}
+.msg.u{align-self:flex-end;background:var(--ink);color:#fff}
+.msg.a{align-self:flex-start;background:#fff;border:1px solid var(--line)}
+.msg ul{margin:5px 0 0;padding-left:16px;font:11.5px/1.5 ui-monospace,Menlo,monospace;color:var(--ok)}
+.stage{display:flex;justify-content:center}
+#cv{width:270px;height:480px;border-radius:14px;background:#000;display:block;box-shadow:0 10px 30px #0003}
+.tl{position:relative;height:34px;margin:12px 0 6px;border-radius:6px;overflow:hidden;cursor:pointer;display:flex;background:#222}
+.tl .blk{height:100%;border-right:2px solid var(--card);display:flex;align-items:flex-end;padding:2px 4px;font:10px ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 1px 2px #000;overflow:hidden}
+.tick{position:absolute;top:0;width:1px;height:6px;background:#fff9}
+#ph{position:absolute;top:0;bottom:0;width:2px;background:var(--hl);pointer-events:none}
+.ctrls{display:flex;gap:6px;align-items:center;justify-content:space-between}
+#time{font:12px ui-monospace,Menlo,monospace;color:var(--mute)}
+dialog{border:1px solid var(--line);border-radius:12px;max-width:640px;width:92vw;padding:16px}
+dialog pre{max-height:60vh;overflow:auto;background:#f6f2ea;padding:10px;border-radius:8px;font-size:11.5px}
+footer{padding:10px 24px 26px;color:var(--mute);font-size:12.5px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>Draft<i>cut</i></h1>
+  <p>Toy prompt-to-edit agent: describe a video, it drafts a beat-synced plan, you refine it by chat, the preview re-renders live.</p>
+</header>
+<main>
+  <section class="panel">
+    <div class="step">1 · Describe it</div>
+    <h2>What should this video be?</h2>
+    <textarea id="prompt" rows="4"></textarea>
+    <div class="chips" id="presets"></div>
+    <div class="step" style="margin-top:12px">Optional media</div>
+    <div class="bin" id="bin"></div>
+    <button id="draft" style="width:100%">Draft the plan</button>
+    <p class="hint">All footage is procedurally drawn sample clips. Nothing leaves this page.</p>
+  </section>
+
+  <section class="panel">
+    <div class="step">2 · Shape the plan</div>
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0" id="ptitle">Edit plan</h2>
+      <div class="row"><button class="ghost" id="undo" disabled>Undo</button><button class="ghost" id="export">Export plan</button></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="scenes" id="scenes"></div>
+    <div class="chat" id="chat"></div>
+    <form class="row" id="cform"><input type="text" id="cin" placeholder="e.g. make it 10s and punchier" autocomplete="off"><button>Send</button></form>
+    <div class="chips" id="sugg"></div>
+  </section>
+
+  <section class="panel">
+    <div class="step">3 · Preview</div>
+    <div class="stage"><canvas id="cv" width="540" height="960"></canvas></div>
+    <div class="tl" id="tl"><div id="ph"></div></div>
+    <div class="ctrls">
+      <div class="row"><button id="play">Play</button><button class="ghost" id="snd">Sound: off</button></div>
+      <span id="time">0.0 / 0.0s</span>
+    </div>
+    <p class="hint">Top ticks are beats. Every cut lands on one.</p>
+  </section>
+</main>
+<dialog id="dlg"><div class="row" style="justify-content:space-between"><b>Edit decision list (JSON)</b><button class="ghost" id="close">Close</button></div><pre id="json"></pre></dialog>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Reelful. Not affiliated with Reelful. All clips, prompts and names are synthetic.</footer>
+
+<script>
+const $=s=>document.querySelector(s);
+const CLIPS=[
+ {id:'c1',name:'Espresso pour',kind:'pour',pal:['#3b2416','#a8693a','#f3e3cc'],tags:'coffee cafe latte morning drink pour shop oat espresso menu',beat:'Pulled fresh',line:'It starts with a slow, careful pour, every single time.'},
+ {id:'c2',name:'Street at dusk',kind:'lights',pal:['#1b1f3a','#6a3d6e','#ffd28a'],tags:'city street night travel walk weekend town dusk',beat:'After hours',line:'The streets light up just as the day winds down.'},
+ {id:'c3',name:'Hands at work',kind:'grid',pal:['#2b3a32','#6f8f6a','#e9e2c9'],tags:'making craft studio handmade ceramics mug build founder process',beat:'Made by hand',line:'Every piece is really made by hand, one at a time.'},
+ {id:'c4',name:'Ocean swell',kind:'waves',pal:['#0c3b57','#3d8fb0','#d8f1f5'],tags:'ocean beach coast travel calm summer sea weekend',beat:'Salt air',line:'Then the coast, the swell, and nowhere else to be.'},
+ {id:'c5',name:'Workout set',kind:'bars',pal:['#1a1a1a','#8a1c1c','#ffcf3d'],tags:'gym workout fitness class training energy 6am sweat',beat:'Rep after rep',line:'Rep after rep, the energy in here is just unreal.'},
+ {id:'c6',name:'Product turntable',kind:'orbs',pal:['#26202f','#5b4b7a','#f6c8b0'],tags:'product launch new drop teaser shop store brand mug',beat:'Meet the new one',line:'Here it is, the new one, from every single angle.'},
+ {id:'c7',name:'Desk timelapse',kind:'stripes',pal:['#20262b','#47606e','#f2efe6'],tags:'founder startup work laptop team desk office build',beat:'Heads down',line:'Behind the scenes, the team is heads down and shipping.'},
+ {id:'c8',name:'Sunrise ridge',kind:'sun',pal:['#2c1d3b','#e2725b','#ffe2a8'],tags:'sunrise morning hike nature travel early cozy calm',beat:'First light',line:'First light, before anyone else is awake.'}
+];
+const byId=id=>CLIPS.find(c=>c.id===id);
+const STOP=new Set('a an the and or of for to in on with my our your this that is are be it make me i we video reel short about showing from at by s sec second seconds vibe'.split(' '));
+const FILL=new Set(['just','really','very','so','actually','literally','totally','honestly','basically','single','careful']);
+const TONES={energetic:{bpm:128,style:'bold',motions:['punch','zoom in','pan left','punch','pan right']},calm:{bpm:84,style:'minimal',motions:['zoom in','pan right','zoom out','pan left']},warm:{bpm:104,style:'boxed',motions:['zoom in','pan left','static','pan right']}};
+const HOOK={energetic:['Stop scrolling: {S}','You need to see {S}'],calm:['Slow down: {S}','A quiet hour with {S}'],warm:['{S}, start to finish','Meet {S}']};
+const HOOKVO={energetic:'Okay, stop scrolling, because {S} is about to really change your feed.',calm:'Take a breath. This is {S}, the slow way.',warm:"Here's {S}, start to finish, the way we actually do it."};
+if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h)};
+let plan=null,hist=[],sel=new Set(CLIPS.map(c=>c.id)),playing=false,T=0,last=0,sound=false,ac=null,lastBeat=-1,uid=0;
+
+/* ---------- procedural footage ---------- */
+function drawClip(x,c,w,h,t){
+  const[a,b,k]=c.pal,g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,a);g.addColorStop(1,b);x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.save();x.fillStyle=k;x.strokeStyle=k;
+  if(c.kind==='pour'){x.lineWidth=w*.03;x.beginPath();for(let y=0;y<h*.62;y+=6){const xx=w/2+Math.sin(y*.03+t*6)*w*.012;y?x.lineTo(xx,y):x.moveTo(xx,y)}x.stroke();
+    x.globalAlpha=.9;x.beginPath();x.roundRect(w*.24,h*.6,w*.52,h*.2,[0,0,w*.12,w*.12]);x.fill();x.globalAlpha=1;x.fillStyle=b;x.beginPath();x.ellipse(w/2,h*.61,w*.24,h*.02,0,0,7);x.fill();
+    x.fillStyle=k;for(let i=0;i<6;i++){x.globalAlpha=.5;x.beginPath();x.arc(w/2+Math.cos(t*2+i)*w*.12,h*.61,w*.015*(1+i%3),0,7);x.fill()}}
+  if(c.kind==='lights')for(let i=0;i<16;i++){const r=w*(.03+.05*(i%4)/4);x.globalAlpha=.25+.4*((i*37%10)/10);x.beginPath();x.arc(((i*97)%w+t*18*(i%3+1))%(w+2*r)-r,h*(.15+.7*((i*53%100)/100)),r,0,7);x.fill()}
+  if(c.kind==='grid')for(let i=0;i<5;i++)for(let j=0;j<8;j++){const s=w*.13*(.6+.4*Math.sin(t*2+i+j*.7));x.globalAlpha=.25+.5*((i+j)%3)/3;x.fillRect(w*(.1+i*.18)+(w*.13-s)/2,h*(.08+j*.11),s,s)}
+  if(c.kind==='waves')for(let i=0;i<6;i++){x.globalAlpha=.15+i*.12;x.beginPath();x.moveTo(0,h);for(let xx=0;xx<=w;xx+=8)x.lineTo(xx,h*(.45+i*.09)+Math.sin(xx*.012+t*(1+i*.3)+i)*h*.025);x.lineTo(w,h);x.fill()}
+  if(c.kind==='bars')for(let i=0;i<9;i++){const v=.25+.7*Math.abs(Math.sin(t*3.2+i*.9));x.globalAlpha=.85;x.fillRect(w*(.06+i*.1),h*(.9-v*.6),w*.07,h*v*.6)}
+  if(c.kind==='orbs'){x.globalAlpha=.3;x.beginPath();x.ellipse(w/2,h*.7,w*.36,h*.04,0,0,7);x.fill();x.globalAlpha=1;const r=t*1.3,pts=[0,1,2,3].map(i=>[w/2+Math.cos(r+i*Math.PI/2)*w*.2,h*.66+Math.sin(r+i*Math.PI/2)*h*.025]);
+    x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.fill();x.fillStyle=b;x.beginPath();x.moveTo(pts[0][0],pts[0][1]);pts.forEach(p=>x.lineTo(p[0],p[1]-h*.22));x.fill();
+    x.fillStyle=k;x.globalAlpha=.8;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]-h*.22):x.moveTo(p[0],p[1]-h*.22));x.closePath();x.fill()}
+  if(c.kind==='stripes'){x.globalAlpha=.12;for(let i=-10;i<20;i++){x.save();x.translate(((i*60+t*80)%(w*1.6))-w*.3,0);x.rotate(.35);x.fillRect(0,-h,24,h*3);x.restore()}
+    x.globalAlpha=.9;x.fillRect(w*.2,h*.6,w*.6,h*.03);x.globalAlpha=.6;x.fillRect(w*.27,h*.46,w*.46,h*.14);x.globalAlpha=1;x.fillStyle=a;x.fillRect(w*.3,h*.48,w*.4*((t*.3)%1),h*.01)}
+  if(c.kind==='sun'){x.globalAlpha=.95;x.beginPath();x.arc(w/2,h*(.62-.12*((t*.08)%1)),w*.16,0,7);x.fill();x.fillStyle=a;x.globalAlpha=.85;
+    x.beginPath();x.moveTo(0,h);x.lineTo(0,h*.66);x.lineTo(w*.3,h*.55);x.lineTo(w*.55,h*.68);x.lineTo(w*.8,h*.58);x.lineTo(w,h*.64);x.lineTo(w,h);x.fill()}
+  x.restore();
+}
+
+/* ---------- agent: prompt -> plan ---------- */
+const kw=p=>(p.toLowerCase().match(/[a-z0-9']+/g)||[]).filter(w=>!STOP.has(w)&&w.length>2);
+function subject(p){const m=p.match(/(?:for|about|showing|of|promoting)\s+(?:my|our|a|an|the|this)?\s*([a-z0-9'&\- ]+?)(?=[,.!?]|\s+(?:in|with|that|under|and|end)\b|$)/i);
+  if(m&&m[1].trim().length>2)return m[1].trim().split(/\s+/).slice(0,8).join(' ');return kw(p).slice(0,2).join(' ')||'your day'}
+function tone(p){if(/hype|energ|fast|punch|launch|gym|workout|fun|exciting|drop/i.test(p))return'energetic';if(/calm|cozy|slow|relax|aesthetic|chill|soft|quiet/i.test(p))return'calm';return'warm'}
+function cta(p){const m=p.match(/end(?:ing)? (?:with|on)\s*["“']?([^"”'.]+)/i);if(m)return{text:cap(m[1].trim()),script:cap(m[1].trim())+'. See you there.'};
+  if(/launch|drop|new|product|teaser/i.test(p))return{text:'Live now. Link in bio',script:"It's live now, and the link is in bio."};
+  if(/shop|cafe|store|bakery|studio|class|menu|open/i.test(p))return{text:'Come by this week',script:'Come see it in person this week.'};
+  return{text:'Follow for part two',script:'Follow along, part two is already in the works.'}}
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const fill=(s,S,N)=>s.replace(/\{S\}/g,S).replace(/\{N\}/g,N);
+function rank(words){const pool=CLIPS.filter(c=>sel.has(c.id));const L=pool.length?pool:CLIPS;
+  return L.map(c=>({c,s:words.reduce((a,w)=>a+(c.tags.split(' ').some(t=>t===w)?3:c.tags.split(' ').some(t=>t.startsWith(w.slice(0,4)))?1:0),0)+Math.random()*.1})).sort((a,b)=>b.s-a.s).map(o=>o.c)}
+function draft(p){
+  const tn=tone(p),cfg=TONES[tn],lm=p.match(/(\d+)\s*(?:s\b|sec|second)/i),target=Math.min(60,Math.max(6,lm?+lm[1]:15));
+  const S=subject(p),n=Math.min(7,Math.max(3,Math.round(target/3.2))),clips=rank(kw(p)),base=target/n,sc=[];
+  sc.push({role:'hook',clip:clips[0].id,dur:base*.8,text:fill(HOOK[tn][Math.random()<.5?0:1],cap(S),target),script:fill(HOOKVO[tn],S,target)});
+  for(let i=1;i<n-1;i++){const c=clips[i%clips.length];sc.push({role:'body',clip:c.id,dur:base*(1+(n>3?.1:0)),text:c.beat,script:c.line})}
+  const e=cta(p);sc.push({role:'cta',clip:clips[(n-1)%clips.length].id,dur:base,...e});
+  sc.forEach((s,i)=>{s.id=++uid;s.motion=s.role==='cta'?'zoom out':cfg.motions[i%cfg.motions.length]});
+  return normalize({title:cap(S),tone:tn,bpm:cfg.bpm,style:cfg.style,captions:true,voOn:true,scenes:sc});
+}
+/* snap cuts to the beat grid; re-derive the spoken line from the full script every time */
+function fitVO(text,dur,tn){const max=Math.max(2,Math.floor(dur*(tn==='energetic'?3.3:2.7)));let w=text.split(/\s+/).filter(Boolean);const o=w.length;
+  if(o<=max)return{vo:text,trim:0};w=w.filter(x=>!FILL.has(x.toLowerCase().replace(/[^a-z]/g,'')));if(w.length>max)w=w.slice(0,max);
+  let v=w.join(' ').replace(/[,;:]$/,'');if(!/[.!?]$/.test(v))v+='.';return{vo:v,trim:o-w.length}}
+function normalize(P){const b=60/P.bpm;P.scenes.forEach(s=>{s.dur=+(Math.max(2*b,Math.round(s.dur/b)*b)).toFixed(3);const f=fitVO(s.script,s.dur,P.tone);s.vo=f.vo;s.trim=f.trim});return P}
+const total=()=>plan.scenes.reduce((a,s)=>a+s.dur,0);
+
+/* ---------- agent: chat message -> patch on the plan ---------- */
+function refine(msg){
+  const m=msg.trim(),P=JSON.parse(JSON.stringify(plan)),notes=[];let r;const idx=k=>{const i=+k-1;return i>=0&&i<P.scenes.length?i:-1};
+  if(/^undo\b/i.test(m)){undo();return null}
+  /* quoted text for the hook / CTA is content, not commands: cut it off before the other rules scan the message */
+  const HM=m.match(/(?:hook|opening|title)\s*(?:to|:|=|should say|says?)\s*["“']?(.+?)["”']?$/i),CM=m.match(/(?:cta|end with|call to action)\s*(?:to|:|=|with|should say)?\s*["“']?(.+?)["”']?$/i);
+  const L=m.slice(0,Math.min(HM?HM.index:m.length,CM?CM.index:m.length)).toLowerCase();
+  const scaleTo=t=>{const f=t/P.scenes.reduce((a,s)=>a+s.dur,0);P.scenes.forEach(s=>s.dur*=f);notes.push('retimed toward '+t.toFixed(0)+'s')};
+  if(r=L.match(/(?:make it|under|to|in|about|around)\s*(\d+)\s*(?:s|sec|seconds)\b/))scaleTo(Math.max(4,+r[1]));
+  else if(/shorter|tighten|trim it|cut it down|quicker/.test(L))scaleTo(total()*.7);
+  else if(/longer|stretch|breathe/.test(L))scaleTo(total()*1.3);
+  const setTone=tn=>{P.tone=tn;P.bpm=TONES[tn].bpm;if(!/bold|minimal|boxed/.test(L))P.style=TONES[tn].style;P.scenes.forEach((s,i)=>{if(s.role!=='cta')s.motion=TONES[tn].motions[i%TONES[tn].motions.length]});notes.push('tone → '+tn)};
+  if(/punch|energ|hype|faster|snappier|more fun/.test(L))setTone('energetic');else if(/calm|chill|softer|slower|relax|cozier/.test(L))setTone('calm');
+  if(r=L.match(/(\d{2,3})\s*bpm/)){P.bpm=Math.min(180,Math.max(60,+r[1]));notes.push('tempo set')}
+  if(r=L.match(/swap\s+(?:scenes?\s*)?(\d)\s+(?:and|with)\s+(?:scene\s*)?(\d)/)){const a=idx(r[1]),b=idx(r[2]);if(a>=0&&b>=0){[P.scenes[a],P.scenes[b]]=[P.scenes[b],P.scenes[a]];notes.push('swapped')}}
+  if(r=L.match(/move\s+(?:scene\s*)?(\d)\s+(?:to\s+)?(?:the\s+)?(first|start|front|beginning|last|end)/)){const a=idx(r[1]);if(a>=0){const[s]=P.scenes.splice(a,1);/first|start|front|begin/.test(r[2])?P.scenes.unshift(s):P.scenes.push(s);notes.push('moved')}}
+  if(r=L.match(/(?:remove|drop|delete|cut)\s+(?:scene\s*)?(\d)\b/)){const a=idx(r[1]);if(a>=0&&P.scenes.length>2){P.scenes.splice(a,1);notes.push('removed')}}
+  if(r=HM){P.scenes[0].text=r[1];P.scenes[0].script=r[1].replace(/[.!?]*$/,'.');notes.push('new hook')}
+  if(r=CM){let l=P.scenes[P.scenes.length-1];
+    if(l.role!=='cta'){l={id:++uid,role:'cta',clip:l.clip,dur:2,motion:'zoom out'};P.scenes.push(l)}l.text=cap(r[1]);l.script=cap(r[1]).replace(/[.!?]*$/,'.');notes.push('new CTA')}
+  if(r=L.match(/\b(bold|minimal|boxed)\b/)){P.style=r[1];notes.push('text style')}
+  if(/(?:no|hide|remove|turn off|kill)\s+(?:the\s+)?captions|captions\s+off/.test(L)){P.captions=false;notes.push('captions')}else if(/captions\s+on|add captions|show captions/.test(L)){P.captions=true;notes.push('captions')}
+  if(/no (?:voice ?over|vo|narration)|mute (?:the )?(?:voice|vo)/.test(L)){P.voOn=false;notes.push('vo')}else if(/add (?:a )?(?:voice ?over|narration)|vo on/.test(L)){P.voOn=true;notes.push('vo')}
+  if(r=L.match(/use\s+(?:the\s+)?([a-z ]+?)\s+(?:clip\s+|shot\s+)?(?:for|in|on)\s+(?:scene\s*)?(\d)/)){const a=idx(r[2]),c=CLIPS.find(c=>c.name.toLowerCase().includes(r[1].trim())||r[1].includes(c.name.toLowerCase().split(' ')[0].toLowerCase()));
+    if(a>=0&&c){P.scenes[a].clip=c.id;if(P.scenes[a].role==='body'){P.scenes[a].text=c.beat;P.scenes[a].script=c.line}notes.push('clip swap')}}
+  if(r=L.match(/add (?:a |another )?(?:scene|shot|clip)(?:\s+(?:of|with))?\s*(.*)$/)){const c=rank(kw(r[1]))[0];const at=P.scenes[P.scenes.length-1].role==='cta'?P.scenes.length-1:P.scenes.length;
+    P.scenes.splice(at,0,{id:++uid,role:'body',clip:c.id,dur:60/P.bpm*4,motion:TONES[P.tone].motions[at%4],text:c.beat,script:c.line});notes.push('added')}
+  if(r=L.match(/scene\s*(\d)\s+(?:a\s+|to\s+)?(zoom in|zoom out|pan left|pan right|static)/)){const a=idx(r[1]);if(a>=0){P.scenes[a].motion=r[2];notes.push('motion')}}
+  if(!notes.length)return{text:"I didn't catch an edit there. Try “make it 10s”, “swap 2 and 3”, “hook: …”, “use ocean swell for scene 3”, “captions minimal”, “add a scene of the sunrise”, or “undo”.",diff:[]};
+  P.scenes.forEach(s=>{if(s.role==='hook'&&P.scenes[0]!==s)s.role='body'});P.scenes[0].role=P.scenes[0].role==='cta'?'cta':'hook';
+  normalize(P);const d=diff(plan,P);if(!d.length)return{text:'That already matches the plan, nothing to change.',diff:[]};
+  commit(P,d.map(x=>x.id).filter(Boolean));return{text:`Patched ${d.length} thing${d.length>1?'s':''}. Everything else is untouched.`,diff:d.map(x=>x.t)};
+}
+function diff(A,B){const o=[],f=v=>(+v).toFixed(1)+'s';
+  ['tone','bpm','style'].forEach(k=>A[k]!==B[k]&&o.push({t:`${k}: ${A[k]} → ${B[k]}`}));
+  if(A.captions!==B.captions)o.push({t:'captions '+(B.captions?'on':'off')});if(A.voOn!==B.voOn)o.push({t:'voiceover '+(B.voOn?'on':'off')});
+  const ai=A.scenes.map(s=>s.id),bi=B.scenes.map(s=>s.id);
+  ai.filter(i=>!bi.includes(i)).forEach(i=>o.push({t:`removed scene ${ai.indexOf(i)+1}`}));
+  if(ai.filter(i=>bi.includes(i)).join()!==bi.filter(i=>ai.includes(i)).join())o.push({t:'order: '+bi.map(i=>ai.includes(i)?ai.indexOf(i)+1:'new').join(' → ')});
+  B.scenes.forEach((s,j)=>{const a=A.scenes.find(x=>x.id===s.id),n='scene '+(j+1);if(!a)return o.push({t:`${n}: added “${s.text}”`,id:s.id});
+    if(Math.abs(a.dur-s.dur)>.01)o.push({t:`${n}: ${f(a.dur)} → ${f(s.dur)}`,id:s.id});if(a.clip!==s.clip)o.push({t:`${n}: clip → ${byId(s.clip).name}`,id:s.id});
+    if(a.motion!==s.motion)o.push({t:`${n}: motion → ${s.motion}`,id:s.id});if(a.text!==s.text)o.push({t:`${n}: text → “${s.text}”`,id:s.id});
+    if(a.vo!==s.vo)o.push({t:s.trim>a.trim?`${n}: VO trimmed ${s.trim-a.trim} word(s) to fit`:s.trim<a.trim?`${n}: VO restored ${a.trim-s.trim} word(s)`:`${n}: VO rewritten`,id:s.id});else if(a.script!==s.script)o.push({t:`${n}: script edited (spoken line unchanged)`,id:s.id})});
+  return o}
+function commit(P,flash=[]){hist.push(JSON.stringify(plan));plan=P;$('#undo').disabled=false;T=Math.min(T,total()-.01);renderPlan(flash)}
+function undo(){if(!hist.length){say('a','Nothing to undo yet.');return}plan=JSON.parse(hist.pop());$('#undo').disabled=!hist.length;T=Math.min(T,total()-.01);renderPlan();say('a','Reverted the last change.')}
+
+/* ---------- UI ---------- */
+function thumb(c,w,h,t=1.3){const cv=document.createElement('canvas');cv.width=w*2;cv.height=h*2;drawClip(cv.getContext('2d'),c,w*2,h*2,t);return cv}
+function renderBin(){const b=$('#bin');b.innerHTML='';CLIPS.forEach(c=>{const el=document.createElement('button');el.className='clip'+(sel.has(c.id)?' on':'');el.title=c.name+' (click to include/exclude)';
+  el.append(thumb(c,60,94));const sp=document.createElement('span');sp.textContent=c.name;el.append(sp);el.onclick=()=>{sel.has(c.id)?sel.delete(c.id):sel.add(c.id);renderBin()};b.append(el)})}
+function renderPlan(flash=[]){
+  $('#ptitle').textContent='Edit plan · '+plan.title;const tt=total(),beat=60/plan.bpm,onBeat=plan.scenes.every(s=>Math.abs(s.dur/beat-Math.round(s.dur/beat))<.01),tr=plan.scenes.reduce((a,s)=>a+s.trim,0);
+  $('#stats').innerHTML=`<span class="stat">${plan.scenes.length} scenes</span><span class="stat">${tt.toFixed(1)}s</span><span class="stat">${plan.bpm} bpm · ${plan.tone}</span><span class="stat">text: ${plan.style}</span><span class="stat">cuts on beat ${onBeat?'<b>✓</b>':'✗'}</span><span class="stat">captions ${plan.captions?'on':'off'} · VO ${plan.voOn?'on':'off'}</span>`+(tr?`<span class="stat">${tr} VO word(s) held back</span>`:'');
+  const box=$('#scenes');box.innerHTML='';
+  plan.scenes.forEach((s,i)=>{const d=document.createElement('div');d.className='scene'+(flash.includes(s.id)?' flash':'');d.dataset.id=s.id;const c=byId(s.clip);
+    d.append(thumb(c,44,70));const r=document.createElement('div');
+    r.innerHTML=`<div class="meta"><span class="role">${i+1} · ${s.role}</span><span><b>${s.dur.toFixed(2)}s</b> (${Math.round(s.dur/beat)} beats)</span><span>${c.name}</span><span>${s.motion}</span></div>`;
+    const inp=document.createElement('input');inp.type='text';inp.value=s.text;inp.title='On-screen text';inp.onchange=()=>edit(s.id,'text',inp.value);
+    const ta=document.createElement('textarea');ta.rows=1;ta.value=s.script;ta.title='Voiceover script (full intent)';ta.onchange=()=>edit(s.id,'script',ta.value);
+    r.append(inp,ta);if(s.trim){const t=document.createElement('div');t.className='trim';t.textContent=`Spoken: “${s.vo}” (${s.trim} word(s) held back to fit ${s.dur.toFixed(1)}s)`;r.append(t)}
+    d.append(r);box.append(d)});
+  const tl=$('#tl');tl.querySelectorAll('.blk,.tick').forEach(e=>e.remove());
+  plan.scenes.forEach((s,i)=>{const b=document.createElement('div');b.className='blk';b.style.width=(s.dur/tt*100)+'%';b.style.background=byId(s.clip).pal[1];b.textContent=i+1;tl.insertBefore(b,$('#ph'))});
+  for(let x=0;x<tt;x+=beat){const k=document.createElement('div');k.className='tick';k.style.left=(x/tt*100)+'%';tl.append(k)}
+  draw();
+}
+function edit(id,k,v){const P=JSON.parse(JSON.stringify(plan));const s=P.scenes.find(x=>x.id===id);s[k]=v;normalize(P);const d=diff(plan,P);if(d.length){commit(P,[id]);say('a','Applied your manual edit.',d.map(x=>x.t))}}
+function say(who,text,list=[]){const m=document.createElement('div');m.className='msg '+who;m.textContent=text;if(list.length){const u=document.createElement('ul');list.forEach(t=>{const li=document.createElement('li');li.textContent=t;u.append(li)});m.append(u)}
+  const c=$('#chat');c.append(m);c.scrollTop=c.scrollHeight}
+
+/* ---------- renderer ---------- */
+const cv=$('#cv'),ctx=cv.getContext('2d');
+function at(t){let a=0;for(let i=0;i<plan.scenes.length;i++){const s=plan.scenes[i];if(t<a+s.dur)return{i,s,lt:t-a};a+=s.dur}const i=plan.scenes.length-1;return{i,s:plan.scenes[i],lt:plan.scenes[i].dur-.001}}
+function wrap(text,maxW){const w=text.split(' '),out=[];let line='';w.forEach(x=>{const t=line?line+' '+x:x;if(ctx.measureText(t).width>maxW&&line){out.push(line);line=x}else line=t});if(line)out.push(line);return out}
+function words(s){const w=s.vo.split(/\s+/).filter(Boolean),wt=w.map(x=>x.length+2),sum=wt.reduce((a,b)=>a+b,0),span=Math.max(.1,s.dur-.25);let acc=.1;
+  return w.map((x,i)=>{const st=acc;acc+=wt[i]/sum*span;return{x,st,en:acc}})}
+function draw(){
+  if(!plan)return;const W=cv.width,H=cv.height,{i,s,lt}=at(T),p=lt/s.dur,beat=60/plan.bpm,c=byId(s.clip);
+  ctx.save();let sc=1,dx=0;
+  if(s.motion==='zoom in')sc=1+.16*p;else if(s.motion==='zoom out')sc=1.16-.16*p;else if(s.motion==='pan left'){sc=1.12;dx=W*.06*(.5-p)}else if(s.motion==='pan right'){sc=1.12;dx=-W*.06*(.5-p)}
+  else if(s.motion==='punch')sc=1.05+.07*Math.exp(-((T%beat)/beat)*6);
+  ctx.translate(W/2+dx,H/2);ctx.scale(sc,sc);ctx.translate(-W/2,-H/2);drawClip(ctx,c,W,H,T);ctx.restore();
+  const vg=ctx.createLinearGradient(0,0,0,H);vg.addColorStop(0,'#0007');vg.addColorStop(.3,'#0000');vg.addColorStop(.7,'#0000');vg.addColorStop(1,'#0009');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  if(i>0&&lt<.16){ctx.fillStyle=plan.tone==='energetic'?`rgba(255,255,255,${.7*(1-lt/.16)})`:`rgba(0,0,0,${1-lt/.16})`;ctx.fillRect(0,0,W,H)}
+  const n=plan.scenes.length,gw=(W-40-(n-1)*6)/n;plan.scenes.forEach((_,j)=>{ctx.fillStyle='#fff5';ctx.fillRect(20+j*(gw+6),18,gw,5);ctx.fillStyle='#fff';ctx.fillRect(20+j*(gw+6),18,j<i?gw:j===i?gw*p:0,5)});
+  const ap=Math.min(1,lt/.3),e=1-Math.pow(1-ap,3);ctx.save();ctx.globalAlpha=e;ctx.textAlign='center';
+  if(plan.style==='bold'){ctx.font='900 58px ui-sans-serif,-apple-system,sans-serif';const ls=wrap(s.text.toUpperCase(),W-80);ls.forEach((l,k)=>{const y=H*.3+k*64+(1-e)*30;ctx.lineWidth=10;ctx.strokeStyle='#000';ctx.lineJoin='round';ctx.strokeText(l,W/2,y);ctx.fillStyle='#fff';ctx.fillText(l,W/2,y)})}
+  else if(plan.style==='minimal'){ctx.font='italic 400 44px ui-serif,Georgia,serif';ctx.fillStyle='#fff';wrap(s.text,W-120).forEach((l,k)=>ctx.fillText(l,W/2,H*.16+k*52+(1-e)*20))}
+  else{ctx.font='800 40px ui-sans-serif,-apple-system,sans-serif';const ls=wrap(s.text,W-130);ls.forEach((l,k)=>{const w=ctx.measureText(l).width+36,y=H*.22+k*58+(1-e)*24;ctx.fillStyle='#d9481c';ctx.fillRect(W/2-w/2,y-40,w,54);ctx.fillStyle='#fff';ctx.fillText(l,W/2,y)})}
+  ctx.restore();
+  if(plan.captions&&plan.voOn){const ws=words(s);let cur=ws.findIndex(w=>lt>=w.st&&lt<w.en);if(cur<0)cur=lt<.1?0:ws.length-1;const st=Math.floor(cur/3)*3,chunk=ws.slice(st,st+3);
+    ctx.font='800 40px ui-sans-serif,-apple-system,sans-serif';ctx.textAlign='left';const sp=ctx.measureText(' ').width,tw=chunk.reduce((a,w)=>a+ctx.measureText(w.x).width,0)+sp*(chunk.length-1);let x=W/2-tw/2;
+    ctx.fillStyle='#000a';ctx.beginPath();ctx.roundRect(x-18,H*.8-44,tw+36,62,14);ctx.fill();
+    chunk.forEach((w,k)=>{ctx.fillStyle=st+k===cur?'#ffd75e':'#fff';ctx.fillText(w.x,x,H*.8);x+=ctx.measureText(w.x).width+sp})}
+  if(!plan.voOn){ctx.font='600 22px ui-monospace,Menlo,monospace';ctx.fillStyle='#fffa';ctx.textAlign='center';ctx.fillText('♪ music only',W/2,H*.82)}
+  const tt=total();$('#ph').style.left=(T/tt*100)+'%';$('#time').textContent=`${T.toFixed(1)} / ${tt.toFixed(1)}s`;
+  document.querySelectorAll('.scene').forEach(el=>el.classList.toggle('now',+el.dataset.id===s.id));
+}
+function kick(hard){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(hard?150:110,t);o.frequency.exponentialRampToValueAtTime(40,t+.15);
+  g.gain.setValueAtTime(hard?.7:.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.22);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.25)}
+function loop(ts){if(playing){T+=(ts-last)/1000;const tt=total();if(T>=tt){T=0;lastBeat=-1}const b=Math.floor(T/(60/plan.bpm));if(b!==lastBeat){lastBeat=b;if(sound)kick(b%4===0)}draw()}last=ts;requestAnimationFrame(loop)}
+
+/* ---------- wiring ---------- */
+const PRESETS=['15s reel for our corner coffee shop\'s new oat latte, cozy morning vibe, end with open 7am daily','30 second hype reel for a gym\'s new 6am class','Calm 20s travel recap of a weekend on the coast','15s launch teaser for my ceramics studio\'s new mug','Behind the scenes of our startup team shipping, 12 seconds'];
+const SUGG=['make it 10s','punchier','swap 2 and 3','hook: Your new morning ritual','captions minimal','use ocean swell for scene 2','add a scene of the sunrise','longer','undo'];
+PRESETS.forEach(p=>{const b=document.createElement('button');b.className='chip';b.textContent=p.length>34?p.slice(0,32)+'…':p;b.title=p;b.onclick=()=>{$('#prompt').value=p;doDraft()};$('#presets').append(b)});
+SUGG.forEach(p=>{const b=document.createElement('button');b.className='chip';b.textContent=p;b.onclick=()=>send(p);$('#sugg').append(b)});
+function doDraft(){const p=$('#prompt').value.trim()||PRESETS[0];if(plan)hist.push(JSON.stringify(plan));plan=draft(p);$('#undo').disabled=!hist.length;T=0;renderPlan(plan.scenes.map(s=>s.id));
+  say('u',p);say('a',`Drafted a ${total().toFixed(1)}s, ${plan.scenes.length}-scene plan at ${plan.bpm} bpm (${plan.tone}). Clips were picked by matching your words to clip tags. Reply with changes.`,plan.scenes.map((s,i)=>`${i+1} ${s.role}: ${byId(s.clip).name}, “${s.text}”`))}
+function send(t){if(!t.trim()||!plan)return;say('u',t);const r=refine(t);if(r)say('a',r.text,r.diff)}
+$('#draft').onclick=doDraft;$('#cform').onsubmit=e=>{e.preventDefault();send($('#cin').value);$('#cin').value=''};
+$('#undo').onclick=undo;
+$('#play').onclick=()=>{playing=!playing;$('#play').textContent=playing?'Pause':'Play'};
+$('#snd').onclick=()=>{sound=!sound;if(sound&&!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac&&ac.state==='suspended')ac.resume();$('#snd').textContent='Sound: '+(sound?'on':'off')};
+$('#tl').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();T=Math.max(0,Math.min(total()-.01,(e.clientX-r.left)/r.width*total()));lastBeat=-1;draw()};
+$('#export').onclick=()=>{let a=0;$('#json').textContent=JSON.stringify({title:plan.title,tone:plan.tone,bpm:plan.bpm,textStyle:plan.style,captions:plan.captions,voiceover:plan.voOn,durationSec:+total().toFixed(3),
+  cuts:plan.scenes.map(s=>{const o={in:+a.toFixed(3),out:+(a+s.dur).toFixed(3),role:s.role,clip:byId(s.clip).name,motion:s.motion,text:s.text,script:s.script,spoken:s.vo};a+=s.dur;return o})},null,2);$('#dlg').showModal()};
+$('#close').onclick=()=>$('#dlg').close();
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();$('#play').click()}});
+$('#prompt').value=PRESETS[0];renderBin();doDraft();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
