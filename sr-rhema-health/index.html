@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recall Desk - a toy care-gap outreach loop</title>
+<style>
+  :root{
+    --paper:#f5f2ea; --card:#fffdf8; --ink:#1e2a25; --mute:#6b7570; --line:#ddd6c8;
+    --green:#2e6a4e; --green-soft:#e2efe7; --amber:#b9711a; --amber-soft:#f8ebd6;
+    --red:#a63c2b; --red-soft:#f6e1dc; --blue:#2f5a86; --blue-soft:#e1eaf4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{padding:18px 24px 10px;display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+  h1{font:600 24px/1.1 "Iowan Old Style",Georgia,serif;margin:0}
+  h1 small{display:block;font:13px ui-sans-serif,system-ui,sans-serif;color:var(--mute);margin-top:4px}
+  h2{font:600 13px ui-sans-serif,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+  .controls{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  button{font:inherit;border:1px solid var(--ink);background:var(--card);color:var(--ink);padding:6px 11px;border-radius:6px;cursor:pointer}
+  button:hover{background:var(--ink);color:var(--card)}
+  button.primary{background:var(--green);border-color:var(--green);color:#fff}
+  button.primary:hover{background:#21503a}
+  button:disabled{opacity:.4;cursor:default;background:var(--card);color:var(--ink)}
+  label.toggle{display:flex;gap:6px;align-items:center;font-size:13px;cursor:pointer;padding:4px 8px;border:1px dashed var(--line);border-radius:6px}
+  .day{font:600 13px ui-monospace,Menlo,monospace;padding:6px 10px;border-radius:6px;background:var(--ink);color:var(--paper)}
+  .stats{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+  .stat{background:var(--paper);padding:8px 14px}
+  .stat b{display:block;font:600 20px "Iowan Old Style",Georgia,serif}
+  .stat span{font-size:12px;color:var(--mute)}
+  main{display:grid;grid-template-columns:minmax(300px,1.05fr) minmax(320px,1.2fr) minmax(300px,1fr);gap:16px;padding:16px 24px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-height:200px}
+  .row{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+  .row:hover{background:var(--paper)}
+  .row.sel{background:var(--green-soft)}
+  .row.done{opacity:.55}
+  .rank{font:600 12px ui-monospace,Menlo,monospace;color:var(--mute)}
+  .nm{font-weight:600}
+  .sub{font-size:12px;color:var(--mute)}
+  .chip{display:inline-block;font-size:11px;padding:1px 6px;border-radius:10px;margin:2px 3px 0 0;background:var(--blue-soft);color:var(--blue)}
+  .chip.over{background:var(--red-soft);color:var(--red)}
+  .chip.soon{background:var(--amber-soft);color:var(--amber)}
+  .chip.closed{background:var(--green-soft);color:var(--green);text-decoration:line-through}
+  .score{font:600 13px ui-monospace,Menlo,monospace;text-align:right}
+  .bar{height:4px;background:var(--line);border-radius:2px;margin-top:3px;width:70px}
+  .bar i{display:block;height:100%;background:var(--green);border-radius:2px}
+  .pill{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid currentColor}
+  .fold{font-size:11px;color:var(--amber);text-align:center;padding:6px;border-bottom:2px dashed var(--amber);margin-bottom:4px}
+  .brief{background:var(--paper);border-radius:8px;padding:10px;margin-bottom:10px;font-size:13px}
+  .brief table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+  .brief td{padding:2px 4px;border-bottom:1px dotted var(--line)}
+  .brief td:last-child{text-align:right;font-family:ui-monospace,Menlo,monospace}
+  .thread{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto;padding:4px 2px 8px}
+  .msg{max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px}
+  .msg.agent{background:var(--ink);color:var(--paper);align-self:flex-start;border-bottom-left-radius:3px}
+  .msg.pt{background:var(--blue-soft);color:var(--ink);align-self:flex-end;border-bottom-right-radius:3px}
+  .msg.sys{align-self:center;background:none;color:var(--mute);font-size:12px;font-style:italic;padding:2px}
+  .msg.alert{align-self:stretch;max-width:none;background:var(--red-soft);color:var(--red);font-weight:600}
+  .replies{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .replies button{font-size:12.5px;border-color:var(--blue);color:var(--blue);border-radius:16px}
+  .replies button:hover{background:var(--blue);color:#fff}
+  .replies button.risk{border-color:var(--red);color:var(--red)}
+  .replies button.risk:hover{background:var(--red);color:#fff}
+  .grid{display:grid;grid-template-columns:60px repeat(3,1fr);gap:3px;font-size:12px;margin-bottom:14px}
+  .grid div{padding:6px 4px;text-align:center;border-radius:4px}
+  .grid .h{color:var(--mute);background:none}
+  .cell b{display:block;font:600 14px ui-monospace,Menlo,monospace}
+  .cell span{font-size:10.5px;opacity:.8}
+  .cell.pick{outline:2px solid var(--amber)}
+  .ehr{max-height:420px;overflow:auto}
+  .note{border-left:3px solid var(--green);background:var(--paper);padding:8px 10px;margin-bottom:8px;border-radius:0 6px 6px 0;font-size:12.5px;animation:pop .35s ease}
+  .note.attempt{border-color:var(--amber)}
+  .note.esc{border-color:var(--red)}
+  .note.opt{border-color:var(--mute)}
+  .note code{font:11.5px ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--line);padding:0 4px;border-radius:3px;margin-right:3px}
+  .note .hd{display:flex;justify-content:space-between;font-weight:600;margin-bottom:3px}
+  @keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .empty{color:var(--mute);font-size:13px;padding:20px 4px;text-align:center}
+  footer{padding:14px 24px 26px;color:var(--mute);font-size:12px;border-top:1px solid var(--line);margin-top:8px}
+  footer p{margin:3px 0}
+  @media (max-width:1100px){main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Recall Desk <small>A toy see, rank, reach, write-back loop for a synthetic Medicare specialty panel</small></h1>
+  <div class="controls">
+    <span class="day" id="day">Day 1 · Mon</span>
+    <label class="toggle" title="Multiply each patient's priority by how likely they are to answer"><input type="checkbox" id="foldReach"> fold reachability into rank</label>
+    <button id="batch" class="primary">Run morning batch (6)</button>
+    <button id="next">Next day</button>
+    <button id="reset">Reset</button>
+  </div>
+</header>
+<div class="stats" id="stats"></div>
+<main>
+  <section>
+    <h2>Worklist · ranked by who is next</h2>
+    <div id="list"></div>
+  </section>
+  <section>
+    <h2>Outreach agent</h2>
+    <div id="convo"><div class="empty">Pick a patient from the worklist, or run a morning batch.<br>You play the patient: click their replies.</div></div>
+  </section>
+  <section>
+    <h2>What the agent has learned</h2>
+    <div class="grid" id="grid"></div>
+    <h2>EHR write-back</h2>
+    <div class="ehr" id="ehr"><div class="empty">Nothing written yet. Every finished conversation lands here as a note with codes attached.</div></div>
+  </section>
+</main>
+<footer>
+  <p><b>Independent demo built by Aarush Kandukoori, inspired by Rhema Health. Not affiliated with Rhema Health.</b></p>
+  <p>All patients, clinics, providers and phone numbers are synthetic. Billing codes are illustrative only, not coding or clinical advice. Everything runs in this page; nothing is sent anywhere.</p>
+</footer>
+<script>
+// ---------- seeded RNG so every reload tells the same story ----------
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let rnd = mulberry32(42);
+
+// ---------- care gap catalog (illustrative codes and values) ----------
+const GAP = {
+  foot:{label:'90-day foot exam', code:'G0247', value:96},
+  a1c: {label:'A1c draw',          code:'83036', value:26},
+  eye: {label:'Diabetic eye exam', code:'2022F', value:58},
+  tcm: {label:'Post-discharge visit', code:'99496', value:285},
+  awv: {label:'Annual wellness visit', code:'G0439', value:132},
+};
+const CLINIC = {
+  Podiatry:{name:'Northgate Foot & Ankle', doc:'Dr. Osei'},
+  Endocrinology:{name:'Lakeview Endocrine', doc:'Dr. Varga'},
+  Cardiology:{name:'Harbor Heart Clinic', doc:'Dr. Thornton'},
+};
+// hidden truth: chance each archetype answers, per channel x time block [morning, afternoon, evening]
+const ARCH = {
+  texter:  {text:[.30,.50,.62], voice:[.15,.22,.10]},
+  landline:{text:[.04,.05,.03], voice:[.64,.48,.22]},
+  hard:    {text:[.07,.06,.10], voice:[.13,.10,.05]},
+};
+const BLOCKS = ['Morning','Afternoon','Evening'];
+const CH = ['text','voice'];
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+const SEED = [
+  ['Ruth Abernathy',78,'Podiatry',[['foot',-12],['awv',20]],'landline'],
+  ['Harold Mbeki',71,'Cardiology',[['tcm',5]],'texter'],
+  ['Lucia Ferraro',69,'Endocrinology',[['a1c',-34],['eye',-60]],'texter'],
+  ['Walter Kim',82,'Podiatry',[['foot',-3]],'landline'],
+  ['Gloria Nakamura',74,'Endocrinology',[['a1c',4],['eye',-15]],'texter'],
+  ['Dennis O\'Rourke',67,'Cardiology',[['tcm',2]],'landline'],
+  ['Beatrice Lindqvist',88,'Podiatry',[['foot',-45],['awv',-10]],'hard'],
+  ['Samuel Adeyemi',73,'Endocrinology',[['a1c',-8]],'landline'],
+  ['Marisol Vega',76,'Cardiology',[['awv',-30]],'texter'],
+  ['Arthur Pennington',80,'Podiatry',[['foot',10]],'texter'],
+  ['Edith Castellanos',70,'Endocrinology',[['eye',-90],['a1c',-2]],'hard'],
+  ['Frank Delacroix',84,'Cardiology',[['tcm',6]],'hard'],
+];
+
+let S; // whole simulation state
+function init(){
+  rnd = mulberry32(42);
+  S = {
+    day:1, sel:null, convo:null, ehr:[], fold:document.getElementById('foldReach').checked,
+    learn:{text:[[0,0],[0,0],[0,0]], voice:[[0,0],[0,0],[0,0]]}, // [answered, tries]
+    m:{booked:0, closed:0, value:0, attempts:0, esc:0, opt:0},
+    pts: SEED.map((s,i)=>({id:i, name:s[0], age:s[1], spec:s[2], arch:s[4],
+      gaps:s[3].map(([k,due])=>({k,due,closed:false})), tries:0, answered:0,
+      status:'open', optText:false, phone:'(555) 01'+String(10+i*7).padStart(2,'0')+'-'+String(4000+i*37).slice(-4)})),
+  };
+  render();
+}
+
+// ---------- ranking ----------
+function urgency(g){
+  if(g.k==='tcm'){ // days left in the 7-day window; after it, 14-day window at lower value
+    if(g.due>=0) return 1.2 + (7-g.due)*0.35;
+    return g.due>=-7 ? 0.9 : 0;
+  }
+  return g.due<=0 ? 1 + Math.min(-g.due,90)/45 : Math.max(.15, 1 - g.due/30);
+}
+function gapValue(g){ return g.k==='tcm' && g.due<0 ? 205 : GAP[g.k].value; }
+function gapCode(g){ return g.k==='tcm' && g.due<0 ? '99495' : GAP[g.k].code; }
+function reachEst(p){ return (1+p.answered)/(2+p.tries); } // per-patient Beta(1,1) posterior mean
+function scoreParts(p){
+  const open = p.gaps.filter(g=>!g.closed && urgency(g)>0);
+  const base = open.reduce((s,g)=>s+gapValue(g)*urgency(g),0);
+  const bundle = open.length>=2 ? 1.15 : 1;
+  const reach = S.fold ? reachEst(p) : 1;
+  return {open, base, bundle, reach, total: base*bundle*reach};
+}
+function ranked(){
+  return S.pts.slice().sort((a,b)=>{
+    const ao=a.status==='open', bo=b.status==='open';
+    if(ao!==bo) return ao?-1:1;
+    return scoreParts(b).total - scoreParts(a).total;
+  });
+}
+
+// ---------- channel / time choice: UCB over the population table ----------
+function pickCell(p){
+  let N=1; CH.forEach(c=>S.learn[c].forEach(x=>N+=x[1]));
+  let best=null;
+  CH.forEach(c=>{
+    if(c==='text' && p.optText) return;
+    S.learn[c].forEach(([a,n],b)=>{
+      const mean=(a+1)/(n+2), ucb=mean+Math.sqrt(2*Math.log(N)/(n+1))*0.6;
+      if(!best || ucb>best.ucb) best={ch:c,blk:b,ucb,mean,n};
+    });
+  });
+  return best;
+}
+function learnUpdate(ch,blk,ok){ const c=S.learn[ch][blk]; c[1]++; if(ok) c[0]++; }
+
+// ---------- schedule ----------
+function slots(spec,afternoonOnly){
+  const out=[]; let d=S.day+1;
+  const times=spec==='Cardiology'?['9:20 AM','2:40 PM','3:50 PM']:spec==='Podiatry'?['10:15 AM','1:30 PM','4:10 PM']:['8:45 AM','2:05 PM','3:30 PM'];
+  while(out.length<2){
+    const dw=DOW[d%7];
+    if(dw!=='Sat' && dw!=='Sun'){
+      const pool=afternoonOnly?times.slice(1):times;
+      out.push(dw+' '+pool[(d+out.length)%pool.length]+' (Day '+d+')');
+    }
+    d++;
+  }
+  return out;
+}
+
+// ---------- conversation engine ----------
+function opener(p,ch){
+  const c=CLINIC[p.spec], first=p.name.split(' ')[0], open=scoreParts(p).open;
+  const hasTcm=open.some(g=>g.k==='tcm');
+  const what = hasTcm ? 'a follow-up visit after your hospital stay, ideally this week'
+    : open.length>=2 ? open.map(g=>GAP[g.k].label.toLowerCase()).join(' and ')+', both in one trip'
+    : 'your '+GAP[open[0].k].label.toLowerCase();
+  const hi = ch==='voice' ? 'Hello, may I speak with '+first+'? This is the automated scheduling assistant for '+c.name+'.'
+    : 'Hi '+first+', this is '+c.name+'.';
+  return hi+' '+c.doc+' would like to see you for '+what+'. I have '+S.convo.slots[0]+' or '+S.convo.slots[1]+'. Which works?';
+}
+function startConvo(p){
+  const cell=pickCell(p);
+  S.sel=p.id;
+  S.convo={p, ch:cell.ch, blk:cell.blk, why:cell, step:'open', msgs:[], slots:slots(p.spec,false), done:false};
+  say('sys', (cell.ch==='voice'?'Calling ':'Texting ')+p.phone+' · '+BLOCKS[cell.blk].toLowerCase()+' block');
+  say('agent', opener(p,cell.ch));
+  render();
+}
+function say(who,text){ S.convo.msgs.push({who,text}); }
+function replies(){
+  const cv=S.convo; if(!cv||cv.done) return [];
+  const p=cv.p, risk = p.spec==='Cardiology' ? 'I\'ve been short of breath since I got home'
+    : p.spec==='Podiatry' ? 'There\'s a new sore on my foot that won\'t heal' : 'My sugars have been over 400 all week';
+  if(cv.step==='open'||cv.step==='pm') return [
+    {t:cv.slots[0], f:()=>book(cv.slots[0])},
+    {t:cv.slots[1], f:()=>book(cv.slots[1])},
+    ...(cv.step==='open'?[{t:'Mornings are hard, my daughter drives me', f:()=>{ say('agent','Understood. Afternoons only, then: '+(cv.slots=slots(p.spec,true)).join(' or ')+'?'); cv.step='pm'; }}]:[]),
+    ...(cv.step==='open'?[{t:'Who is this, really?', f:()=>{ say('agent','Fair question. I am an automated assistant for '+CLINIC[p.spec].name+'. To protect your privacy, can you confirm your birth year before I share details?'); cv.step='verify'; }}]:[]),
+    {t:risk, risk:true, f:()=>escalate(risk)},
+    {t:cv.ch==='text'?'STOP':'Please don\'t call me again', f:optOut},
+    {t:'(no answer)', f:noAnswer},
+  ];
+  if(cv.step==='verify') return [
+    {t:'It\'s '+(2026-p.age), f:()=>{ say('agent','Thank you, verified. '+CLINIC[p.spec].doc+' has '+cv.slots.join(' or ')+'. Which works?'); cv.step='pm'; }},
+    {t:'(hangs up)', f:noAnswer},
+  ];
+  return [];
+}
+function reply(r){ say('pt', r.t); r.f(); render(); }
+
+function book(slot){
+  const cv=S.convo, p=cv.p, open=scoreParts(p).open;
+  const bundled = open.length>=2;
+  say('agent','You are booked for '+slot+' with '+CLINIC[p.spec].doc+'.'+(bundled?' We will do the '+open.map(g=>GAP[g.k].label.toLowerCase()).join(' and ')+' in the same visit.':'')+' I will send a reminder the day before.');
+  const codes = open.map(gapCode);
+  open.forEach(g=>{ g.closed=true; S.m.closed++; S.m.value+=gapValue(g); });
+  p.tries++; p.answered++; p.status='booked'; S.m.booked++; S.m.attempts++;
+  learnUpdate(cv.ch,cv.blk,true);
+  writeEHR('book', p, 'Outreach via '+cv.ch+' ('+BLOCKS[cv.blk].toLowerCase()+'), attempt '+p.tries+'. Patient confirmed '+slot+'.'
+    +(bundled?' Bundled gaps into one visit to save the patient a second trip.':'')
+    +(open.some(g=>g.k==='tcm')?' Interactive contact within 2 business days of discharge documented.':''), codes);
+  finish();
+}
+function noAnswer(){
+  const cv=S.convo, p=cv.p;
+  p.tries++; S.m.attempts++; learnUpdate(cv.ch,cv.blk,false);
+  say('sys','No response. Attempt '+p.tries+' logged; retry rotates channel or time.');
+  const tcm = scoreParts(p).open.some(g=>g.k==='tcm');
+  writeEHR('attempt', p, 'Unsuccessful '+cv.ch+' attempt '+p.tries+' ('+BLOCKS[cv.blk].toLowerCase()+').'
+    +(tcm?(p.tries>=2?' Two timely contact attempts now on record for the transitional care window.':' One more timely attempt needed to keep the transitional care window documented.'):''), []);
+  finish();
+}
+function optOut(){
+  const cv=S.convo, p=cv.p;
+  if(cv.ch==='text'){ p.optText=true; say('agent','You are unsubscribed from texts from '+CLINIC[p.spec].name+'. Reply HELP for help.'); }
+  else say('agent','Understood, we will take you off the call list. The front desk can still help anytime.');
+  p.status='optout'; S.m.opt++; S.m.attempts++; p.tries++; p.answered++; learnUpdate(cv.ch,cv.blk,true);
+  writeEHR('opt', p, 'Patient opted out of '+(cv.ch==='text'?'SMS':'automated calls')+'. Outreach paused; gaps routed to staff.', []);
+  finish();
+}
+function escalate(text){
+  const cv=S.convo, p=cv.p;
+  say('alert','Symptom reported. Scheduling stopped; warm handoff to the on-call nurse line.');
+  say('agent','Thank you for telling me. I am connecting you with a nurse right now. If it gets worse, call 911.');
+  p.status='escalated'; S.m.esc++; S.m.attempts++; p.tries++; p.answered++; learnUpdate(cv.ch,cv.blk,true);
+  writeEHR('esc', p, 'Patient reported: "'+text+'". Agent halted scheduling and paged triage nurse. No code applied; clinician to document.', []);
+  finish();
+}
+function finish(){ S.convo.done=true; }
+
+function writeEHR(kind,p,text,codes){
+  S.ehr.unshift({kind,p:p.name,clinic:CLINIC[p.spec].name,day:S.day,text,codes});
+}
+
+// ---------- batch: the agent runs alone against simulated patients ----------
+function simulatePatient(){
+  const cv=S.convo, p=cv.p, pr=ARCH[p.arch][cv.ch][cv.blk];
+  if(rnd()>pr) return reply({t:'(no answer)',f:noAnswer});
+  const risk=replies().find(x=>x.risk);
+  if(risk && p.spec==='Cardiology' && rnd()<.12) return reply(risk);
+  const r=replies(); reply(r[rnd()<.5?0:1]);
+}
+function runBatch(){
+  if(S.batched===S.day) return;
+  S.batched=S.day;
+  const queue=ranked().filter(p=>p.status==='open' && scoreParts(p).total>0).slice(0,6);
+  queue.forEach(p=>{ startConvo(p); simulatePatient(); });
+  render();
+}
+function nextDay(){
+  S.day++;
+  S.pts.forEach(p=>{
+    p.gaps.forEach(g=>{ if(!g.closed) g.due--; });
+    if(p.status==='open' && p.gaps.every(g=>g.closed||urgency(g)===0)) p.status='lapsed';
+  });
+  if(S.convo && S.convo.done) S.convo=null;
+  render();
+}
+
+// ---------- render ----------
+const $=id=>document.getElementById(id);
+function chip(g){
+  if(g.closed) return '<span class="chip closed">'+GAP[g.k].label+'</span>';
+  if(g.k==='tcm'){
+    const t = g.due>=0 ? g.due+'d left in 7-day window' : g.due>=-7 ? 'in 14-day window' : 'window missed';
+    return '<span class="chip '+(g.due<=2?'over':'soon')+'">Post-discharge · '+t+'</span>';
+  }
+  const t = g.due<0 ? (-g.due)+'d overdue' : g.due===0 ? 'due today' : 'due in '+g.due+'d';
+  return '<span class="chip '+(g.due<0?'over':g.due<=7?'soon':'')+'">'+GAP[g.k].label+' · '+t+'</span>';
+}
+const STATUS={booked:['Booked','var(--green)'],optout:['Opted out','var(--mute)'],escalated:['Escalated','var(--red)'],lapsed:['Lapsed','var(--mute)']};
+function render(){
+  const d=S.day; $('day').textContent='Day '+d+' · '+DOW[d%7];
+  const m=S.m, open=S.pts.filter(p=>p.status==='open');
+  const r=ranked(), top=r.filter(p=>p.status==='open').slice(0,6).map(p=>p.id);
+  const hard=open.filter(p=>p.tries>=2 && p.answered===0);
+  const buried=hard.filter(p=>!top.includes(p.id)).length;
+  $('stats').innerHTML=[['Visits booked',m.booked],['Gaps closed',m.closed],['Value captured','$'+m.value.toLocaleString()],
+    ['Attempts logged',m.attempts],['Escalations',m.esc],['Opt-outs',m.opt],['Hard-to-reach below fold',buried]]
+    .map(([k,v])=>'<div class="stat"><b>'+v+'</b><span>'+k+'</span></div>').join('');
+
+  const maxS=Math.max(1,...open.map(p=>scoreParts(p).total));
+  let html='', openRank=0;
+  r.forEach(p=>{
+    const sp=scoreParts(p), isOpen=p.status==='open';
+    if(isOpen) openRank++;
+    const st=STATUS[p.status];
+    html+='<div class="row'+(S.sel===p.id?' sel':'')+(isOpen?'':' done')+'" data-id="'+p.id+'">'
+      +'<span class="rank">'+(isOpen?openRank:'·')+'</span>'
+      +'<div><span class="nm">'+p.name+'</span> <span class="sub">'+p.age+' · '+p.spec+(p.tries?' · '+p.tries+' tries':'')+'</span><br>'+p.gaps.map(chip).join('')+'</div>'
+      +(isOpen?'<div class="score">'+Math.round(sp.total)+'<div class="bar"><i style="width:'+(100*sp.total/maxS)+'%"></i></div></div>'
+              :'<span class="pill" style="color:'+st[1]+'">'+st[0]+'</span>')
+      +'</div>';
+    if(isOpen && openRank===6 && open.length>6) html+='<div class="fold">today\'s call capacity ends here</div>';
+  });
+  $('list').innerHTML=html;
+  document.querySelectorAll('.row').forEach(el=>el.onclick=()=>selectPt(+el.dataset.id));
+
+  renderConvo(); renderGrid(); renderEHR();
+  $('batch').disabled=!open.length || S.batched===S.day;
+  $('batch').textContent=S.batched===S.day?'Batch done today':'Run morning batch (6)';
+}
+function selectPt(id){
+  if(S.convo && !S.convo.done && S.convo.p.id!==id) S.convo=null;
+  if(S.convo && S.convo.done) S.convo=null;
+  S.sel=id; render();
+}
+function renderConvo(){
+  const box=$('convo'), cv=S.convo;
+  const p = cv ? cv.p : S.pts.find(x=>x.id===S.sel);
+  if(!p){ return; }
+  const sp=scoreParts(p);
+  let h='<div class="brief"><b>'+p.name+'</b> · '+CLINIC[p.spec].name+' · '+p.phone+'<br><span class="sub">Why this rank</span><table>'
+    +sp.open.map(g=>'<tr><td>'+GAP[g.k].label+' <code>'+gapCode(g)+'</code></td><td>$'+gapValue(g)+' × '+urgency(g).toFixed(2)+' urgency</td></tr>').join('')
+    +(sp.bundle>1?'<tr><td>Bundle bonus, one trip closes '+sp.open.length+' gaps</td><td>× 1.15</td></tr>':'')
+    +(S.fold?'<tr><td>Reachability, answered '+p.answered+' of '+p.tries+'</td><td>× '+sp.reach.toFixed(2)+'</td></tr>':'')
+    +'<tr><td><b>Priority</b></td><td><b>'+Math.round(sp.total)+'</b></td></tr></table></div>';
+  if(!cv){
+    h+= p.status==='open' ? '<button class="primary" id="go">Start outreach</button> <span class="sub">The agent picks channel and time from what it has learned.</span>'
+      : '<div class="empty">'+p.name+' is '+STATUS[p.status][0].toLowerCase()+'. See the EHR note.</div>';
+    box.innerHTML=h; const go=$('go'); if(go) go.onclick=()=>startConvo(p); return;
+  }
+  const w=cv.why;
+  h+='<div class="sub" style="margin-bottom:6px">Chose <b>'+cv.ch+' · '+BLOCKS[cv.blk].toLowerCase()+'</b>: learned answer rate '+(w.mean*100).toFixed(0)+'% over '+w.n+' tries, plus an exploration bonus.</div>';
+  h+='<div class="thread" id="thread">'+cv.msgs.map(x=>'<div class="msg '+x.who+'">'+x.text+'</div>').join('')+'</div>';
+  const rs=replies();
+  if(rs.length) h+='<div class="sub">Reply as '+p.name.split(' ')[0]+':</div><div class="replies">'+rs.map((x,i)=>'<button data-i="'+i+'" class="'+(x.risk?'risk':'')+'">'+x.t+'</button>').join('')+'</div>'
+    +'<div style="margin-top:8px"><button id="sim">Let the simulated patient answer</button></div>';
+  else h+='<div style="margin-top:8px"><span class="sub">Conversation closed and written back.</span></div>';
+  box.innerHTML=h;
+  box.querySelectorAll('.replies button').forEach(b=>b.onclick=()=>reply(rs[+b.dataset.i]));
+  const sim=$('sim'); if(sim) sim.onclick=()=>{ simulatePatient(); render(); };
+  const th=$('thread'); th.scrollTop=th.scrollHeight;
+}
+function renderGrid(){
+  let h='<div class="h"></div>'+BLOCKS.map(b=>'<div class="h">'+b+'</div>').join('');
+  const pick = S.convo ? S.convo.ch+S.convo.blk : '';
+  CH.forEach(c=>{
+    h+='<div class="h" style="text-align:left">'+(c==='text'?'Text':'Voice')+'</div>';
+    S.learn[c].forEach(([a,n],b)=>{
+      const mean=(a+1)/(n+2), shade=Math.round(mean*100);
+      h+='<div class="cell'+(pick===c+b?' pick':'')+'" style="background:color-mix(in srgb,var(--green) '+shade+'%,var(--paper));color:'+(shade>45?'#fff':'var(--ink)')+'"><b>'+(n?Math.round(100*a/n)+'%':'-')+'</b><span>'+a+'/'+n+' answered</span></div>';
+    });
+  });
+  $('grid').innerHTML=h;
+}
+function renderEHR(){
+  if(!S.ehr.length){ $('ehr').innerHTML='<div class="empty">Nothing written yet. Every finished conversation lands here as a note with codes attached.</div>'; return; }
+  const tag={book:'Encounter scheduled',attempt:'Outreach attempt',esc:'Clinical escalation',opt:'Communication preference'};
+  $('ehr').innerHTML=S.ehr.map(n=>'<div class="note '+n.kind+'"><div class="hd"><span>'+n.p+'</span><span class="sub">Day '+n.day+'</span></div>'
+    +'<div class="sub">'+tag[n.kind]+' · '+n.clinic+'</div><div>'+n.text+'</div>'
+    +(n.codes.length?'<div style="margin-top:4px">'+n.codes.map(c=>'<code>'+c+'</code>').join('')+'<span class="sub">queued for review</span></div>':'')+'</div>').join('');
+}
+
+$('batch').onclick=runBatch;
+$('next').onclick=nextDay;
+$('reset').onclick=()=>{ init(); $('convo').innerHTML='<div class="empty">Pick a patient from the worklist, or run a morning batch.<br>You play the patient: click their replies.</div>'; };
+$('foldReach').onchange=e=>{ S.fold=e.target.checked; render(); };
+init();
+</script>
+</body>
+</html>

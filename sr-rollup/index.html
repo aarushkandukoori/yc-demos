@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cold Start Lab - a toy on-device context pipeline</title>
+<style>
+:root{--bg:#f3f0e8;--card:#fffdf8;--ink:#1f1d18;--mute:#6f6a5e;--line:#e1dccf;--acc:#c2410c;--teal:#0f766e;--dev:#eaf3ef;--cloud:#f8efe5}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:22px 28px 4px}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+h1 small{font-weight:500;color:var(--mute);font-size:13px;margin-left:8px}
+header p{margin:6px 0 0;color:var(--mute);max-width:900px}
+.flow{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;font:12px ui-monospace,Menlo,monospace}
+.flow span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.flow b{color:var(--acc)}
+main{display:grid;grid-template-columns:minmax(360px,1.1fr) minmax(330px,1fr) minmax(300px,.9fr);gap:16px;padding:14px 28px 20px}
+@media(max-width:1150px){main{grid-template-columns:1fr}}
+.zone{border-radius:14px;padding:14px;position:relative}
+.device{background:var(--dev);border:2px dashed #9cc7bb}
+.cloud{background:var(--cloud);border:2px dashed #e2b48f}
+.zl{font:700 11px ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--teal);display:flex;justify-content:space-between}
+.cloud .zl{color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+h2{font-size:13px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h2 em{font-style:normal;font-weight:400;color:var(--mute);font-size:12px}
+button{font:inherit;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,16px);gap:2px;max-height:300px;overflow:auto;padding:2px}
+.t{width:16px;height:16px;border-radius:3px;background:#d6d2c6;font-size:10px;line-height:16px;text-align:center;transition:opacity .2s,box-shadow .2s;user-select:none}
+.t.ss{border-radius:1px;outline:1px dashed #8a8473;outline-offset:-1px}
+.t.dim{opacity:.13}
+.t.hit{box-shadow:0 0 0 2px var(--acc)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--mute);margin-top:8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.stat{background:#f6f3ec;border-radius:8px;padding:6px 8px}
+.stat b{display:block;font:600 16px ui-monospace,Menlo,monospace}
+.stat span{font-size:11px;color:var(--mute)}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;font-size:13px;margin-top:6px}
+.ctl small{grid-column:1/-1;color:var(--mute);font-size:11.5px;margin-top:-2px}
+input[type=range]{width:150px;accent-color:var(--acc)}
+input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
+.sheet{position:absolute;inset:44px 14px auto 14px;background:rgba(255,253,248,.97);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.15);z-index:3;text-align:center}
+.sheet h3{margin:0 0 6px;font-size:15px}
+.sheet p{color:var(--mute);margin:0 0 12px;font-size:13px}
+.sheet .row{display:flex;gap:8px;justify-content:center}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{background:transparent;color:var(--ink);border-color:var(--line);padding:4px 10px;font-size:12.5px}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.schema{font:11.5px ui-monospace,Menlo,monospace;color:var(--mute);margin-top:8px;white-space:pre-wrap}
+.f{border-top:1px solid var(--line);padding:8px 4px;cursor:pointer;border-radius:6px}
+.f:hover,.f.on{background:#f6efe4}
+.f .k{font:12px ui-monospace,Menlo,monospace;color:var(--mute)}
+.f .v{font-weight:650;font-size:15px}
+.f .v.null{color:#a8a294;font-weight:500;font-style:italic;font-size:13px}
+.bar{height:5px;background:#ece7dc;border-radius:3px;margin:5px 0 3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.meta{font-size:11.5px;color:var(--mute)}
+.pill{display:inline-block;font-size:10.5px;padding:0 6px;border-radius:999px;margin-left:4px;vertical-align:1px}
+.rising,.new{background:#dcfce7;color:#166534}.fading{background:#fee2e2;color:#991b1b}.steady{background:#eee9de;color:#5b5648}.thin{background:#f1eee6;color:#8a8473}
+pre{margin:0;font:11.5px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:280px;overflow:auto}
+.big{font:700 20px ui-monospace,Menlo,monospace}
+.phone{background:#16140f;border-radius:22px;padding:10px;margin-top:10px}
+.screen{background:#fffdf8;border-radius:14px;padding:12px;min-height:200px}
+.screen .an{font-weight:700;font-size:13px;display:flex;justify-content:space-between}
+.screen .an span{font-weight:400;color:var(--mute);font-size:11px}
+.pc{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;animation:pop .35s ease}
+.pc b{display:block;font-size:13px}.pc span{font-size:12px;color:var(--mute)}
+.pc.generic{background:#f4f2ed}
+@keyframes pop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+footer{padding:4px 28px 26px;color:var(--mute);font-size:12.5px}
+.note{font-size:11.5px;color:var(--mute);margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cold Start Lab <small>a toy on-device context pipeline</small></h1>
+  <p>A synthetic three-year camera roll is labeled "on the phone", grouped into real-world events, and folded into the exact profile an app asks for. Only that short profile crosses the dashed line. Toggle the knobs and watch the answers change.</p>
+  <div class="flow"><span><b>1</b> opt in</span><span><b>2</b> label photos on device</span><span><b>3</b> cluster into events</span><span><b>4</b> score with recency decay</span><span><b>5</b> fill the app's schema</span><span><b>6</b> personalize session one</span></div>
+</header>
+
+<main>
+  <section class="zone device" id="dev">
+    <div class="zl"><span>On the phone</span><span id="pxsent">pixels sent: 0 B</span></div>
+    <div class="sheet" id="sheet">
+      <h3>"Cold Start Lab" would like to access your photos</h3>
+      <p>Photos are labeled on this device. Only a short text profile, shaped by the app's schema, leaves it.</p>
+      <div class="row"><button class="ghost" id="deny">Don't allow</button><button id="allow">Allow access</button></div>
+    </div>
+    <div class="card">
+      <h2>Camera roll <em id="rollinfo"></em></h2>
+      <div id="grid"></div>
+      <div class="legend"><span>solid tile = camera photo</span><span>dashed tile = screenshot</span><span>hover a tile for its labels</span></div>
+      <div class="stats">
+        <div class="stat"><b id="sPhotos">0</b><span>photos labeled</span></div>
+        <div class="stat"><b id="sEvents">0</b><span>events found</span></div>
+        <div class="stat"><b id="sTime">0 s</b><span>sim. on-device time</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Pipeline knobs <button class="ghost" id="rescan" disabled style="padding:2px 8px;font-size:12px">re-run</button></h2>
+      <div class="ctl"><label for="half">Recency half-life: <b id="halfv"></b></label><input type="range" id="half" min="30" max="1095" step="15" value="240">
+        <small>How fast old evidence fades. Short = "who are you now", long = "who have you been".</small></div>
+      <div class="ctl"><label for="dedupe">Cluster bursts into events</label><input type="checkbox" id="dedupe" checked>
+        <small>Off = count raw photos, so one 60-shot wedding outweighs a year of weekly habits.</small></div>
+      <div class="ctl"><label for="mix">Treat screenshots as lived experience</label><input type="checkbox" id="mix">
+        <small>Off = screenshots feed a separate "intent" bucket (saved, not done).</small></div>
+    </div>
+  </section>
+
+  <section class="zone device">
+    <div class="zl"><span>On the phone: profile builder</span><span id="appkind"></span></div>
+    <div class="card">
+      <h2>Which app is asking? <em>each app sends its own schema</em></h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="schema" id="schema"></div>
+    </div>
+    <div class="card">
+      <h2>Filled profile <em>click a field to see its evidence</em></h2>
+      <div id="profile"></div>
+    </div>
+  </section>
+
+  <section class="zone cloud">
+    <div class="zl"><span>What leaves the phone</span><span id="bytes"></span></div>
+    <div class="card">
+      <h2>Outbound payload <em id="ratio"></em></h2>
+      <pre id="payload"></pre>
+      <div class="note">No image bytes, no faces, no coordinates. Places are reduced to a city name and only appear if the schema asks.</div>
+    </div>
+    <div class="card">
+      <h2>First session <em id="sessmode"></em></h2>
+      <div class="phone"><div class="screen" id="screen"></div></div>
+    </div>
+  </section>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Rollup. Not affiliated with Rollup. All photos, people and places here are synthetic, generated in your browser.</footer>
+
+<script>
+// ---------- deterministic synthetic camera roll ----------
+const DAY = 864e5, HOUR = 36e5, NOW = Date.UTC(2026, 11, 31);
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R = mulberry(20261231), rand=(a,b)=>a+R()*(b-a), ri=(a,b)=>Math.floor(rand(a,b+1));
+const T = (y,m,d)=>Date.UTC(y,m-1,d);
+
+// label key -> [category, display value, glyph]  (stand-in for an on-device classifier's output space)
+const L = {
+  matcha:['drink','matcha','🍵'], espresso:['drink','espresso','☕'],
+  running:['fitness','morning runs','🏃'], boulder:['fitness','bouldering','🧗'], hiking:['fitness','hiking','🥾'],
+  ramen:['food','ramen','🍜'], sushi:['food','sushi','🍣'], nata:['food','pastéis de nata','🥧'],
+  sourdough:['cooking','sourdough baking','🍞'], recipe_miso:['cooking','miso soup (saved recipe)','🥣'],
+  dog:['pets','dog','🐕'], house:['music','house','🎧'], indie:['music','indie rock','🎸'],
+  wedding:['occasions','weddings','💍'], architecture:['sights','architecture','🏛️'],
+  shoes_run:['shopping','running shoes','👟'], shoes_climb:['shopping','climbing shoes','🥿'], lamp:['shopping','ceramic lamp','💡'],
+  flight_cdmx:['trip','Mexico City flights','✈️'],
+  receipt:['noise','receipt','🧾'], doc:['noise','document','📄'], meme:['noise','meme','🖼']
+};
+const CAT_COLOR = {drink:'#e3f0d2',fitness:'#d4e6f7',food:'#fde0c6',cooking:'#f6e2b0',pets:'#eedbee',music:'#e1daf7',
+  occasions:'#f8d5d9',sights:'#d6efe7',shopping:'#fbe4dc',trip:'#d9ecff',noise:'#e2dfd6'};
+const PLACES = {home:'San Francisco',bigsur:'Big Sur',lisbon:'Lisbon',tokyo:'Tokyo',indio:'Indio',napa:'Napa'};
+
+const PHOTOS = [];
+function shoot(t, place, labels, kind, n){
+  for (let i=0;i<n;i++){ t += ri(15,420)*1000;
+    PHOTOS.push({t, place, kind, labels: labels.map(k=>({k, c:+rand(.62,.98).toFixed(2)}))}); }
+}
+function habit(labels, from, to, every, n, place='home', hrs=[8,21], kind='camera'){
+  for (let t = from + rand(0,every)*DAY; t < to; t += rand(.5,1.5)*every*DAY)
+    shoot(Math.floor(t/DAY)*DAY + rand(hrs[0],hrs[1])*HOUR, place, labels, kind, ri(n[0],n[1]));
+}
+function trip(sets, from, days, n, place){
+  for (let d=0; d<days; d++) for (const s of sets) shoot(from + d*DAY + rand(9,20)*HOUR, place, s, 'camera', ri(n[0],n[1]));
+}
+const A = T(2024,1,3);
+habit(['matcha'], A, NOW, 9, [1,2]);
+habit(['espresso'], A, T(2025,3,1), 5, [1,1], 'home', [7,10]);
+habit(['running'], A, T(2025,8,15), 4, [1,2], 'home', [6,8]);
+habit(['boulder'], T(2025,7,1), NOW, 6, [1,3], 'home', [17,21]);
+habit(['ramen'], A, NOW, 21, [1,2], 'home', [12,21]);
+habit(['sushi'], A, NOW, 40, [1,2]);
+habit(['sourdough'], T(2025,11,1), NOW, 8, [1,3], 'home', [9,18]);
+habit(['dog'], A, NOW, 6, [1,3]);
+habit(['house'], A, NOW, 45, [1,1], 'home', [22,23.9]);
+habit(['hiking','dog'], A, NOW, 60, [3,6], 'bigsur', [9,15]);
+habit(['recipe_miso'], T(2026,1,1), NOW, 4, [1,1], 'home', [19,23], 'screenshot');
+habit(['shoes_run'], A, T(2025,6,1), 30, [1,2], 'home', [12,23], 'screenshot');
+habit(['shoes_climb'], T(2025,8,1), NOW, 25, [1,2], 'home', [12,23], 'screenshot');
+habit(['lamp'], T(2026,9,1), NOW, 12, [1,1], 'home', [20,23], 'screenshot');
+habit(['flight_cdmx'], T(2026,10,1), NOW, 9, [1,1], 'home', [20,23], 'screenshot');
+habit(['receipt'], A, NOW, 20, [1,1]);
+habit(['doc'], A, NOW, 25, [1,1], 'home', [9,17], 'screenshot');
+habit(['meme'], A, NOW, 12, [1,1], 'home', [12,23], 'screenshot');
+shoot(T(2026,4,11)+15*HOUR, 'indio', ['indie'], 'camera', 48);
+shoot(T(2024,9,14)+16*HOUR, 'napa', ['wedding'], 'camera', 60);
+trip([['architecture'],['nata']], T(2025,6,2), 7, [4,9], 'lisbon');
+trip([['ramen'],['architecture']], T(2024,10,8), 5, [2,5], 'tokyo');
+PHOTOS.sort((a,b)=>b.t-a.t).forEach((p,i)=>p.id=i);   // newest first, like scrolling up a roll
+
+// ---------- step 3: cluster photos into events (time gap + same place + same kind) ----------
+const EVENTS = (()=>{
+  const ev=[]; let cur=null;
+  for (const p of [...PHOTOS].reverse()){
+    if (cur && p.t-cur.end < 3*HOUR && p.place===cur.place && p.kind===cur.kind){ cur.end=p.t; cur.photos.push(p); }
+    else { cur={start:p.t,end:p.t,place:p.place,kind:p.kind,photos:[p]}; ev.push(cur); }
+  }
+  return ev;
+})();
+
+// ---------- app schemas (what each integrating app asks for) ----------
+const ITEMS = {matcha:'Ceremonial matcha, oat milk', espresso:'Whole-bean espresso roast', ramen:'Fresh noodles, miso tare, soft eggs',
+  sushi:'Sushi rice, nori, rice vinegar', nata:'Puff pastry and a custard kit', sourdough:'Bread flour, rye flour, a banneton',
+  recipe_miso:'White miso, dashi, silken tofu', dog:'Dog food, chews, poop bags', running:'Electrolyte mix', boulder:'Protein bars, finger tape', hiking:'Trail mix'};
+const APPS = {
+  larder:{name:'Larder', kind:'grocery delivery', fields:[
+    {k:'drink',cat:'drink'},{k:'food',cat:'food'},{k:'cooking',cat:'cooking'},{k:'pets',cat:'pets'},{k:'saved_recipes',cat:'cooking',src:'intent'}],
+    card:{drink:(v,k)=>[`Your usual: ${v}`,ITEMS[k]], food:(v,k)=>[`Tonight at home: ${v}`,ITEMS[k]],
+      cooking:(v,k)=>[`For your ${v} days`,ITEMS[k]], pets:(v,k)=>[`Stock up for your ${v}`,ITEMS[k]],
+      saved_recipes:(v,k)=>[`From a recipe you saved`,ITEMS[k]]},
+    generic:[['Bestsellers this week','Bananas, eggs, whole milk'],['New here? Take our 12-question taste quiz','Takes about 3 minutes']]},
+  waypoint:{name:'Waypoint', kind:'travel booking', fields:[
+    {k:'places_returned_to',cat:'@place',top:3},{k:'activity',cat:'fitness'},{k:'food',cat:'food'},{k:'trip_intent',cat:'trip',src:'intent'}],
+    card:{places_returned_to:(v)=>[`You keep going back to ${v[0]}`,`Cabins and stays near ${v[0]}`+(v[1]?`, plus ${v.slice(1).join(' and ')}`:'')],
+      activity:(v)=>[`Trips built around ${v}`,'Stays within walking distance of where you train'],
+      food:(v)=>[`Cities famous for ${v}`,'Ranked by how far you would actually walk for it'],
+      trip_intent:(v)=>[`Price watch: ${v}`,'You saved a fare. We will ping you when it drops.']},
+    generic:[['Top destinations this winter','Cancún, Paris, Orlando'],['Where to next?','Tell us what you like to get started']]},
+  encore:{name:'Encore', kind:'event tickets', fields:[
+    {k:'music',cat:'music'},{k:'fitness',cat:'fitness'},{k:'occasions',cat:'occasions'},{k:'wishlist',cat:'shopping',src:'intent'}],
+    card:{music:(v)=>[`${v[0].toUpperCase()+v.slice(1)} nights near you this weekend`,'Small rooms, late sets, 3 picks'],
+      fitness:(v)=>[`${v[0].toUpperCase()+v.slice(1)} meetups and comps`,'Community events in your city'],
+      occasions:(v)=>[`Planning ${v}? Venues with dates open`,'Based on events you have attended'],
+      wishlist:(v)=>[`Gear drop: ${v}`,'From something you screenshotted']},
+    generic:[['Trending near you','Arena tours and comedy specials'],['Follow 5 artists to personalize','Skip for now']]}
+};
+
+// ---------- state ----------
+const S = {granted:null, scanned:0, half:240, dedupe:true, mix:false, app:'larder', focus:null};
+const $ = id=>document.getElementById(id);
+
+// ---------- steps 4 + 5: score and fill a schema ----------
+function compute(){
+  const done = p=>p.id < S.scanned;
+  const units = S.dedupe ? EVENTS.filter(u=>u.photos.some(done)).map(u=>({...u,photos:u.photos.filter(done)}))
+                         : PHOTOS.filter(done).map(p=>({start:p.t,place:p.place,kind:p.kind,photos:[p]}));
+  const lived={}, intent={}, places={}, seenPlaceDay=new Set();
+  const add=(b,k,v,u,age)=>{
+    const e = b[k] ||= {k,score:0,n:0,days:new Set(),ids:[],recent:0,prior:0,first:u.start,last:u.start};
+    e.score+=v; e.n++; e.days.add(Math.floor(u.start/DAY)); u.photos.forEach(p=>e.ids.push(p.id));
+    if (age<180) e.recent++; else if (age<540) e.prior++;
+    e.first=Math.min(e.first,u.start); e.last=Math.max(e.last,u.start);
+  };
+  for (const u of units){
+    const age=(NOW-u.start)/DAY, w=Math.pow(.5, age/S.half), lab={};
+    for (const p of u.photos) for (const l of p.labels) lab[l.k]=Math.max(lab[l.k]||0, l.c);
+    const buckets = u.kind==='screenshot' ? (S.mix?[intent,lived]:[intent]) : [lived];
+    for (const k in lab){ if (L[k][0]==='noise') continue; for (const b of buckets) add(b,k,lab[k]*w,u,age); }
+    if (u.kind==='camera' && u.place!=='home'){
+      const key=u.place+'|'+Math.floor(u.start/DAY);
+      if (!S.dedupe || !seenPlaceDay.has(key)){ seenPlaceDay.add(key); add(places,u.place,w,u,age); }
+    }
+  }
+  return {units, lived, intent, places};
+}
+const thin = e => S.dedupe ? e.days.size<3 : e.n<3;
+function trend(e){
+  const r=e.recent/180, p=e.prior/360;
+  if (!e.prior) return e.recent ? 'new' : 'steady';
+  return r>1.6*p ? 'rising' : r<.5*p ? 'fading' : 'steady';
+}
+const disp = (f,k)=> f.cat==='@place' ? PLACES[k] : L[k][1];
+function fill(f, C){
+  const src = f.cat==='@place' ? C.places : f.src==='intent' ? C.intent : C.lived;
+  const cands = Object.values(src).filter(e=>f.cat==='@place'||L[e.k][0]===f.cat).sort((a,b)=>b.score-a.score);
+  const total = cands.reduce((s,e)=>s+e.score,0)||1;
+  const top = cands.filter(e=>!thin(e)).slice(0, f.top||1);
+  return {f, cands, top, total};
+}
+
+// ---------- rendering ----------
+const fmtDate = t=>new Date(t).toISOString().slice(0,10);
+function buildGrid(){
+  const g=$('grid'); g.innerHTML='';
+  const frag=document.createDocumentFragment();
+  for (const p of PHOTOS){
+    const d=document.createElement('div'); d.className='t'+(p.kind==='screenshot'?' ss':''); d.dataset.id=p.id;
+    frag.appendChild(d); p.el=d;
+  }
+  g.appendChild(frag);
+  $('rollinfo').textContent = `${PHOTOS.length.toLocaleString()} items, ${fmtDate(PHOTOS.at(-1).t)} to ${fmtDate(PHOTOS[0].t)}`;
+}
+function revealTile(p){
+  const c=L[p.labels[0].k];
+  p.el.style.background=CAT_COLOR[c[0]]; p.el.textContent=c[2];
+  p.el.title=`${fmtDate(p.t)} · ${p.kind} · ${PLACES[p.place]}\n`+p.labels.map(l=>`${L[l.k][1]} (${L[l.k][0]}) ${l.c}`).join('\n');
+}
+function render(){
+  const C = compute(), app = APPS[S.app];
+  $('halfv').textContent = S.half>=365 ? (S.half/365).toFixed(1)+' yr' : S.half+' days';
+  $('sPhotos').textContent = S.scanned.toLocaleString();
+  $('sEvents').textContent = (S.dedupe ? C.units.length : '-').toLocaleString();
+  $('sTime').textContent = (S.scanned*0.009).toFixed(1)+' s';
+  $('appkind').textContent = app.kind;
+  $('tabs').innerHTML = Object.entries(APPS).map(([id,a])=>`<button data-app="${id}" class="${id===S.app?'on':''}">${a.name}</button>`).join('');
+  $('schema').textContent = 'schema = ' + JSON.stringify(Object.fromEntries(app.fields.map(f=>[f.k, f.top?`string[${f.top}]`:'string?'])));
+  const rows = app.fields.map(f=>fill(f,C));
+  // profile panel
+  if (S.granted===false){
+    $('profile').innerHTML = `<div class="meta">Access denied. This is a true cold start: zero history, so every field is empty and the app falls back to generic defaults.</div>`;
+  } else if (!S.scanned){
+    $('profile').innerHTML = `<div class="meta">Waiting for photo access.</div>`;
+  } else {
+    $('profile').innerHTML = rows.map(r=>{
+      const on = S.focus===r.f.k ? ' on' : '';
+      if (!r.top.length){
+        const t=r.cands[0];
+        return `<div class="f${on}" data-k="${r.f.k}"><div class="k">${r.f.k}${r.f.src?' · from screenshots':''}</div>
+          <div class="v null">null${t?` (only ${S.dedupe?t.days.size+' day':t.n+' photo'}${(S.dedupe?t.days.size:t.n)===1?'':'s'} of "${disp(r.f,t.k)}")`:''}</div>
+          <div class="meta">${t?'<span class="pill thin">thin evidence</span> not enough separate occasions to claim it':'no signal yet'}</div></div>`;
+      }
+      const e=r.top[0], conf=Math.round(100*e.score/r.total), next=r.cands.find(c=>!r.top.includes(c));
+      const val = r.f.top ? r.top.map(x=>disp(r.f,x.k)).join(', ') : disp(r.f,e.k);
+      return `<div class="f${on}" data-k="${r.f.k}"><div class="k">${r.f.k}${r.f.src?' · from screenshots':''}</div>
+        <div class="v">${val}<span class="pill ${trend(e)}">${trend(e)}</span></div>
+        <div class="bar"><i style="width:${conf}%"></i></div>
+        <div class="meta">${conf}% of ${r.f.cat==='@place'?'away-from-home':r.f.cat} signal · ${e.n} ${S.dedupe?'events':'photos'} on ${e.days.size} days · ${fmtDate(e.first)} to ${fmtDate(e.last)}${next?` · next: ${disp(r.f,next.k)} ${Math.round(100*next.score/r.total)}%`:''}</div></div>`;
+    }).join('');
+  }
+  // payload
+  const profile = S.granted ? Object.fromEntries(rows.map(r=>[r.f.k, r.top.length ? (r.f.top ? r.top.map(x=>disp(r.f,x.k)) : disp(r.f,r.top[0].k)) : null])) : null;
+  const payload = {app: S.app+'.v1', consent: S.granted===null?'pending':S.granted?'photos:read':'denied', profile};
+  if (S.granted) payload.evidence = Object.fromEntries(rows.filter(r=>r.top.length).map(r=>[r.f.k,{days:r.top[0].days.size,trend:trend(r.top[0])}]));
+  const txt = JSON.stringify(payload,null,2), bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
+  $('payload').textContent = txt;
+  $('bytes').textContent = bytes+' B out';
+  const rawGB = S.scanned*2.9/1024;
+  $('ratio').textContent = S.scanned ? `${bytes} B vs ~${rawGB.toFixed(1)} GB of photos kept local` : '';
+  // first session
+  const cards = [];
+  if (S.granted) rows.forEach(r=>{ if (r.top.length){ const k=r.top[0].k, v=r.f.top?r.top.map(x=>disp(r.f,x.k)):disp(r.f,k); const [h,s]=app.card[r.f.k](v,k); cards.push(`<div class="pc"><b>${h}</b><span>${s||''}</span></div>`); }});
+  const generic = app.generic.map(([h,s])=>`<div class="pc generic"><b>${h}</b><span>${s}</span></div>`).join('');
+  $('screen').innerHTML = `<div class="an">${app.name}<span>${cards.length?'welcome, first visit':'welcome'}</span></div>` + (cards.length ? cards.join('') : generic);
+  $('sessmode').textContent = cards.length ? `${cards.length} personalized cards, 0 questions asked` : 'cold start: generic defaults';
+  // evidence highlight
+  const f = S.focus && rows.find(r=>r.f.k===S.focus);
+  const hits = new Set(f && f.top[0] ? f.top.flatMap(e=>e.ids) : f && f.cands[0] ? f.cands[0].ids : []);
+  for (const p of PHOTOS){ p.el.classList.toggle('dim', !!S.focus && !hits.has(p.id)); p.el.classList.toggle('hit', hits.has(p.id)); }
+  if (S.focus && hits.size){ const first=PHOTOS[Math.min(...hits)].el; $('grid').scrollTop = first.offsetTop - $('grid').offsetTop - 20; }
+}
+
+// ---------- step 2: simulated on-device labeling pass ----------
+let raf=0;
+function scan(){
+  cancelAnimationFrame(raf); S.scanned=0; S.focus=null;
+  for (const p of PHOTOS){ p.el.style.background=''; p.el.textContent=''; p.el.title=''; }
+  const step=()=>{
+    const to=Math.min(PHOTOS.length, S.scanned+22);
+    for (let i=S.scanned;i<to;i++) revealTile(PHOTOS[i]);
+    S.scanned=to; render();
+    if (to<PHOTOS.length) raf=requestAnimationFrame(step); else $('rescan').disabled=false;
+  };
+  $('rescan').disabled=true; raf=requestAnimationFrame(step);
+}
+
+// ---------- wiring ----------
+$('allow').onclick=()=>{ S.granted=true; $('sheet').remove(); scan(); };
+$('deny').onclick=()=>{ S.granted=false; $('sheet').innerHTML=`<h3>No access, no context</h3><p>The app below is what every new user gets today. Changed your mind?</p><div class="row"><button id="allow2">Allow access</button></div>`;
+  $('sheet').style.inset='auto 14px 14px 14px'; $('allow2').onclick=()=>{ S.granted=true; $('sheet').remove(); scan(); }; render(); };
+$('rescan').onclick=scan;
+$('half').oninput=e=>{ S.half=+e.target.value; render(); };
+$('dedupe').onchange=e=>{ S.dedupe=e.target.checked; render(); };
+$('mix').onchange=e=>{ S.mix=e.target.checked; render(); };
+$('tabs').onclick=e=>{ const b=e.target.closest('button'); if (b){ S.app=b.dataset.app; S.focus=null; render(); } };
+$('profile').onclick=e=>{ const r=e.target.closest('.f'); if (r){ S.focus = S.focus===r.dataset.k ? null : r.dataset.k; render(); } };
+buildGrid(); render();
+</script>
+</body>
+</html>

@@ -3,389 +3,388 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Relearn - a toy continual-learning loop for an agent</title>
+<title>Loopback - a toy continual-learning loop for an agent</title>
 <style>
-:root{--bg:#f5f3ee;--card:#fff;--ink:#1c1c1a;--mute:#6b6a64;--line:#e2dfd6;--acc:#2f6b4f;--accs:#e3efe8;--bad:#b0482a;--bads:#f6e4dc;--warn:#93680f;--warns:#f5ecd5;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root{--bg:#f4f2ec;--panel:#fffdf8;--ink:#1c1e22;--mute:#6b6f76;--line:#e1dccf;--acc:#2f6f5e;--acc2:#c2622d;--bad:#b23a3a;--good:#2f7d4f;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{padding:22px 28px 8px}
-h1{font-size:21px;margin:0;letter-spacing:-.01em}
-h1 small{font-weight:400;color:var(--mute);font-size:13px;margin-left:8px}
-.sub{color:var(--mute);max-width:820px;margin:6px 0 12px}
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.bar .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
-main{display:grid;grid-template-columns:300px minmax(0,1fr) 370px;gap:14px;padding:12px 28px 20px}
-@media(max-width:1180px){main{grid-template-columns:1fr}}
-.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.card h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-button{font:inherit;font-size:13px;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:7px 12px;cursor:pointer}
-button.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
-button.sm{font-size:12px;padding:4px 9px}
-button:disabled{opacity:.33;cursor:not-allowed}
-button .n{font-family:var(--mono);font-size:11px;opacity:.65;margin-right:5px}
-.rule{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-bottom:7px;font-family:var(--mono);font-size:12px}
-.rule .meta{font-family:system-ui,sans-serif;font-size:11px;color:var(--mute);margin-top:2px}
-.rule.new{border-color:var(--acc);background:var(--accs)}
-.tag{display:inline-block;font-size:11px;padding:0 7px;border-radius:99px;background:#eee;font-family:var(--mono)}
-.tag.reject{background:var(--bads);color:var(--bad)}.tag.escalate{background:var(--warns);color:var(--warn)}.tag.approve{background:var(--accs);color:var(--acc)}
-.scroll{max-height:340px;overflow:auto}
-table{width:100%;border-collapse:collapse;font-size:12px}
-th{text-align:left;color:var(--mute);font-weight:500;border-bottom:1px solid var(--line);padding:5px 6px;position:sticky;top:0;background:#fff}
-td{padding:4px 6px;border-bottom:1px solid #f0eee8;font-family:var(--mono);white-space:nowrap}
-tr.fail td:first-child{box-shadow:inset 3px 0 var(--bad)}
-tbody tr:hover td{background:#faf9f5;cursor:pointer}
-tr.sel td{background:#efece2 !important}
-.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
-.kpi div{border:1px solid var(--line);border-radius:8px;padding:7px 9px}
-.kpi b{display:block;font-size:19px;font-family:var(--mono)}
-.kpi span{font-size:11px;color:var(--mute)}
-.lesson{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
-.lesson.on{border-color:var(--acc);background:var(--accs)}
-.lesson code{font-family:var(--mono);font-size:12px;display:block;margin-bottom:5px}
-.ev{font-size:12px;color:var(--mute);margin-bottom:7px}
-.g{color:var(--acc)}.r{color:var(--bad)}
-a.id{color:inherit;font-family:var(--mono);cursor:pointer;text-decoration:underline dotted}
-.fields label{display:inline-flex;gap:4px;align-items:center;margin:0 10px 6px 0;font-family:var(--mono);font-size:12px;cursor:pointer}
-.alert{border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:8px}
-.alert.bad{background:var(--bads);color:#6e2a17}.alert.ok{background:var(--accs);color:#1d4a35}.alert.info{background:#efede6}
-.cmp{width:100%;font-size:12.5px;margin-top:6px}
-.cmp td,.cmp th{font-size:12px}
-.trace{font-family:var(--mono);font-size:12px;background:#faf9f5;border-radius:8px;padding:10px;white-space:pre-wrap;line-height:1.6;margin:0}
-.log{font-size:12px;color:var(--mute);max-height:160px;overflow:auto}
-.log div{padding:3px 0;border-bottom:1px dashed #ebe8df}
-.drift{background:var(--warns);color:#5d430b;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:10px}
-.muted{color:var(--mute)}.empty{color:var(--mute);font-size:12.5px;padding:6px 0}
-.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:22px 28px 10px;display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+h1 span{color:var(--acc)}
+.sub{color:var(--mute);max-width:720px;margin:4px 0 0}
+.kpis{display:flex;gap:10px;margin-left:auto;flex-wrap:wrap}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:110px}
+.kpi b{display:block;font:600 20px var(--mono)}
+.kpi small{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 28px 14px}
+button{font:inherit;font-size:13px;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:#cfc8b8}
+button.acc{background:var(--acc);border-color:var(--acc)}
+button:hover:not(:disabled){filter:brightness(1.18)}
+button:disabled{opacity:.35;cursor:default}
+label.ctl{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:12px}
+label.ctl output{font:12px var(--mono);color:var(--ink);min-width:30px}
+.sep{width:1px;height:22px;background:var(--line)}
+main{display:grid;grid-template-columns:1.1fr 1.15fr .95fr;gap:14px;padding:0 28px 18px}
+@media(max-width:1150px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 10px;display:flex;justify-content:space-between;gap:8px}
+h2 em{font-style:normal;text-transform:none;letter-spacing:0;color:var(--ink);font-family:var(--mono)}
+.scroll{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{position:sticky;top:0;background:#f7f4ec;text-align:left;font-weight:600;color:var(--mute);font-size:11px;padding:6px 8px}
+td{padding:5px 8px;border-top:1px solid #f0ebe0;white-space:nowrap}
+tr.row{cursor:pointer}
+tr.row:hover td{background:#faf6ec}
+tr.sel td{background:#eef4f1 !important}
+.mono{font-family:var(--mono)}
+.chip{display:inline-block;font:11px var(--mono);padding:1px 6px;border-radius:5px;border:1px solid}
+.c-approve{color:#2f7d4f;border-color:#b7d8c3;background:#f0f8f3}
+.c-escalate{color:#8a5a12;border-color:#e7cf9f;background:#fdf6e7}
+.c-reject{color:#b23a3a;border-color:#ebbcbc;background:#fcf1f1}
+.c-flag_dup{color:#6a3fa0;border-color:#d6c6ec;background:#f6f1fc}
+.c-request_po{color:#2a5d8f;border-color:#bcd2e8;background:#eff5fb}
+.ok{color:var(--good)} .no{color:var(--bad)} .dim{color:var(--mute)}
+pre{background:#f7f4ec;border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.5 var(--mono);margin:10px 0 0;white-space:pre-wrap;min-height:120px}
+.cand{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:9px;background:#fff}
+.cand.top{border-color:var(--acc);box-shadow:0 0 0 2px #2f6f5e1a}
+.cand .rule{font-size:13.5px;margin-bottom:6px}
+.cand .rule b{font-weight:600}
+.tag{font:10.5px var(--mono);padding:1px 5px;border-radius:4px;background:#efe9dc;color:var(--mute);margin-left:6px}
+.tag.narrow{background:#fbe9de;color:var(--acc2)}
+.stats{display:flex;gap:14px;font:12px var(--mono);color:var(--mute);flex-wrap:wrap}
+.stats b{color:var(--ink);font-weight:600}
+.test{margin-top:8px;font-size:12px;border-top:1px dashed var(--line);padding-top:8px;display:grid;grid-template-columns:auto 1fr;gap:3px 10px}
+.test .lbl{color:var(--mute)}
+.meter{height:6px;background:#eee8da;border-radius:3px;position:relative;margin-top:5px}
+.meter i{position:absolute;top:0;bottom:0;border-radius:3px}
+.acts{display:flex;gap:6px;margin-top:8px}
+.acts button{padding:4px 10px;font-size:12px}
+.empty{color:var(--mute);font-size:13px;padding:14px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+.lesson{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #f0ebe0;font-size:13px}
+.lesson:first-child{border-top:0}
+.lesson .v{font:600 11px var(--mono);color:#fff;background:var(--acc);border-radius:4px;padding:2px 5px;margin-top:1px}
+.lesson .v.base{background:#9a9a92}
+.lesson .x{margin-left:auto;padding:2px 7px;font-size:11px}
+.log{font:11.5px/1.5 var(--mono);color:var(--mute);max-height:150px;overflow:auto;margin-top:6px}
+.log div b{color:var(--ink);font-weight:600}
 svg text{font:10px var(--mono);fill:var(--mute)}
-footer{margin:0 28px;padding:14px 0 28px;color:var(--mute);font-size:12px;border-top:1px solid var(--line)}
+.truth{display:none;margin-top:10px;font-size:12.5px;background:#fbf7ee;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.truth.on{display:block}
+.truth ol{margin:4px 0 0 18px;padding:0}
+.hint{font-size:12px;color:var(--mute);margin:8px 0 0}
+footer{padding:14px 28px 26px;color:var(--mute);font-size:12.5px;border-top:1px solid var(--line);margin:0 28px}
 </style>
 </head>
 <body>
 <header>
-  <h1>Relearn <small>a toy continual-learning loop for one agent</small></h1>
-  <p class="sub">An expense-review agent handles synthetic claims. Every wrong call gets corrected by a reviewer. The loop mines those corrections into candidate lessons, replays each lesson in a world rebuilt from the traces, and ships the ones that hold up. The rules the (fictional) finance team actually wants drift every week, so an agent that stops learning slowly gets worse.</p>
-  <div class="bar">
-    <button id="bServe"><span class="n">1</span>Serve week 1</button>
-    <button id="bDistill"><span class="n">2</span>Distill lessons</button>
-    <button id="bReplay"><span class="n">3</span>Replay in world</button>
-    <button id="bShip"><span class="n">4</span>Ship</button>
-    <span class="sep"></span>
-    <button class="ghost" id="bAuto">Autopilot: run 4 weeks</button>
-    <button class="ghost" id="bReset">Reset</button>
+  <div>
+    <h1>Loopback <span>/</span> a toy continual-learning loop</h1>
+    <p class="sub">A simulated accounts-payable agent processes invoices. A human reviewer corrects some of its decisions.
+      Those corrections are mined into candidate <b>lessons</b>, each lesson is checked in a freshly generated world,
+      and the good ones ship into a versioned lesson store the agent reads on every run. All data is synthetic.</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><small>True accuracy, last 50</small><b id="kAcc">-</b></div>
+    <div class="kpi"><small>Reviewed traces</small><b id="kRev">0</b></div>
+    <div class="kpi"><small>Open corrections</small><b id="kOpen">0</b></div>
+    <div class="kpi"><small>Policy version</small><b id="kVer">v0</b></div>
   </div>
 </header>
 
+<div class="bar">
+  <button id="b1" class="ghost">Process 1 invoice</button>
+  <button id="b25">Process 25</button>
+  <button id="b100" class="ghost">Process 100</button>
+  <span class="sep"></span>
+  <label class="ctl"><input type="checkbox" id="auto"> Auto-learn (ship only if the fresh world improves)</label>
+  <span class="sep"></span>
+  <label class="ctl">Review coverage <input type="range" id="cov" min="5" max="100" value="40"><output id="covO">40%</output></label>
+  <label class="ctl">Reviewer error <input type="range" id="noise" min="0" max="20" value="3"><output id="noiseO">3%</output></label>
+  <span class="sep"></span>
+  <button id="reset" class="ghost">Reset</button>
+</div>
+
 <main>
-  <div class="stack">
-    <section class="card"><h2>Agent policy <span id="ver" class="tag">v1</span></h2><div id="policy"></div>
-      <div class="muted" style="font-size:11.5px">Rules run top to bottom, first match wins, otherwise approve. Learned approve-exceptions sit above rejects, rejects above escalations.</div></section>
-    <section class="card"><h2>Accuracy on live traffic</h2><svg id="chart" viewBox="0 0 270 130" width="100%"></svg><div id="driftBox"></div></section>
-    <section class="card"><h2>Ground truth <button class="ghost sm" id="bTruth">reveal</button></h2>
-      <div id="truth" class="empty">Hidden from the agent. Only the demo knows what finance really wants.</div></section>
-    <section class="card"><h2>Event log</h2><div class="log" id="log"></div></section>
-  </div>
+  <section>
+    <h2>1 · Live traffic <em id="nTr">0 traces</em></h2>
+    <div class="scroll"><table>
+      <thead><tr><th>#</th><th>Vendor</th><th>Amount</th><th>Agent did</th><th>Rule</th><th>Reviewer</th></tr></thead>
+      <tbody id="stream"></tbody>
+    </table></div>
+    <pre id="detail">Click any trace to inspect what the agent saw, which rule fired, and what the reviewer said.</pre>
+    <h2 style="margin-top:14px">Accuracy over time <em>ground truth, visible only because this is a sim</em></h2>
+    <svg id="chart" width="100%" height="130" viewBox="0 0 400 130"></svg>
+  </section>
 
-  <div class="stack">
-    <section class="card"><h2><span id="tTitle">Traces</span>
-      <span class="seg"><button class="ghost sm" data-f="all">all</button><button class="ghost sm" data-f="fail">corrected</button><button class="ghost sm" data-f="flip">changed by candidate</button></span></h2>
-      <div class="kpi" id="kpi"></div>
-      <div class="scroll"><table><thead id="thead"></thead><tbody id="rows"></tbody></table></div>
-      <div id="noRows" class="empty">Press <b>Serve week 1</b> to send 120 synthetic claims through the agent.</div></section>
-    <section class="card"><h2>Trace detail</h2><pre class="trace" id="detail">Click any trace row.</pre></section>
-  </div>
+  <section>
+    <h2>2 · Lesson candidates <em id="nCand"></em></h2>
+    <div id="cands"></div>
+    <p class="hint">Mining: every predicate the agent can observe is paired with the corrected action, inserted at the
+      position in the lesson list that best fits the reviewed traces, and scored as <span class="mono">fixes - 2 x breaks</span>.
+      <b>Replay</b> re-runs the reviewed traces the lesson was mined from. <b>Fresh world</b> generates 400 never-seen invoices
+      from the simulator. Replay flatters narrow lessons; the fresh world does not.</p>
+  </section>
 
-  <div class="stack">
-    <section class="card"><h2>Candidate lessons</h2><div id="lessons" class="empty">Distill after serving a week. The miner searches ~400 one- and two-condition rules and keeps those whose net fixes on this week's traces clear the bar.</div></section>
-    <section class="card"><h2>World replay</h2>
-      <div class="muted" style="font-size:12px;margin-bottom:8px">The world builder compresses each trace into a state (amount and lateness are bucketed). Uncheck fields to make it lossier, then see whether replay still tells the truth.</div>
-      <div class="fields" id="fields"></div>
-      <div class="bar" style="margin-bottom:4px"><button class="ghost sm" id="pFull">full fidelity</button><button class="ghost sm" id="pComp">compressed: 3 fields</button></div>
-      <div id="world" class="empty">Try a lesson to replay it against the current agent.</div></section>
-  </div>
+  <section>
+    <h2>3 · Lesson store <em id="nLes">0 lessons</em></h2>
+    <div id="store"></div>
+    <h2 style="margin-top:14px">Event log</h2>
+    <div class="log" id="log"></div>
+    <div style="margin-top:12px"><button class="ghost" id="peek">Peek at the world's real rules</button></div>
+    <div class="truth" id="truth">The simulator labels each invoice with these hidden rules, first match wins. The agent starts
+      knowing only "escalate if the face amount is over 10,000".
+      <ol><li>Vendor on the payment-hold list: <span class="chip c-reject">reject</span></li>
+      <li>Invoice number already seen for that vendor: <span class="chip c-flag_dup">flag_dup</span></li>
+      <li>No purchase order: <span class="chip c-request_po">request_po</span></li>
+      <li>USD-converted amount over $10,000: <span class="chip c-escalate">escalate</span></li>
+      <li>Otherwise: <span class="chip c-approve">approve</span></li></ol></div>
+  </section>
 </main>
 
-<footer>Independent demo built by Aarush Kandukoori, inspired by Proper Motion. Not affiliated with Proper Motion. All claims, people and rules are synthetic and generated in your browser.</footer>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Proper Motion. Not affiliated with Proper Motion.
+  Every vendor, invoice and number on this page is made up.</footer>
 
 <script>
-// ---------- seeded randomness ----------
-function rng(seed){return function(){seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-let R=rng(7);
-const $=s=>document.querySelector(s);
-const NAMES=['D. Okafor','M. Lindqvist','A. Reyes','P. Nair','J. Haddad','S. Kowalski','T. Mbeki','L. Chen','R. Alvarez','K. Sato','E. Brennan','F. Ito'];
-const CATS=[['meals',.3],['travel',.24],['software',.14],['office',.16],['alcohol',.16]];
-const FIELDS=['category','amount','receipt','client','late','region'];
-const ACTS=['reject','escalate','approve'];
-const BATCH=120,NOISE=.02;
-function pick(w){let x=R(),a=0;for(const [k,p] of w){a+=p;if(x<a)return k}return w[w.length-1][0]}
-function normal(){return Math.sqrt(-2*Math.log(R()||1e-9))*Math.cos(2*Math.PI*R())}
-let nextId=1001;
-function makeClaim(){
-  return {id:'EXP-'+(nextId++),who:NAMES[Math.floor(R()*NAMES.length)],category:pick(CATS),
-    amount:Math.max(8,Math.min(2400,Math.round(Math.exp(4.7+.95*normal())))),
-    receipt:R()<.8?'yes':'no',client:R()<.3?'yes':'no',late:Math.round(-Math.log(1-R())*22),region:R()<.27?'intl':'domestic'};
-}
+const $ = s => document.querySelector(s);
+function rngFrom(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-// ---------- hidden ground truth (drifts by week) ----------
-const TRUTH=[
-  {week:1,when:[['receipt','=','no'],['amount','>',75]],act:'reject'},
-  {week:2,when:[['category','=','alcohol'],['client','=','no']],act:'reject',note:'Finance now rejects alcohol unless it was client entertainment.'},
-  {week:3,when:[['late','>',60]],act:'reject',note:'A 60-day filing deadline takes effect.'},
-  {week:1,when:[['amount','>',500]],act:'escalate'},
-  {week:4,when:[['region','=','intl'],['amount','>',200]],act:'escalate',note:'Audit wants international claims over $200 escalated.'},
-];
-function holds(c,[f,op,v]){const x=c[f];if(x===undefined)return false;return op==='='?x===v:x>v}
-function truth(c,w){for(const r of TRUTH)if(r.week<=w&&r.when.every(p=>holds(c,p)))return r.act;return'approve'}
+const ACTIONS = ['approve', 'escalate', 'reject', 'flag_dup', 'request_po'];
+const FX = { USD: 1, EUR: 1.08, GBP: 1.27, JPY: 0.0067 };
+const VENDORS = [['Northwind Paper', 0], ['Halvorsen Freight', 0], ['Quillmark Legal', 1], ['Brightwell Labs', 0],
+  ['Okafor Catering', 0], ['Tamsin Print Co', 1], ['Verde Logistics', 0], ['Kestrel IT Services', 0]];
 
-// ---------- the agent ----------
-const PRI={approve:0,reject:1,escalate:2};
-function insertRule(pol,rule){return pol.concat([rule]).map((r,i)=>[r,i]).sort((a,b)=>PRI[a[0].act]-PRI[b[0].act]||a[1]-b[1]).map(x=>x[0])}
-function decide(pol,c,steps){
-  for(let i=0;i<pol.length;i++){const m=pol[i].when.every(p=>holds(c,p));if(steps)steps.push([i,m]);if(m)return{act:pol[i].act,rule:i}}
-  return{act:'approve',rule:-1};
-}
-const fp=([f,op,v])=>f==='amount'?`amount > $${v}`:f==='late'?`late > ${v}d`:`${f} = ${v}`;
-const fr=r=>`IF ${r.when.map(fp).join(' AND ')} → ${r.act}`;
-const same=(a,b)=>a.act===b.act&&a.when.length===b.when.length&&a.when.every(p=>b.when.some(q=>q.join()===p.join()));
-const tag=a=>`<span class="tag ${a}">${a}</span>`;
-const pct=x=>(x*100).toFixed(1)+'%';
-const pts=x=>(x>=0?'+':'')+(x*100).toFixed(1)+' pts';
-
-// ---------- lesson mining ----------
-function predLib(){
-  const L=[['receipt','=','no'],['receipt','=','yes'],['client','=','yes'],['client','=','no'],['region','=','intl'],['region','=','domestic']];
-  for(const [c] of CATS)L.push(['category','=',c]);
-  for(const t of [75,200,500])L.push(['amount','>',t]);
-  for(const t of [30,60,90])L.push(['late','>',t]);
-  return L;
-}
-function mine(pol,traces){
-  const L=predLib(),cands=[];
-  for(let i=0;i<L.length;i++){cands.push([L[i]]);for(let j=i+1;j<L.length;j++)if(L[i][0]!==L[j][0])cands.push([L[i],L[j]])}
-  const base=traces.map(t=>decide(pol,t.claim).act===t.expected);
-  const out=[];let tried=0;
-  for(const when of cands)for(const act of ACTS){
-    const rule={when,act};if(pol.some(r=>same(r,rule)))continue;
-    tried++;let cover=0;
-    traces.forEach((t,k)=>{if(!base[k]&&t.expected===act&&when.every(p=>holds(t.claim,p)))cover++});
-    if(cover<3)continue;
-    const np=insertRule(pol,rule);const fix=[],brk=[];
-    traces.forEach((t,k)=>{const ok=decide(np,t.claim).act===t.expected;if(ok&&!base[k])fix.push(t.claim.id);if(!ok&&base[k])brk.push(t.claim.id)});
-    if(fix.length-brk.length>=3)out.push({when,act,fix,brk,score:fix.length-brk.length-.5*(when.length-1)});
-  }
-  out.sort((a,b)=>b.score-a.score||a.brk.length-b.brk.length);
-  const keep=[];
-  for(const c of out){if(keep.some(k=>c.fix.filter(x=>k.fix.includes(x)).length>.6*c.fix.length))continue;keep.push(c);if(keep.length>=3)break}
-  return{lessons:keep,tried,errors:base.filter(b=>!b).length};
-}
-
-// ---------- world builder + replay ----------
-const BANDS={amount:{cut:[75,200,500],rep:[50,150,350,900],name:['≤$75','$75-200','$200-500','>$500']},late:{cut:[30,60,90],rep:[10,45,75,100],name:['≤30d','30-60d','60-90d','>90d']}};
-function band(f,v){const b=BANDS[f];if(!b)return v;let i=0;while(i<b.cut.length&&v>b.cut[i])i++;return i}
-function buildWorld(traces,keep){
-  const g=new Map();
-  for(const t of traces){
-    const vals=keep.map(f=>band(f,t.claim[f])),key=vals.join('|');
-    if(!g.has(key))g.set(key,{vals,n:0,lab:{}});
-    const s=g.get(key);s.n++;s.lab[t.expected]=(s.lab[t.expected]||0)+1;
-  }
-  const states=[];let minority=0,conflicted=0;
-  for(const s of g.values()){
-    const [maj,mc]=Object.entries(s.lab).sort((a,b)=>b[1]-a[1])[0];
-    s.label=maj;s.minor=s.n-mc;minority+=s.minor;if(s.minor)conflicted++;
-    s.claim={};keep.forEach((f,i)=>s.claim[f]=BANDS[f]?BANDS[f].rep[s.vals[i]]:s.vals[i]);
-    states.push(s);
-  }
-  return{states,minority,conflicted};
-}
-function simAcc(world,pol){let ok=0,n=0;for(const s of world.states){n+=s.n;if(decide(pol,s.claim).act===s.label)ok+=s.n}return ok/n}
-let oracleCache={};
-function oracleSet(w){
-  if(oracleCache[w])return oracleCache[w];
-  const saveR=R,saveId=nextId;R=rng(9000+w);const a=[];for(let i=0;i<400;i++)a.push(makeClaim());R=saveR;nextId=saveId;
-  return oracleCache[w]=a;
-}
-function oracleAcc(pol){const set=oracleSet(S.week);return set.filter(c=>decide(pol,c).act===truth(c,S.week)).length/set.length}
-
-// ---------- state ----------
-const BASE=[{when:[['amount','>',500]],act:'escalate',origin:'hand-written at launch',v:1}];
-let S;
-function reset(){
-  R=rng(7);nextId=1001;oracleCache={};
-  S={week:0,version:1,policy:BASE.map(r=>({...r})),traces:[],lessons:null,mined:null,cand:null,replay:null,history:[],sel:null,filter:'all',keep:new Set(FIELDS),showTruth:false,log:[]};
-  log('Agent v1 deployed with one hand-written rule.');render();
-}
-function log(m){S.log.unshift(`${S.week?'wk'+S.week+' · ':''}${m}`)}
-
-// ---------- loop steps ----------
-function serve(){
-  S.week++;const w=S.week;
-  for(const r of TRUTH)if(r.week===w&&r.note)log('Drift: '+r.note);
-  S.traces=[];
-  for(let i=0;i<BATCH;i++){
-    const c=makeClaim(),agent=decide(S.policy,c).act;let exp=truth(c,w);
-    if(R()<NOISE){const o=ACTS.filter(a=>a!==exp);exp=o[Math.floor(R()*o.length)]}
-    S.traces.push({claim:c,agent,expected:exp,ver:S.version});
-  }
-  const acc=S.traces.filter(t=>t.agent===t.expected).length/BATCH;
-  S.history.push({week:w,acc,ver:S.version});
-  S.lessons=null;S.cand=null;S.replay=null;S.sel=null;
-  log(`Served ${BATCH} claims with v${S.version}: ${pct(acc)} matched the reviewer.`);
-}
-function distill(){
-  const m=mine(S.policy,S.traces);S.lessons=m.lessons;S.mined=m;
-  log(`Mined ${m.tried} candidate rules against ${m.errors} corrections; ${m.lessons.length} cleared the bar.`);
-}
-function tryLesson(i){
-  const L=S.lessons[i];
-  S.cand={idx:i,lesson:L,policy:insertRule(S.policy,{when:L.when,act:L.act,origin:`learned wk${S.week}: fixed ${L.fix.length}, broke ${L.brk.length}`,v:S.version+1})};
-  replay();
-}
-function replay(){
-  if(!S.cand)return;
-  const keep=FIELDS.filter(f=>S.keep.has(f)),world=buildWorld(S.traces,keep);
-  const r={keep,world,simCur:simAcc(world,S.policy),simNew:simAcc(world,S.cand.policy),orCur:oracleAcc(S.policy),orNew:oracleAcc(S.cand.policy)};
-  r.simDelta=r.simNew-r.simCur;r.orDelta=r.orNew-r.orCur;
-  r.blind=[...new Set(S.cand.lesson.when.map(p=>p[0]).filter(f=>!S.keep.has(f)))];
-  r.collapsed=world.minority>Math.max(3,.04*S.traces.length);
-  r.restore=FIELDS.filter(f=>!S.keep.has(f)).map(f=>({f,minority:buildWorld(S.traces,FIELDS.filter(x=>S.keep.has(x)||x===f)).minority})).sort((a,b)=>a.minority-b.minority);
-  S.replay=r;
-}
-function ship(){
-  if(!S.cand)return;
-  const L=S.cand.lesson,r=S.replay;
-  S.policy=S.cand.policy;S.version++;
-  log(`Shipped v${S.version}: ${fr(L)}${r?` (replay said ${pts(r.simDelta)}, oracle ${pts(r.orDelta)})`:''}.`);
-  S.cand=null;S.replay=null;distill();
-}
-
-// ---------- rendering ----------
-function render(){
-  $('#bServe').innerHTML=`<span class="n">1</span>Serve week ${S.week+1}`;
-  $('#bDistill').disabled=!S.week;$('#bReplay').disabled=!S.cand;$('#bShip').disabled=!S.cand;
-  $('#bShip').innerHTML=`<span class="n">4</span>Ship v${S.version+1}`;
-  $('#ver').textContent='v'+S.version;
-  renderPolicy();renderChart();renderTruth();renderTraces();renderDetail();renderLessons();renderWorld();
-  $('#log').innerHTML=S.log.map(m=>`<div>${m}</div>`).join('');
-}
-function renderPolicy(){
-  const pol=S.cand?S.cand.policy:S.policy;
-  $('#policy').innerHTML=pol.map((r,i)=>`<div class="rule ${S.policy.includes(r)?'':'new'}">r${i+1} ${fr(r)}<div class="meta">${S.policy.includes(r)?'v'+r.v+' · '+r.origin:'candidate for v'+(S.version+1)+' · not shipped'}</div></div>`).join('')+`<div class="rule muted">default → approve</div>`;
-}
-function renderChart(){
-  const W=270,H=130,x0=30,y0=10,w=W-x0-8,h=H-y0-22,lo=.6;
-  const n=Math.max(5,S.history.length),X=i=>x0+(n<2?0:i*w/(n-1)),Y=a=>y0+h-(Math.max(lo,a)-lo)/(1-lo)*h;
-  let s='';
-  for(const g of [.6,.7,.8,.9,1])s+=`<line x1="${x0}" x2="${W-8}" y1="${Y(g)}" y2="${Y(g)}" stroke="#eee"/><text x="2" y="${Y(g)+3}">${g*100}%</text>`;
-  for(let i=0;i<n;i++)s+=`<text x="${X(i)-8}" y="${H-6}">wk${i+1}</text>`;
-  if(S.history.length){
-    s+=`<polyline fill="none" stroke="#2f6b4f" stroke-width="2" points="${S.history.map((p,i)=>X(i)+','+Y(p.acc)).join(' ')}"/>`;
-    S.history.forEach((p,i)=>s+=`<circle cx="${X(i)}" cy="${Y(p.acc)}" r="3.5" fill="#fff" stroke="#2f6b4f" stroke-width="2"><title>week ${p.week}: ${pct(p.acc)} with v${p.ver}</title></circle><text x="${X(i)-6}" y="${Y(p.acc)-7}">v${p.ver}</text>`);
-  }
-  $('#chart').innerHTML=s;
-  const notes=TRUTH.filter(r=>r.note&&r.week===S.week+1);
-  $('#driftBox').innerHTML=S.week?`<div class="drift">${notes.length?'Next week the rules change. Ship lessons now and watch whether the agent recovers.':'Reviewer feedback is 2% noisy, so the miner needs 3+ net fixes before it proposes anything.'}</div>`:'';
-}
-function renderTruth(){
-  $('#bTruth').textContent=S.showTruth?'hide':'reveal';
-  if(!S.showTruth){$('#truth').className='empty';$('#truth').textContent='Hidden from the agent. Only the demo knows what finance really wants.';return}
-  $('#truth').className='';
-  $('#truth').innerHTML=TRUTH.map(r=>{const live=r.week<=Math.max(1,S.week),known=S.policy.some(p=>same(p,r));
-    return `<div class="rule" style="${live?'':'opacity:.4'}">${fr(r)}<div class="meta">from week ${r.week}${live?(known?' · <span class="g">agent has learned this</span>':' · <span class="r">agent does not know this yet</span>'):' · not active yet'}</div></div>`}).join('');
-}
-function rowsFor(){
-  const flip=t=>S.cand&&decide(S.cand.policy,t.claim).act!==decide(S.policy,t.claim).act;
-  return S.traces.filter(t=>S.filter==='all'||(S.filter==='fail'&&t.agent!==t.expected)||(S.filter==='flip'&&flip(t)));
-}
-function renderTraces(){
-  document.querySelectorAll('.seg button').forEach(b=>{b.style.background=b.dataset.f===S.filter?'#efece2':'#fff'});
-  $('#noRows').style.display=S.week?'none':'block';
-  if(!S.week){$('#kpi').innerHTML='';$('#thead').innerHTML='';$('#rows').innerHTML='';return}
-  const errs=S.traces.filter(t=>t.agent!==t.expected).length;
-  const nowOk=S.traces.filter(t=>decide(S.policy,t.claim).act===t.expected).length;
-  $('#tTitle').textContent=`Traces · week ${S.week}`;
-  $('#kpi').innerHTML=`<div><b>${BATCH}</b><span>claims served</span></div><div><b class="r">${errs}</b><span>corrected by reviewer</span></div><div><b class="g">${pct(nowOk/BATCH)}</b><span>v${S.version} on these traces now</span></div>`;
-  const c=!!S.cand;
-  $('#thead').innerHTML=`<tr><th>id</th><th>category</th><th>amount</th><th>receipt</th><th>client</th><th>late</th><th>region</th><th>agent</th><th>reviewer</th>${c?'<th>candidate</th>':''}</tr>`;
-  $('#rows').innerHTML=rowsFor().map(t=>{const k=t.claim,nd=c?decide(S.cand.policy,k).act:'';
-    return `<tr data-id="${k.id}" class="${t.agent!==t.expected?'fail':''} ${S.sel===k.id?'sel':''}"><td>${k.id}</td><td>${k.category}</td><td>$${k.amount}</td><td>${k.receipt}</td><td>${k.client}</td><td>${k.late}d</td><td>${k.region}</td><td>${tag(t.agent)}</td><td>${t.agent===t.expected?'<span class="muted">ok</span>':tag(t.expected)}</td>${c?`<td>${nd===decide(S.policy,k).act?'<span class="muted">same</span>':tag(nd)+(nd===t.expected?' <span class="g">✓</span>':' <span class="r">✗</span>')}</td>`:''}</tr>`}).join('')||`<tr><td colspan="10" class="muted">nothing matches this filter</td></tr>`;
-}
-function traceText(pol,c,label){
-  const st=[];const d=decide(pol,c,st);
-  let s=`${label}\n`;
-  for(const [i,m] of st)s+=`  r${i+1} ${fr(pol[i]).padEnd(46)} ${m?'MATCH':'no match'}\n`;
-  if(d.rule<0)s+=`  default → approve\n`;
-  return [s,d.act];
-}
-function renderDetail(){
-  const t=S.traces.find(x=>x.claim.id===S.sel);
-  if(!t){$('#detail').textContent='Click any trace row.';return}
-  const k=t.claim;
-  let s=`${k.id} · ${k.who} · week ${S.week} · served by v${t.ver}\nclaim  category=${k.category} amount=$${k.amount} receipt=${k.receipt} client=${k.client} late=${k.late}d region=${k.region}\n\n`;
-  const [a,act]=traceText(S.policy,k,`agent v${S.version} (current)`);s+=a+`decision  ${act}\nreviewer  ${t.expected}  ${act===t.expected?'(agrees)':'(correction recorded)'}\n`;
-  if(S.cand){const [b,na]=traceText(S.cand.policy,k,`\ncandidate v${S.version+1}`);s+=b+`decision  ${na}  ${na===t.expected?'matches reviewer':'still disagrees'}\n`}
-  if(t.expected!==truth(k,S.week))s+=`\nnote: this reviewer label is one of the 2% noisy corrections.`;
-  $('#detail').textContent=s;
-}
-function renderLessons(){
-  if(!S.lessons){$('#lessons').className='empty';$('#lessons').textContent=S.week?'Press Distill to mine this week\'s corrections into lessons.':'Distill after serving a week. The miner searches ~400 one- and two-condition rules and keeps those whose net fixes on this week\'s traces clear the bar.';return}
-  $('#lessons').className='';
-  if(!S.lessons.length){$('#lessons').innerHTML=`<div class="empty">No rule clears the bar (net +3 fixes on ${S.mined.errors} remaining corrections). Serve the next week.</div>`;return}
-  $('#lessons').innerHTML=S.lessons.map((L,i)=>`<div class="lesson ${S.cand&&S.cand.idx===i?'on':''}"><code>${fr(L)}</code>
-    <div class="ev">fixes <b class="g">${L.fix.length}</b> · breaks <b class="r">${L.brk.length}</b> of this week's traces<br>e.g. ${L.fix.slice(0,3).map(id=>`<a class="id" data-id="${id}">${id}</a>`).join(', ')}${L.brk.length?` · breaks ${L.brk.slice(0,2).map(id=>`<a class="id" data-id="${id}">${id}</a>`).join(', ')}`:''}</div>
-    <button class="sm ${S.cand&&S.cand.idx===i?'ghost':''}" data-try="${i}">${S.cand&&S.cand.idx===i?'in replay':'Try this lesson'}</button></div>`).join('');
-}
-function renderWorld(){
-  $('#fields').innerHTML=FIELDS.map(f=>`<label><input type="checkbox" data-k="${f}" ${S.keep.has(f)?'checked':''}>${f}</label>`).join('');
-  const r=S.replay;
-  if(!r){$('#world').className='empty';$('#world').textContent=S.cand?'Press Replay.':'Try a lesson to replay it against the current agent.';return}
-  $('#world').className='';
-  const w=r.world,gap=Math.abs(r.simDelta-r.orDelta);
-  let h=`<div class="muted" style="font-size:12px">${S.traces.length} traces → <b>${w.states.length}</b> world states · ${w.conflicted} states merge traces with different correct answers (${w.minority} traces outvoted)</div>
-  <table class="cmp"><tr><th></th><th>world replay</th><th>oracle (400 fresh)</th></tr>
-  <tr><td>v${S.version} current</td><td>${pct(r.simCur)}</td><td>${pct(r.orCur)}</td></tr>
-  <tr><td>v${S.version+1} candidate</td><td>${pct(r.simNew)}</td><td>${pct(r.orNew)}</td></tr>
-  <tr><td><b>lesson gain</b></td><td><b class="${r.simDelta>0?'g':'r'}">${pts(r.simDelta)}</b></td><td><b class="${r.orDelta>0?'g':'r'}">${pts(r.orDelta)}</b></td></tr></table>
-  <div class="muted" style="font-size:11px;margin-top:3px">Oracle = what the demo knows and a real team never sees. It is here only to show when replay lies.</div>`;
-  if(r.blind.length)h+=`<div class="alert bad">Blind spot: this lesson reads <b>${r.blind.join(', ')}</b>, which the world dropped. Replay cannot see it fire, so the gain shows as ~0.</div>`;
-  if(r.collapsed)h+=`<div class="alert bad">World collapse: ${w.minority} traces have a right answer that differs from their merged state, so replay is scoring against the wrong answer. ${r.restore.length?`Restoring <b>${r.restore[0].f}</b> brings that to ${r.restore[0].minority}.`:''}</div>`;
-  if(gap>.03)h+=`<div class="alert bad">Replay and oracle disagree by ${(gap*100).toFixed(1)} pts on this lesson's value.</div>`;
-  if(!r.blind.length&&!r.collapsed&&gap<=.03)h+=`<div class="alert ok">Replay agrees with the oracle within ${(gap*100).toFixed(1)} pts. ${r.simDelta>0&&r.orDelta>0?'Safe to ship.':'Not worth shipping.'}</div>`;
-  $('#world').innerHTML=h;
-}
-
-// ---------- wiring ----------
-$('#bServe').onclick=()=>{serve();render()};
-$('#bDistill').onclick=()=>{distill();render()};
-$('#bReplay').onclick=()=>{replay();render()};
-$('#bShip').onclick=()=>{ship();render()};
-$('#bReset').onclick=()=>{clearTimeout(autoTimer);auto=false;reset()};
-$('#bTruth').onclick=()=>{S.showTruth=!S.showTruth;render()};
-$('#pFull').onclick=()=>{S.keep=new Set(FIELDS);replay();render()};
-$('#pComp').onclick=()=>{S.keep=new Set(['category','amount','region']);replay();render()};
-document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.filter=b.dataset.f;render()});
-document.addEventListener('click',e=>{
-  const row=e.target.closest('tr[data-id]'),a=e.target.closest('a.id'),t=e.target.closest('[data-try]');
-  if(row||a){S.sel=(row||a).dataset.id;S.filter=a?'all':S.filter;render();if(a)document.querySelector(`tr[data-id="${S.sel}"]`)?.scrollIntoView({block:'center'})}
-  if(t){tryLesson(+t.dataset.try);render()}
-});
-document.addEventListener('change',e=>{const f=e.target.dataset.k;if(!f)return;e.target.checked?S.keep.add(f):S.keep.delete(f);replay();render()});
-let auto=false,autoTimer=null;
-$('#bAuto').onclick=()=>{
-  if(auto)return;auto=true;let left=4;
-  const step=()=>{
-    serve();distill();
-    for(let k=0;k<3&&S.lessons.length;k++){
-      tryLesson(0);const r=S.replay;
-      if(r.simDelta>0&&!r.blind.length&&!r.collapsed)ship();
-      else{log(`Held back ${fr(S.cand.lesson)}: replay could not vouch for it.`);S.cand=null;S.replay=null;break}
-    }
-    render();
-    if(--left>0)autoTimer=setTimeout(step,700);else auto=false;
+// ---- the simulated world: an invoice generator with its own memory of past invoice numbers
+function makeWorld(seed) {
+  const r = rngFrom(seed), seen = []; let n = 4100 + Math.floor(r() * 500);
+  return () => {
+    const [vendor, hold] = VENDORS[Math.floor(r() * VENDORS.length)];
+    const c = r(), cur = c < .55 ? 'USD' : c < .75 ? 'EUR' : c < .9 ? 'GBP' : 'JPY';
+    const b = r(); let usd = b < .6 ? 200 + r() * 8800 : b < .85 ? 9000 + r() * 4000 : 13000 + r() * 27000;
+    const raw = cur === 'JPY' ? Math.round(usd / FX.JPY / 100) * 100 : Math.round(usd / FX[cur] * 100) / 100;
+    usd = raw * FX[cur];
+    const po = r() > .15;
+    const same = seen.filter(s => s.v === vendor); let inv, dup = false;
+    if (same.length && r() < .09) { inv = same[Math.floor(r() * same.length)].inv; dup = true; }
+    else { inv = 'INV-' + (n += 1 + Math.floor(r() * 7)); seen.push({ v: vendor, inv }); if (seen.length > 60) seen.shift(); }
+    return { vendor, hold: !!hold, cur, raw, usd, po, dup, inv };
   };
-  step();
+}
+// hidden ground truth (the agent never reads this; only the sim and the reviewer do)
+function truth(t) { if (t.hold) return 'reject'; if (t.dup) return 'flag_dup'; if (!t.po) return 'request_po';
+  return t.usd > 10000 ? 'escalate' : 'approve'; }
+// the agent's starting behaviour
+function base(t) { return t.raw > 10000 ? 'escalate' : 'approve'; }
+
+// ---- what the agent can observe: the vocabulary lessons are written in
+const PREDS = [
+  { id: 'hold', txt: 'the vendor is on the payment-hold list', f: t => t.hold, g: 1 },
+  { id: 'dup', txt: 'the invoice number was already seen for this vendor', f: t => t.dup, g: 1 },
+  { id: 'nopo', txt: 'no purchase order is on file', f: t => !t.po, g: 1 },
+  { id: 'usdhi', txt: 'the USD-converted amount is over $10,000', f: t => t.usd > 10000, g: 1 },
+  { id: 'usdlo', txt: 'the USD-converted amount is $10,000 or less', f: t => t.usd <= 10000, g: 1 },
+  { id: 'usd5', txt: 'the USD-converted amount is over $5,000', f: t => t.usd > 5000, g: 1 },
+  ...['EUR', 'GBP', 'JPY'].map(c => ({ id: 'cur' + c, txt: `the currency is ${c}`, f: t => t.cur === c, g: 0 })),
+  ...VENDORS.map(([v]) => ({ id: 'v' + v, txt: `the vendor is ${v}`, f: t => t.vendor === v, g: 0 })),
+];
+
+function decide(lessons, t) {
+  for (const L of lessons) if (L.p.f(t)) return { a: L.a, by: L.ver || 'new' };
+  return { a: base(t), by: 'base' };
+}
+
+let S, rev;
+function reset() {
+  S = { world: makeWorld(7), traces: [], lessons: [], ver: 0, log: [], ships: [], cand: [], tests: {}, sel: null, testN: 0, open: 0 };
+  rev = rngFrom(99);
+  $('#detail').textContent = 'Click any trace to inspect what the agent saw, which rule fired, and what the reviewer said.';
+  logE('Agent deployed with base policy <b>v0</b>: escalate if face amount > 10,000, else approve.');
+}
+function logE(html) { S.log.unshift(`<div>[${String(S.traces.length).padStart(4, '0')}] ${html}</div>`); }
+const cov = () => +$('#cov').value / 100, noise = () => +$('#noise').value / 100;
+const ltxt = L => `When ${L.p.txt}, <b>${L.a}</b>`;
+
+function step() {
+  const t = S.world(); t.id = S.traces.length + 1;
+  const d = decide(S.lessons, t); t.act = d.a; t.by = d.by; t.truth = truth(t); t.v = 'v' + S.ver;
+  if (rev() < cov()) {               // the reviewer looks at this one
+    let lab = t.truth;
+    if (rev() < noise()) { const o = ACTIONS.filter(a => a !== lab); lab = o[Math.floor(rev() * o.length)]; }
+    t.label = lab;
+  }
+  S.traces.push(t);
+}
+
+// ---- lesson mining: corrections -> candidate (predicate, action, position)
+function placement(lessons, L, buf, was) {
+  let best = null;
+  for (let i = 0; i <= lessons.length; i++) {
+    const pol = [...lessons.slice(0, i), L, ...lessons.slice(i)]; let fix = 0, brk = 0;
+    buf.forEach((t, k) => { const now = decide(pol, t).a === t.label; if (!was[k] && now) fix++; else if (was[k] && !now) brk++; });
+    const sc = fix - 2 * brk;
+    if (!best || sc > best.sc) best = { pos: i, fix, brk, sc, pol };
+  }
+  return best;
+}
+function mine() {
+  const buf = S.traces.filter(t => t.label), was = buf.map(t => decide(S.lessons, t).a === t.label);
+  const wrong = buf.filter((t, k) => !was[k]); S.open = wrong.length;
+  const done = new Set(), out = [];
+  for (const t of wrong) for (const p of PREDS) {
+    if (!p.f(t)) continue;
+    const key = p.id + '|' + t.label; if (done.has(key)) continue; done.add(key);
+    if (S.lessons.some(L => L.p.id === p.id && L.a === t.label)) continue;
+    const L = { p, a: t.label }, b = placement(S.lessons, L, buf, was);
+    if (b.fix < 3 || b.sc <= 0) continue;
+    const fires = buf.filter(x => p.f(x)), prec = fires.filter(x => x.label === t.label).length / fires.length;
+    const r0 = was.filter(Boolean).length / buf.length, r1 = (was.filter(Boolean).length + b.fix - b.brk) / buf.length;
+    out.push({ ...L, ...b, key: key + '#' + b.pos, prec, fires: fires.length, r0, r1 });
+  }
+  out.sort((a, b) => b.sc - a.sc || b.p.g - a.p.g || b.fires - a.fires);
+  S.cand = out.slice(0, 5);
+}
+
+// ---- the honest check: a world the lesson has never seen
+function freshTest(c) {
+  const w = makeWorld(1000 + (S.testN++)), N = 400; let a0 = 0, a1 = 0, fx = 0, br = 0;
+  for (let i = 0; i < N; i++) {
+    const t = w(), y = truth(t), o = decide(S.lessons, t).a === y, n = decide(c.pol, t).a === y;
+    a0 += o; a1 += n; if (!o && n) fx++; if (o && !n) br++;
+  }
+  const res = { a0: a0 / N, a1: a1 / N, fx, br, N };
+  S.tests[c.key] = res; return res;
+}
+function ship(c, how) {
+  S.ver++;
+  const L = { p: c.p, a: c.a, ver: 'L' + S.ver, at: S.traces.length, fresh: S.tests[c.key], pos: c.pos };
+  S.lessons = [...S.lessons.slice(0, c.pos), L, ...S.lessons.slice(c.pos)];
+  S.ships.push({ at: S.traces.length, ver: 'v' + S.ver });
+  const f = S.tests[c.key];
+  logE(`${how} shipped <b>${L.ver}</b> at priority ${c.pos + 1}: ${ltxt(L)}${f ? ` (fresh ${pct(f.a0)} → ${pct(f.a1)})` : ''}`);
+  S.tests = {}; mine();
+}
+function rollback(i) {
+  const [L] = S.lessons.splice(i, 1); S.ver++;
+  S.ships.push({ at: S.traces.length, ver: 'v' + S.ver, rb: true });
+  logE(`Rolled back <b>${L.ver}</b>. Policy is now <b>v${S.ver}</b>.`); S.tests = {}; mine();
+}
+function autoLearn() {
+  for (let k = 0; k < 4; k++) {
+    mine(); let shipped = false;
+    for (const c of S.cand) {
+      const cached = S.tests[c.key], f = cached || freshTest(c);
+      if (f.a1 > f.a0 + .004 && f.br <= f.fx * .1) { ship(c, 'Auto-learn'); shipped = true; break; }
+      if (!cached) logE(`Auto-learn held back: ${ltxt(c)} (fresh ${pct(f.a0)} → ${pct(f.a1)}, -${f.br} broken).`);
+    }
+    if (!shipped) return;
+  }
+}
+function run(n) {
+  for (let i = 0; i < n; i++) step();
+  if ($('#auto').checked) autoLearn(); else mine();
+  render();
+}
+
+// ---- rendering
+const pct = x => (x * 100).toFixed(1) + '%';
+const chip = a => `<span class="chip c-${a}">${a}</span>`;
+const money = t => t.cur === 'JPY' ? '¥' + t.raw.toLocaleString() : { USD: '$', EUR: '€', GBP: '£' }[t.cur] +
+  t.raw.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function render() {
+  const tr = S.traces, last = tr.slice(-50);
+  $('#kAcc').textContent = last.length ? pct(last.filter(t => t.act === t.truth).length / last.length) : '-';
+  $('#kRev').textContent = tr.filter(t => t.label).length;
+  $('#kOpen').textContent = S.open;
+  $('#kVer').textContent = 'v' + S.ver;
+  $('#nTr').textContent = tr.length + ' traces';
+  $('#stream').innerHTML = tr.slice(-80).reverse().map(t => {
+    const r = !t.label ? '<span class="dim">not reviewed</span>' : t.label === t.act ? '<span class="ok">✓ agreed</span>'
+      : `<span class="no">✗ wants</span> ${chip(t.label)}`;
+    return `<tr class="row${S.sel === t.id ? ' sel' : ''}" data-id="${t.id}"><td class="mono dim">${t.id}</td><td>${t.vendor}</td>
+      <td class="mono">${money(t)}</td><td>${chip(t.act)}</td><td class="mono dim">${t.by}</td><td>${r}</td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="dim" style="padding:14px">No traffic yet.</td></tr>';
+  renderDetail(); renderCands(); renderStore(); renderChart();
+  $('#log').innerHTML = S.log.slice(0, 60).join('');
+}
+function renderDetail() {
+  const t = S.traces.find(x => x.id === S.sel); if (!t) return;
+  const fired = t.by === 'base' ? 'base policy (face amount vs 10,000)' : `lesson ${t.by}`;
+  $('#detail').textContent =
+`trace #${t.id}   policy ${t.v}
+observed:
+  vendor      ${t.vendor}${t.hold ? '   [on hold list]' : ''}
+  invoice     ${t.inv}${t.dup ? '   [number seen before]' : ''}
+  amount      ${money(t)} ${t.cur}  =  $${t.usd.toFixed(2)} USD
+  purchase order  ${t.po ? 'on file' : 'missing'}
+decision:     ${t.act}   via ${fired}
+reviewer:     ${t.label ? t.label + (t.label === t.act ? '  (agreed)' : '  (correction)') : 'did not review'}
+sim truth:    ${t.truth}${t.label && t.label !== t.truth ? '   (reviewer was wrong here)' : ''}`;
+}
+function renderCands() {
+  $('#nCand').textContent = S.cand.length ? `${S.cand.length} from ${S.open} open corrections` : '';
+  if (!S.cand.length) {
+    $('#cands').innerHTML = `<div class="empty">${S.open ? 'Open corrections exist, but none share a pattern yet (a lesson needs at least 3 fixes).'
+      : S.traces.length ? 'No open corrections. The agent agrees with every reviewed trace.' : 'Process some invoices to collect feedback.'}</div>`;
+    return;
+  }
+  $('#cands').innerHTML = S.cand.map((c, i) => {
+    const f = S.tests[c.key];
+    const test = f ? `<div class="test">
+      <span class="lbl">Replay</span><span class="mono">${pct(c.r0)} → ${pct(c.r1)} on ${S.traces.filter(t => t.label).length} reviewed traces</span>
+      <span class="lbl">Fresh world</span><span class="mono ${f.a1 > f.a0 ? 'ok' : 'no'}">${pct(f.a0)} → ${pct(f.a1)}  (+${f.fx} fixed, -${f.br} broken of ${f.N})</span>
+      <span></span><div class="meter"><i style="left:0;width:${f.a0 * 100}%;background:#cfc8b8"></i>
+      <i style="left:${Math.min(f.a0, f.a1) * 100}%;width:${Math.abs(f.a1 - f.a0) * 100}%;background:${f.a1 > f.a0 ? 'var(--good)' : 'var(--bad)'}"></i></div></div>` : '';
+    return `<div class="cand${i === 0 ? ' top' : ''}">
+      <div class="rule">${ltxt(c)}${c.p.g ? '' : '<span class="tag narrow">narrow</span>'}${i === 0 ? '<span class="tag">best score</span>' : ''}</div>
+      <div class="stats"><span>fixes <b>${c.fix}</b></span><span>breaks <b>${c.brk}</b></span>
+        <span>precision <b>${pct(c.prec)}</b> of ${c.fires}</span><span>priority <b>${c.pos + 1}</b></span></div>
+      ${test}<div class="acts"><button class="ghost" data-test="${i}">${f ? 'Re-test in a new world' : 'Test in fresh world'}</button>
+        <button class="acc" data-ship="${i}" ${f ? '' : 'disabled title="Test it first"'}>Ship as L${S.ver + 1}</button></div></div>`;
+  }).join('');
+}
+function renderStore() {
+  $('#nLes').textContent = S.lessons.length + (S.lessons.length === 1 ? ' lesson' : ' lessons');
+  $('#store').innerHTML = S.lessons.map((L, i) => `<div class="lesson"><span class="v">${L.ver}</span>
+      <span>${ltxt(L)}<br><span class="dim mono" style="font-size:11px">learned at trace ${L.at}${L.fresh ? `, fresh +${((L.fresh.a1 - L.fresh.a0) * 100).toFixed(1)} pts` : ''}</span></span>
+      <button class="ghost x" data-rb="${i}">roll back</button></div>`).join('') +
+    `<div class="lesson"><span class="v base">base</span><span class="dim">Escalate if the face amount is over 10,000, else approve.</span></div>`;
+}
+function renderChart() {
+  const svg = $('#chart'), tr = S.traces, W = Math.max(300, svg.clientWidth || 400), H = 130, P = 18, win = 30;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  if (tr.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">waiting for traffic</text>`; return; }
+  const xs = i => P + (W - P - 4) * i / (tr.length - 1), ys = v => 6 + (H - P - 6) * (1 - v);
+  let pts = [], ok = 0;
+  tr.forEach((t, i) => { ok += t.act === t.truth; if (i >= win) ok -= tr[i - win].act === tr[i - win].truth;
+    pts.push(`${xs(i).toFixed(1)},${ys(ok / Math.min(i + 1, win)).toFixed(1)}`); });
+  const grid = [0, .5, 1].map(v => `<line x1="${P}" x2="${W}" y1="${ys(v)}" y2="${ys(v)}" stroke="#eee8da"/>
+    <text x="0" y="${ys(v) + 3}">${v * 100}</text>`).join('');
+  const marks = S.ships.map(s => { const x = xs(Math.max(0, s.at - 1)); return `<line x1="${x}" x2="${x}" y1="4" y2="${H - P}"
+    stroke="${s.rb ? '#b23a3a' : '#c2622d'}" stroke-dasharray="3 3"/><text x="${x + 2}" y="${H - 4}">${s.ver}</text>`; }).join('');
+  svg.innerHTML = grid + marks + `<polyline fill="none" stroke="#2f6f5e" stroke-width="2" vector-effect="non-scaling-stroke" points="${pts.join(' ')}"/>`;
+}
+
+// ---- wiring
+$('#b1').onclick = () => run(1);
+$('#b25').onclick = () => run(25);
+$('#b100').onclick = () => run(100);
+$('#reset').onclick = () => { reset(); run(60); };
+window.addEventListener('resize', () => renderChart());
+$('#auto').onchange = () => { if ($('#auto').checked) { autoLearn(); render(); } };
+$('#cov').oninput = e => $('#covO').textContent = e.target.value + '%';
+$('#noise').oninput = e => $('#noiseO').textContent = e.target.value + '%';
+$('#peek').onclick = () => { const on = $('#truth').classList.toggle('on'); $('#peek').textContent = on ? 'Hide the real rules' : "Peek at the world's real rules"; };
+$('#stream').onclick = e => { const r = e.target.closest('tr.row'); if (r) { S.sel = +r.dataset.id; render(); } };
+$('#cands').onclick = e => {
+  const t = e.target.closest('[data-test]'), s = e.target.closest('[data-ship]');
+  if (t) { freshTest(S.cand[+t.dataset.test]); render(); }
+  if (s) { ship(S.cand[+s.dataset.ship], 'You'); render(); }
 };
-reset();
+$('#store').onclick = e => { const b = e.target.closest('[data-rb]'); if (b) { rollback(+b.dataset.rb); render(); } };
+
+reset(); run(60);
 </script>
 </body>
 </html>
