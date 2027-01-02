@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outcome Ledger - a toy credit-assignment loop for agent memory</title>
+<style>
+  :root {
+    --paper: #f4f1ea; --card: #fffdf8; --ink: #1d1f1c; --muted: #6b6a63; --line: #dcd6c8;
+    --moss: #3f6b4a; --brick: #a3432f; --amber: #b7862b; --slate: #4a5a6a;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 22px 28px 10px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 21px; letter-spacing: -0.01em; }
+  header h1 span { color: var(--moss); }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 900px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 28px;
+    border-bottom: 1px solid var(--line); background: #efebe1; }
+  .bar .sep { width: 1px; height: 22px; background: var(--line); }
+  button { font: inherit; border: 1px solid var(--ink); background: var(--card); color: var(--ink);
+    padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.ok { border-color: var(--moss); color: var(--moss); }
+  button.ok:hover:not(:disabled) { background: var(--moss); color: #fff; }
+  button.bad { border-color: var(--brick); color: var(--brick); }
+  button.bad:hover:not(:disabled) { background: var(--brick); color: #fff; }
+  .seg { display: inline-flex; border: 1px solid var(--ink); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; }
+  .seg button.on { background: var(--ink); color: var(--paper); }
+  select { font: inherit; padding: 5px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); }
+  main { display: grid; grid-template-columns: 1.15fr 1fr 0.95fr; gap: 16px; padding: 16px 28px; }
+  @media (max-width: 1150px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  section h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; justify-content: space-between; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 6px 4px; border-bottom: 1px solid #eee8dc; vertical-align: top; text-align: left; }
+  th { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .key { font-family: var(--mono); font-size: 12px; }
+  .txt { color: var(--muted); font-size: 12px; }
+  .meter { width: 90px; height: 8px; background: #ece6d8; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  .meter i { display: block; height: 100%; background: var(--slate); transition: width .35s ease; }
+  .num { font-family: var(--mono); font-size: 12px; }
+  .badge { display: inline-block; font-size: 10.5px; padding: 1px 7px; border-radius: 10px; border: 1px solid; white-space: nowrap; }
+  .s-untested { color: var(--muted); border-color: var(--line); }
+  .s-emerging { color: var(--slate); border-color: var(--slate); }
+  .s-validated { color: #fff; background: var(--moss); border-color: var(--moss); }
+  .s-contested { color: var(--amber); border-color: var(--amber); }
+  .s-discredited { color: #fff; background: var(--brick); border-color: var(--brick); }
+  .type { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
+  tr.flash td { animation: fl 1s ease; }
+  @keyframes fl { from { background: #f3e7c4; } to { background: transparent; } }
+  .truth { font-size: 10.5px; font-family: var(--mono); }
+  .hidden-truth .truth { visibility: hidden; }
+  .trace { font-family: var(--mono); font-size: 12px; background: #f8f5ee; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .trace .row { display: flex; gap: 8px; padding: 2px 0; }
+  .trace .lbl { color: var(--muted); min-width: 78px; }
+  .role { font-size: 10.5px; padding: 0 5px; border-radius: 4px; }
+  .r-causal { background: #e3ecdf; color: var(--moss); }
+  .r-not-followed { background: #f4ead2; color: #8a6414; }
+  .r-context { background: #e6e9ee; color: var(--slate); }
+  .r-read { background: #f0dcd6; color: var(--brick); }
+  .d-up { color: var(--moss); } .d-down { color: var(--brick); }
+  .empty { color: var(--muted); font-style: italic; padding: 18px 0; text-align: center; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .stat b { display: block; font-size: 20px; font-family: var(--mono); }
+  .stat span { font-size: 11px; color: var(--muted); }
+  pre { margin: 0; font-family: var(--mono); font-size: 11px; background: #1d1f1c; color: #e9e4d6; padding: 10px; border-radius: 8px;
+    max-height: 250px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .log { max-height: 190px; overflow: auto; font-family: var(--mono); font-size: 11.5px; }
+  .log div { padding: 3px 0; border-bottom: 1px dashed #eee8dc; }
+  .tabs { display: flex; gap: 6px; margin: 10px 0 6px; }
+  .tabs button { padding: 3px 9px; font-size: 12px; }
+  .tabs button.on { background: var(--ink); color: var(--paper); }
+  .note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+  #compare { margin: 0 28px 16px; display: none; }
+  #compare table td, #compare table th { font-size: 12px; }
+  .cmp-head { display: flex; justify-content: space-between; align-items: baseline; }
+  footer { padding: 16px 28px 26px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+  svg text { font-family: var(--mono); font-size: 10px; fill: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Outcome <span>Ledger</span></h1>
+  <p>A toy loop for learning from agent runs. A support agent reads memory entries, follows one, and the run's outcome is credited back
+  to what it read. Confidence moves, bad entries get discredited, the next briefing changes, and winning runs become fine-tuning rows.
+  All data is synthetic; the outcome simulator knows which entries are actually true.</p>
+</header>
+
+<div class="bar">
+  <button id="btnNext">Draw task + run agent</button>
+  <span class="txt">verified by</span>
+  <select id="verified"><option value="human">human (w=1.0)</option><option value="ci" selected>ci check (w=0.8)</option><option value="customer">customer (w=0.6)</option></select>
+  <button class="ok" id="btnOk" disabled>Success</button>
+  <button class="bad" id="btnBad" disabled>Failure</button>
+  <button id="btnSim" disabled>Let simulator decide</button>
+  <span class="sep"></span>
+  <button id="btnAuto">Auto-run 10</button>
+  <span class="sep"></span>
+  <span class="txt">blame mode</span>
+  <div class="seg" id="modeSeg"><button data-m="causal" class="on">causal split</button><button data-m="uniform">every read equally</button></div>
+  <span class="sep"></span>
+  <button id="btnCompare">Compare modes (same 40 runs)</button>
+  <button id="btnTruth">Show ground truth</button>
+  <button id="btnReset">Reset</button>
+</div>
+
+<main>
+  <section>
+    <h2><span>Memory entries</span><span id="runCount">0 runs</span></h2>
+    <table id="memTable" class="hidden-truth">
+      <thead><tr><th>Entry</th><th>Confidence</th><th>Evidence</th><th>W / L</th><th>Reads</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="note">Competing entries share a policy slot (refund window, damage, international). The agent follows the highest-confidence live entry
+    in the slot, and explores a runner-up 12% of the time. Context entries are read on every matching run.</p>
+  </section>
+
+  <section>
+    <h2><span>Current run</span><span id="runId"></span></h2>
+    <div id="trace"><div class="empty">Draw a task to see the agent's briefing, decision and response.</div></div>
+    <h2 style="margin-top:14px"><span>Rolling success rate (last 8)</span></h2>
+    <svg id="spark" width="100%" height="70" viewBox="0 0 320 70" preserveAspectRatio="none"></svg>
+    <h2 style="margin-top:10px"><span>Outcome log</span></h2>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section>
+    <h2><span>Training set</span><span id="policyAcc"></span></h2>
+    <div class="stats">
+      <div class="stat"><b id="nSft">0</b><span>SFT rows (wins)</span></div>
+      <div class="stat"><b id="nDpo">0</b><span>DPO pairs</span></div>
+      <div class="stat"><b id="nHold">0/3</b><span>slots right</span></div>
+    </div>
+    <div class="tabs"><button class="on" data-t="sft">sft.jsonl</button><button data-t="dpo">dpo.jsonl</button>
+      <span style="flex:1"></span><button id="btnCopy">Copy</button><button id="btnDl">Download</button></div>
+    <pre id="jsonl">// successful runs land here as prompt/completion rows</pre>
+    <p class="note">A DPO pair joins a winning and a losing response to the same kind of task. "Slots right" checks, against hidden truth,
+    whether the entry the agent would follow next in each slot is the correct one.</p>
+  </section>
+</main>
+
+<section id="compare">
+  <div class="cmp-head"><h2><span>Same seed, 40 simulated runs (verified_by=ci), two blame modes</span></h2><button id="btnCloseCmp">Close</button></div>
+  <div id="cmpBody"></div>
+</section>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by SenseLab. Not affiliated with SenseLab.
+All customers, tasks and policies are made up. Nothing leaves this page.</footer>
+
+<script>
+// ---------- synthetic world ----------
+const ENTRIES = [
+  { key: "refund.window.60d", type: "fact", slot: "window", truth: false, c0: 0.70,
+    text: "Refunds are accepted within 60 days of delivery.", act: "Approved a full refund to the original card (inside the 60-day window)." },
+  { key: "refund.window.30d", type: "fact", slot: "window", truth: true, c0: 0.50,
+    text: "Refund window is 30 days; after that, offer store credit.", act: "Past the 30-day window, so offered store credit for the full amount." },
+  { key: "damage.photo.required", type: "belief", slot: "damage", truth: false, c0: 0.65,
+    text: "Always require a photo before accepting a damage claim.", act: "Asked the customer to upload a photo before we can proceed." },
+  { key: "damage.label.auto", type: "procedure", slot: "damage", truth: true, c0: 0.50,
+    text: "Damaged item: issue a prepaid return label and ship a replacement.", act: "Sent a prepaid return label and shipped a replacement today." },
+  { key: "intl.no.returns", type: "belief", slot: "intl", truth: false, c0: 0.60,
+    text: "International orders cannot be returned.", act: "Explained that international orders are final sale." },
+  { key: "intl.partner.label", type: "procedure", slot: "intl", truth: true, c0: 0.45,
+    text: "International returns use the partner-carrier label.", act: "Generated a partner-carrier return label for the international order." },
+  { key: "escalate.over.500", type: "procedure", slot: null, always: true, truth: true, c0: 0.60,
+    text: "Refunds over $500 need a human reviewer.", act: "" },
+  { key: "tone.gold.apologize", type: "experience", slot: null, gold: true, truth: true, c0: 0.55,
+    text: "Gold members: apologize first, then resolve.", act: "" },
+];
+const TASKS = {
+  window: ["wants a refund on trail boots delivered 41 days ago.", "is returning a rain shell that arrived 37 days ago.", "asks to send back a tent delivered 52 days ago."],
+  damage: ["says the stove arrived with a cracked burner.", "reports a torn seam on a new backpack.", "got a headlamp that will not power on."],
+  intl:   ["ordered from Lisbon and wants to return a sleeping bag.", "in Osaka wants to return hiking poles.", "in Toronto asks how to return a fleece."],
+};
+const NAMES = ["Priya N.", "Tomas R.", "Aiko M.", "Dele O.", "Marta S.", "Jonah K.", "Lena V.", "Ravi P.", "Sofia G.", "Ben A."];
+const SLOTS = ["window", "damage", "intl"];
+const LR = 0.35, EPS = 0.12, W = { human: 1.0, ci: 0.8, customer: 0.6 };
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
+
+// ---------- engine (pure over a state object, so the comparison reuses it) ----------
+function newState(seed) {
+  return { entries: ENTRIES.map(e => ({ ...e, c: e.c0, wins: 0, losses: 0, reads: 0 })), runs: [], rand: mulberry32(seed), n: 0 };
+}
+function status(e) {
+  if (e.wins + e.losses === 0) return e.reads ? "emerging" : "untested";
+  if (e.c < 0.25) return "discredited";
+  if (e.c >= 0.72 && e.wins >= 2) return "validated";
+  if (e.losses > 0) return "contested";
+  return "emerging";
+}
+function drawTask(st) {
+  const slot = pick(st.rand, SLOTS), name = pick(st.rand, NAMES);
+  const gold = st.rand() < 0.35, amount = Math.round(40 + st.rand() * 700);
+  return { slot, name, gold, amount, text: `${name}${gold ? " (gold)" : ""} ${pick(st.rand, TASKS[slot])} Order total $${amount}.` };
+}
+function runAgent(st, task) {
+  const cands = st.entries.filter(e => e.slot === task.slot);
+  const live = cands.filter(e => status(e) !== "discredited");
+  const pool = (live.length ? live : cands).slice().sort((a, b) => b.c - a.c);
+  let policy = "act", chosen = pool[0];
+  if (st.rand() < EPS) {
+    const others = cands.filter(e => e !== pool[0]);
+    if (others.length) { policy = "explore"; chosen = pick(st.rand, others); }
+  }
+  const slotReads = policy === "explore" ? cands : pool;
+  const context = st.entries.filter(e => e.always || (e.gold && task.gold));
+  const briefing = [...slotReads, ...context];
+  briefing.forEach(e => e.reads++);
+  let response = chosen.act;
+  if (task.gold) response = "Sorry about the trouble. " + response;
+  if (task.amount > 500) response += " Flagged for human review (over $500).";
+  return { id: ++st.n, task, briefing: briefing.map(e => ({ key: e.key, c: e.c })), followed: chosen.key, policy, response };
+}
+function simulateOutcome(st, run) {
+  const e = st.entries.find(x => x.key === run.followed);
+  return st.rand() < (e.truth ? 0.88 : 0.12);
+}
+function roleOf(e, run, mode) {
+  if (mode === "uniform") return "read";
+  if (e.key === run.followed) return "causal";
+  return e.slot === run.task.slot ? "not-followed" : "context";
+}
+// The credit rule. Uniform: every entry read shares the outcome. Causal split: the followed entry takes it in full,
+// context reads get a small nudge, and on failure the alternatives the agent skipped get partial credit.
+function commit(st, run, success, verified, mode) {
+  const w = W[verified]; run.outcome = success; run.verified = verified; run.mode = mode; run.deltas = [];
+  for (const b of run.briefing) {
+    const e = st.entries.find(x => x.key === b.key), role = roleOf(e, run, mode);
+    let f = 0, up = success;
+    if (role === "read" || role === "causal") f = 1;
+    else if (role === "context") f = 0.15;
+    else if (role === "not-followed") { f = success ? 0 : 0.3; up = true; }
+    const d = up ? LR * w * f * (1 - e.c) : -LR * w * f * e.c;
+    e.c = Math.min(0.99, Math.max(0.01, e.c + d));
+    if (role === "read" || role === "causal") success ? e.wins++ : e.losses++;
+    run.deltas.push({ key: e.key, role, d });
+  }
+  st.runs.push(run);
+}
+function slotsRight(st) {
+  return SLOTS.filter(s => {
+    const c = st.entries.filter(e => e.slot === s), live = c.filter(e => status(e) !== "discredited");
+    return (live.length ? live : c).sort((a, b) => b.c - a.c)[0].truth;
+  }).length;
+}
+function trainingSet(st) {
+  const sft = [], dpo = [], byKind = {};
+  for (const r of st.runs) {
+    const prompt = `Task: ${r.task.text}\nBriefing: ${r.briefing.map(b => b.key).join(", ")}`;
+    if (r.outcome) sft.push({ prompt, completion: r.response, meta: { run: r.id, verified_by: r.verified } });
+    (byKind[r.task.slot] ||= { win: [], loss: [] })[r.outcome ? "win" : "loss"].push(r);
+  }
+  for (const s in byKind) {
+    const { win, loss } = byKind[s];
+    for (let i = 0; i < Math.min(win.length, loss.length); i++)
+      dpo.push({ prompt: `Task type: ${s}\n${loss[i].task.text}`, chosen: win[i].response, rejected: loss[i].response,
+        meta: { chosen_run: win[i].id, rejected_run: loss[i].id } });
+  }
+  return { sft, dpo };
+}
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+let S, mode = "causal", pending = null, tab = "sft", flashKeys = new Set();
+const SEED = 20260811;
+
+function reset() { S = newState(SEED); pending = null; flashKeys.clear(); $("log").innerHTML = ""; render(); renderTrace(); }
+
+function render() {
+  const tb = $("memTable").querySelector("tbody");
+  tb.innerHTML = S.entries.map(e => {
+    const st = status(e), pct = Math.round(e.c * 100);
+    const color = st === "discredited" ? "var(--brick)" : st === "validated" ? "var(--moss)" : st === "contested" ? "var(--amber)" : "var(--slate)";
+    return `<tr class="${flashKeys.has(e.key) ? "flash" : ""}"><td><div class="key">${e.key}</div><div class="txt">${e.text}</div>
+      <span class="type">${e.type}${e.slot ? " · slot:" + e.slot : " · context"}</span>
+      <span class="truth" style="color:${e.truth ? "var(--moss)" : "var(--brick)"}"> · truth: ${e.truth}</span></td>
+      <td><span class="num">${e.c.toFixed(2)}</span><div class="meter"><i style="width:${pct}%;background:${color}"></i></div></td>
+      <td><span class="badge s-${st}">${st}</span></td><td class="num">${e.wins} / ${e.losses}</td><td class="num">${e.reads}</td></tr>`;
+  }).join("");
+  flashKeys.clear();
+  $("runCount").textContent = `${S.runs.length} runs · ${mode === "causal" ? "causal split" : "uniform blame"}`;
+  const ts = trainingSet(S);
+  $("nSft").textContent = ts.sft.length; $("nDpo").textContent = ts.dpo.length; $("nHold").textContent = `${slotsRight(S)}/3`;
+  const rows = (tab === "sft" ? ts.sft : ts.dpo).slice(-6).map(r => JSON.stringify(r));
+  $("jsonl").textContent = rows.length ? rows.join("\n") : (tab === "sft" ? "// successful runs land here as prompt/completion rows" : "// needs a win and a loss on the same task type");
+  renderSpark(); setButtons();
+}
+
+function renderTrace() {
+  if (!pending && !S.runs.length) { $("trace").innerHTML = `<div class="empty">Draw a task to see the agent's briefing, decision and response.</div>`; $("runId").textContent = ""; return; }
+  const r = pending || S.runs[S.runs.length - 1];
+  $("runId").textContent = `run #${r.id}${pending ? " · awaiting outcome" : r.outcome ? " · success" : " · failure"}`;
+  const dmap = Object.fromEntries((r.deltas || []).map(d => [d.key, d]));
+  const brief = r.briefing.map(b => {
+    const d = dmap[b.key];
+    const tag = b.key === r.followed ? `<span class="role r-causal">followed</span>` : "";
+    const delta = d ? ` <span class="role r-${d.role}">${d.role}</span> <span class="${d.d >= 0 ? "d-up" : "d-down"}">${d.d >= 0 ? "+" : ""}${d.d.toFixed(3)}</span>` : "";
+    return `<div class="row"><span class="lbl"></span><span>${b.key} <span class="txt">(${b.c.toFixed(2)})</span> ${tag}${delta}</span></div>`;
+  }).join("");
+  $("trace").innerHTML = `<div class="trace">
+    <div class="row"><span class="lbl">task</span><span>${r.task.text}</span></div>
+    <div class="row"><span class="lbl">briefing</span><span class="txt">entries read, confidence at read time</span></div>${brief}
+    <div class="row"><span class="lbl">decision</span><span>${r.policy === "act" ? "act on top entry" : "explore a runner-up"} → ${r.followed}</span></div>
+    <div class="row"><span class="lbl">response</span><span>${r.response}</span></div>
+    ${pending ? "" : `<div class="row"><span class="lbl">outcome</span><span class="${r.outcome ? "d-up" : "d-down"}">${r.outcome ? "SUCCESS" : "FAILURE"} · verified_by=${r.verified} · mode=${r.mode}</span></div>`}
+  </div>`;
+}
+
+function renderSpark() {
+  const runs = S.runs, pts = [];
+  for (let i = 0; i < runs.length; i++) {
+    const win = runs.slice(Math.max(0, i - 7), i + 1);
+    pts.push(win.filter(r => r.outcome).length / win.length);
+  }
+  const W_ = 320, H = 70, n = Math.max(pts.length, 2);
+  const xy = pts.map((p, i) => `${(i / (n - 1)) * (W_ - 30) + 24},${H - 8 - p * (H - 18)}`).join(" ");
+  $("spark").innerHTML = `<line x1="24" y1="${H - 8}" x2="${W_}" y2="${H - 8}" stroke="#dcd6c8"/>
+    <line x1="24" y1="10" x2="${W_}" y2="10" stroke="#eee8dc" stroke-dasharray="3 3"/>
+    <text x="0" y="14">100%</text><text x="6" y="${H - 5}">0%</text>
+    ${pts.length === 1 ? `<circle cx="24" cy="${H - 8 - pts[0] * (H - 18)}" r="3" fill="#3f6b4a"/>` : ""}
+    ${pts.length ? `<polyline points="${xy}" fill="none" stroke="#3f6b4a" stroke-width="2"/>` : `<text x="120" y="40">no runs yet</text>`}`;
+}
+
+function setButtons() {
+  $("btnNext").disabled = !!pending;
+  ["btnOk", "btnBad", "btnSim"].forEach(id => $(id).disabled = !pending);
+  $("btnAuto").disabled = !!pending;
+}
+
+function logRun(r) {
+  const div = document.createElement("div");
+  div.innerHTML = `<span class="${r.outcome ? "d-up" : "d-down"}">${r.outcome ? "✓" : "✗"}</span> #${r.id} ${r.task.slot.padEnd(6, " ")} → ${r.followed}${r.policy === "explore" ? " (explore)" : ""}`;
+  $("log").prepend(div);
+}
+
+function finish(success) {
+  const r = pending; pending = null;
+  commit(S, r, success, $("verified").value, mode);
+  r.briefing.forEach(b => flashKeys.add(b.key));
+  logRun(r); render(); renderTrace();
+}
+
+$("btnNext").onclick = () => { pending = runAgent(S, drawTask(S)); render(); renderTrace(); };
+$("btnOk").onclick = () => finish(true);
+$("btnBad").onclick = () => finish(false);
+$("btnSim").onclick = () => finish(simulateOutcome(S, pending));
+$("btnAuto").onclick = () => {
+  for (let i = 0; i < 10; i++) { const r = runAgent(S, drawTask(S)); commit(S, r, simulateOutcome(S, r), $("verified").value, mode); logRun(r); r.briefing.forEach(b => flashKeys.add(b.key)); }
+  render(); renderTrace();
+};
+$("modeSeg").onclick = ev => {
+  const m = ev.target.dataset.m; if (!m) return; mode = m;
+  [...$("modeSeg").children].forEach(b => b.classList.toggle("on", b.dataset.m === m)); render();
+};
+$("btnTruth").onclick = () => { const t = $("memTable").classList.toggle("hidden-truth"); $("btnTruth").textContent = t ? "Show ground truth" : "Hide ground truth"; };
+$("btnReset").onclick = reset;
+document.querySelector(".tabs").onclick = ev => {
+  const t = ev.target.dataset.t; if (!t) return; tab = t;
+  document.querySelectorAll(".tabs [data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === t)); render();
+};
+function fullJsonl() { const ts = trainingSet(S); return (tab === "sft" ? ts.sft : ts.dpo).map(r => JSON.stringify(r)).join("\n"); }
+$("btnCopy").onclick = async () => { try { await navigator.clipboard.writeText(fullJsonl()); $("btnCopy").textContent = "Copied"; } catch { $("btnCopy").textContent = "Blocked"; } setTimeout(() => $("btnCopy").textContent = "Copy", 1200); };
+$("btnDl").onclick = () => {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([fullJsonl() + "\n"], { type: "application/jsonl" }));
+  a.download = `${tab}.jsonl`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---------- comparison: identical seed, identical outcome model, only the credit rule differs ----------
+function simulateMode(m, n) {
+  const st = newState(SEED); let firstBad = null;
+  for (let i = 0; i < n; i++) {
+    const r = runAgent(st, drawTask(st)); commit(st, r, simulateOutcome(st, r), "ci", m);
+    if (!firstBad) { const hit = st.entries.find(e => e.truth && status(e) === "discredited"); if (hit) firstBad = { key: hit.key, run: r.id }; }
+  }
+  const wins = st.runs.filter(r => r.outcome).length, last = st.runs.slice(-15).filter(r => r.outcome).length;
+  return { st, wins, last, firstBad, right: slotsRight(st), sft: trainingSet(st).sft.length };
+}
+$("btnCompare").onclick = () => {
+  const A = simulateMode("causal", 40), B = simulateMode("uniform", 40);
+  const rows = ENTRIES.map((e, i) => {
+    const a = A.st.entries[i], b = B.st.entries[i];
+    return `<tr><td class="key">${e.key}</td><td class="truth" style="color:${e.truth ? "var(--moss)" : "var(--brick)"}">${e.truth}</td>
+      <td class="num">${a.c.toFixed(2)} <span class="badge s-${status(a)}">${status(a)}</span></td>
+      <td class="num">${b.c.toFixed(2)} <span class="badge s-${status(b)}">${status(b)}</span></td></tr>`;
+  }).join("");
+  const fb = x => x.firstBad ? `${x.firstBad.key} at run #${x.firstBad.run}` : "none";
+  $("cmpBody").innerHTML = `<table><thead><tr><th>entry</th><th>truth</th><th>causal split</th><th>every read equally</th></tr></thead><tbody>${rows}
+    <tr><td><b>success rate (all 40)</b></td><td></td><td class="num">${Math.round(A.wins / 0.4)}%</td><td class="num">${Math.round(B.wins / 0.4)}%</td></tr>
+    <tr><td><b>success rate (last 15)</b></td><td></td><td class="num">${Math.round(A.last / 0.15)}%</td><td class="num">${Math.round(B.last / 0.15)}%</td></tr>
+    <tr><td><b>slots right at the end</b></td><td></td><td class="num">${A.right}/3</td><td class="num">${B.right}/3</td></tr>
+    <tr><td><b>SFT rows produced</b></td><td></td><td class="num">${A.sft}</td><td class="num">${B.sft}</td></tr>
+    <tr><td><b>first true entry discredited</b></td><td></td><td class="num">${fb(A)}</td><td class="num">${fb(B)}</td></tr></tbody></table>
+    <p class="note">Under uniform blame, a failure also punishes the correct alternative the agent read but did not follow, so the right rule
+    can be discredited before it is ever tried. The causal split needs the trace to say which entry drove the action.</p>`;
+  $("compare").style.display = "block"; $("compare").scrollIntoView({ behavior: "smooth" });
+};
+$("btnCloseCmp").onclick = () => $("compare").style.display = "none";
+
+reset();
+</script>
+</body>
+</html>

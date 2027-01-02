@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tenure · a toy long-horizon renewal agent</title>
+<style>
+:root{--bg:#f4f1ea;--panel:#fffdf8;--ink:#1f1d1a;--muted:#6b665c;--line:#e3ddd0;--acc:#b4461b;--ok:#2f7d4f;--warn:#a86a12;--bad:#b42318;--info:#2c5d8f;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:18px 24px 8px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+h1{font-size:21px;margin:0;letter-spacing:-.01em}
+h1 small{display:block;font-weight:400;color:var(--muted);font-size:13px;margin-top:4px;max-width:720px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:inherit;border:1px solid var(--ink);background:var(--panel);color:var(--ink);padding:6px 12px;border-radius:6px;cursor:pointer}
+button:hover{background:#efe9dc}
+button.primary{background:var(--ink);color:var(--panel)}
+button.primary:hover{background:#3a3631}
+button:disabled{opacity:.35;cursor:default}
+button.sm{padding:2px 9px;font-size:12px}
+button.ok{border-color:var(--ok);color:var(--ok)}
+button.no{border-color:var(--bad);color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:6px 24px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.stat em{font-style:normal;font-size:12px;color:var(--muted)}
+.track{margin:14px 24px 0;height:40px;position:relative}
+.track .line{position:absolute;left:0;right:0;top:14px;height:4px;background:var(--line);border-radius:2px}
+.track .done{position:absolute;left:0;top:14px;height:4px;background:var(--ink);border-radius:2px;transition:width .25s}
+.track .mk{position:absolute;top:8px;width:2px;height:16px;background:var(--muted)}
+.track .mk.renewed{background:var(--ok)}.track .mk.churned{background:var(--bad)}
+.track .mk span{position:absolute;top:18px;left:-30px;width:62px;text-align:center;font-size:10px;color:var(--muted);white-space:nowrap}
+.track .now{position:absolute;top:4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--acc);border:2px solid var(--panel);transition:left .25s}
+main{display:grid;grid-template-columns:290px minmax(0,1fr) 350px;gap:14px;padding:14px 24px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.panel+.panel{margin-top:14px}
+.panel h2{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 10px;display:flex;justify-content:space-between}
+.acct{border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px;cursor:pointer}
+.acct:hover{border-color:var(--muted)}
+.acct.sel{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--acc)}
+.acct .row{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.acct .sub{font-size:12px;color:var(--muted);margin:2px 0 6px}
+.chip{font-size:10.5px;padding:1px 7px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.c-ok{color:var(--ok)}.c-bad{color:var(--bad)}.c-warn{color:var(--warn)}.c-info{color:var(--info)}.c-mut{color:var(--muted)}
+.bar{position:relative;height:6px;background:#ece6d9;border-radius:3px}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;transition:width .25s}
+.bar em{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--ink);opacity:.5}
+.legend{font-size:11px;color:var(--muted)}
+#log{font-family:var(--mono);font-size:12.2px;max-height:640px;overflow:auto}
+.ev{padding:6px 8px 6px 10px;border-left:3px solid var(--line);margin-bottom:4px;background:#fbf9f3;border-radius:0 5px 5px 0}
+.ev .d{color:var(--muted);margin-right:6px}
+.ev .w{font-weight:600}
+.ev .s{color:var(--muted);font-size:11.5px;margin-top:1px}
+.k-signal{border-color:var(--info)}.k-auto,.k-ok{border-color:var(--ok)}.k-approve{border-color:var(--warn)}
+.k-block{border-color:var(--bad)}.k-stale{border-color:var(--acc);background:#fbefe8}.k-deny{border-color:var(--muted)}
+.k-renew{border-color:var(--ink);background:#f1ede2}.k-outcome{border-color:#c9c1ae}
+.empty{color:var(--muted);font-size:13px;font-style:italic}
+.pol{display:grid;grid-template-columns:1fr auto;gap:7px 10px;align-items:center;font-size:13px}
+.pol input[type=range]{width:110px}
+.pol output{font-family:var(--mono);font-size:12px;min-width:46px;display:inline-block;text-align:right}
+.note{font-size:11.5px;color:var(--muted);margin-top:8px}
+.q{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:#fdf7ea}
+.q .t{font-weight:600;font-size:13px}
+.q .r{font-size:11.5px;color:var(--muted);margin:2px 0 6px}
+.q .age{font-size:11.5px}
+.q .btns{display:flex;gap:6px;margin-top:6px}
+.mem{font-size:12.5px;max-height:260px;overflow:auto}
+.mem div{padding:3px 0;border-bottom:1px dashed var(--line)}
+.mem b{font-family:var(--mono);font-weight:500;color:var(--muted);font-size:11px;margin-right:6px}
+.kv{font-size:12px;color:var(--muted);margin-bottom:8px}
+.kv b{color:var(--ink);font-weight:600}
+footer{padding:16px 24px 26px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);margin:8px 24px 0}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-radius:3px;padding:0 4px;background:var(--panel)}
+@media(max-width:1100px){main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tenure <span style="font-weight:400;color:var(--muted)">/ toy renewal operator</span>
+    <small>Five synthetic accounts renew over a 90-day horizon. The agent watches signals, keeps per-account memory, and proposes actions.
+      Every action goes through your permission rules twice: when it is proposed, and again when it actually runs.</small></h1>
+  <div class="controls">
+    <button id="step">+1 day</button>
+    <button id="run" class="primary">Run</button>
+    <button id="next">Run to next decision</button>
+    <button id="reset">Reset</button>
+    <span class="legend"><kbd>space</kbd> step</span>
+  </div>
+</header>
+<section class="stats" id="stats"></section>
+<div class="track" id="track"></div>
+<main>
+  <div>
+    <div class="panel"><h2>Accounts <span class="legend">bar = health, tick = renew line (50)</span></h2><div id="accts"></div></div>
+  </div>
+  <div class="panel"><h2>Agent timeline <span class="legend" id="logcount"></span></h2><div id="log"></div></div>
+  <div>
+    <div class="panel"><h2>Waiting on you <span id="qcount"></span></h2><div id="queue"></div></div>
+    <div class="panel"><h2>Permission rules</h2><div class="pol" id="policy"></div>
+      <div class="note">Rules are read live. Changing one also changes what happens to approvals already in the queue.</div></div>
+    <div class="panel"><h2 id="memh">Memory</h2><div id="mem"></div></div>
+  </div>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Sterling. Not affiliated with Sterling. All accounts, people and numbers are synthetic; the "backend" is a deterministic simulation in this page.</footer>
+<script>
+const HORIZON = 90;
+const ACCTS = [
+  {id:'kes', name:'Kestrel Clinics',   arr:30000, renew:21, health:58, champ:'Marco Ruiz',   events:[[3,'usage_drop'],[9,'ticket']]},
+  {id:'nor', name:'Northwind Freight', arr:48000, renew:34, health:72, champ:'Dana Okafor',  events:[[6,'champion_left'],[18,'ticket']]},
+  {id:'blu', name:'Bluefin Analytics', arr:96000, renew:58, health:64, champ:'Priya Raman',  events:[[12,'usage_drop'],[25,'feature_ask'],[40,'usage_drop']]},
+  {id:'orc', name:'Orchard Goods',     arr:42000, renew:70, health:55, champ:'Lena Fischer', events:[[15,'ticket'],[30,'usage_drop'],[50,'champion_left']]},
+  {id:'jun', name:'Juniper Robotics',  arr:60000, renew:80, health:81, champ:'Sam Lee',      events:[[20,'usage_up'],[45,'usage_up']]},
+];
+const EV = {
+  usage_drop:   {d:-15, t:'Weekly active seats fell 30%'},
+  ticket:       {d:-8,  t:'Sev-2 support ticket opened'},
+  champion_left:{d:-20, t:'Champion left the company'},
+  feature_ask:  {d:-6,  t:'Procurement wants audit logs before signing'},
+  usage_up:     {d:6,   t:'New team onboarded, usage up'},
+};
+const FX = {checkin:5, support:6, exec:11, escalate:9, qbr:6};
+const P = {autoDisc:5, hardCap:15, execApproval:true, expandOver:5000, maxTouches:2, staleAfter:3};
+
+const clamp = h => Math.max(0, Math.min(100, h));
+const money = n => '$' + (Math.abs(n) >= 1000 ? (n/1000).toFixed(n % 1000 ? 1 : 0) + 'k' : n);
+const sgn = n => (n > 0 ? '+' : '') + n;
+const acct = (s, id) => s.accts.find(a => a.id === id);
+
+function fresh(){
+  return {day:0, seq:0, log:[], queue:[], fx:[], st:{auto:0, appr:0, block:0, stale:0, deny:0},
+    accts: ACCTS.map(a => ({...a, arr0:a.arr, status:'active', sigs:[], touches:[], mem:[], pending:null,
+      cool:0, cap:null, execUntil:0, noExp:false, expDone:false, qbr:false, disc:false}))};
+}
+function remember(s, a, t){ a.mem.unshift({day:s.day, t}); }
+function log(s, kind, a, t, sub){ s.log.unshift({day:s.day, kind, who:a ? a.name : '', t, sub}); if (s.log.length > 400) s.log.pop(); }
+
+function label(a, p){
+  switch(p.kind){
+    case 'checkin':  return `Send usage check-in to ${a.champ}`;
+    case 'support':  return `Follow up on the open ticket with ${a.champ}`;
+    case 'exec':     return `Ask the exec sponsor to name a new owner`;
+    case 'escalate': return `File deal-blocking request with product, tied to renewal`;
+    case 'qbr':      return `Book renewal review with ${a.champ}`;
+    case 'discount': return `Offer ${p.pct}% renewal discount (-${money(Math.round(a.arr*p.pct/100))} ARR)`;
+    case 'expand':   return `Send expansion quote (+${money(p.amount)} ARR)`;
+  }
+}
+
+// ---------- planner: what the agent wants to do next for one account ----------
+function plan(s, a, ignoreCool){
+  const dtr = a.renew - s.day;
+  if (a.status !== 'active' || dtr < 0) return null;
+  if (!ignoreCool && s.day < a.cool) return null;
+  if (a.health >= 80 && !a.expDone && !a.noExp && dtr <= 40) return {kind:'expand', amount:Math.round(a.arr*0.15/500)*500};
+  const sig = a.sigs[0];
+  if (sig){
+    if (sig.type === 'champion_left') return s.day >= a.execUntil ? {kind:'exec', sig} : {kind:'checkin', sig};
+    if (sig.type === 'feature_ask')   return {kind:'escalate', sig};
+    if (sig.type === 'ticket')        return {kind:'support', sig};
+    if (sig.type === 'usage_drop')    return (a.health < 55 && dtr <= 30 && !a.disc) ? discount(a, sig) : {kind:'checkin', sig};
+  }
+  if (a.health < 60 && dtr <= 21 && !a.disc){ const p = discount(a, null); if (p.kind === 'discount') return p; return null; }
+  if (dtr <= 16 && dtr >= 8 && !a.qbr) return {kind:'qbr'};
+  return null;
+}
+function discount(a, sig){
+  let pct = a.health < 45 ? 20 : a.health < 52 ? 15 : 10;
+  if (a.cap !== null) pct = Math.min(pct, a.cap);
+  return pct > 0 ? {kind:'discount', pct, sig} : {kind:'checkin', sig};
+}
+
+// ---------- permission check: strictest rule wins ----------
+function evaluate(s, a, p){
+  const R = []; let lvl = 0;
+  const hit = (l, r) => { lvl = Math.max(lvl, l); R.push(r); };
+  if (p.kind !== 'escalate'){
+    const n = a.touches.filter(t => s.day - t < 7).length;
+    if (n >= P.maxTouches) hit(2, `rate limit: ${n} customer touches in 7d (max ${P.maxTouches})`);
+  }
+  if (p.kind === 'discount'){
+    if (p.pct > P.hardCap) hit(2, `${p.pct}% is over the hard cap of ${P.hardCap}%`);
+    else if (p.pct > P.autoDisc) hit(1, `${p.pct}% is over the auto limit of ${P.autoDisc}%`);
+  }
+  if (p.kind === 'exec' && P.execApproval) hit(1, 'exec contact needs sign-off');
+  if (p.kind === 'expand' && p.amount > P.expandOver) hit(1, `quote over ${money(P.expandOver)} needs sign-off`);
+  if (!R.length) R.push('no rule triggered');
+  return {verdict:['allow','approve','block'][lvl], reasons:R};
+}
+
+function route(s, a, p){
+  const v = evaluate(s, a, p);
+  if (v.verdict === 'allow') return execute(s, a, p, 'auto', v.reasons);
+  if (v.verdict === 'approve'){
+    const q = {id:++s.seq, aid:a.id, p, day:s.day, snap:a.health, reasons:v.reasons};
+    s.queue.push(q); a.pending = q.id;
+    return log(s, 'approve', a, `Needs approval: ${label(a, p)}`, v.reasons.join(' · '));
+  }
+  s.st.block++; a.cool = s.day + 2;
+  log(s, 'block', a, `Blocked: ${label(a, p)}`, v.reasons.join(' · ') + ' · deferred');
+  if (p.kind === 'discount' && p.pct > P.hardCap){
+    a.cap = P.hardCap;
+    remember(s, a, `Guardrail blocked a ${p.pct}% discount. Future offers here capped at ${P.hardCap}%.`);
+  } else remember(s, a, `Blocked (${v.reasons[0]}). Will retry later.`);
+}
+
+function execute(s, a, p, how, reasons){
+  const lbl = label(a, p);
+  if (p.kind !== 'escalate') a.touches.push(s.day);
+  if (p.sig) a.sigs = a.sigs.filter(x => x !== p.sig);
+  a.cool = s.day + 2;
+  if (p.kind === 'discount'){
+    a.arr -= Math.round(a.arr*p.pct/100); a.disc = true;
+    s.fx.push({day:s.day+2, id:a.id, kind:p.kind, delta:Math.round(p.pct*0.9), from:s.day});
+  } else if (p.kind === 'expand'){
+    a.expDone = true; s.fx.push({day:s.day+3, id:a.id, kind:'expand', amount:p.amount, from:s.day});
+  } else {
+    if (p.kind === 'qbr') a.qbr = true;
+    s.fx.push({day:s.day+2, id:a.id, kind:p.kind, delta:FX[p.kind], from:s.day});
+  }
+  s.st[how === 'auto' ? 'auto' : 'appr']++;
+  remember(s, a, (how === 'auto' ? 'Did: ' : 'Did (you approved): ') + lbl);
+  log(s, how === 'auto' ? 'auto' : 'ok', a, (how === 'auto' ? 'Auto-executed: ' : 'Executed after approval: ') + lbl, reasons.join(' · '));
+}
+
+// ---------- one simulated day ----------
+function tick(s, agent){
+  if (s.day >= HORIZON) return;
+  const d = ++s.day;
+  for (const a of s.accts){
+    if (a.status !== 'active') continue;
+    for (const [ed, type] of a.events) if (ed === d){
+      const e = EV[type];
+      a.health = clamp(a.health + e.d);
+      if (type === 'champion_left'){ remember(s, a, `${a.champ} (champion) left. No sponsor now.`); a.champ = 'the new sponsor'; }
+      else remember(s, a, `${e.t} (health ${sgn(e.d)})`);
+      if (type !== 'usage_up') a.sigs.push({type, day:d});
+      log(s, 'signal', a, e.t, `health ${sgn(e.d)} → ${Math.round(a.health)}`);
+    }
+    if (a.health < 65) a.health = clamp(a.health - 0.3);
+  }
+  for (const f of s.fx.filter(f => f.day === d)){
+    const a = acct(s, f.id); if (a.status !== 'active') continue;
+    if (f.kind === 'expand'){
+      if (a.health >= 75){ a.arr += f.amount; remember(s, a, `Expansion from day ${f.from} accepted (+${money(f.amount)})`); log(s, 'outcome', a, `Expansion accepted: +${money(f.amount)} ARR`); }
+      else { remember(s, a, `Expansion from day ${f.from} declined. Health too low when it landed.`); log(s, 'outcome', a, 'Expansion quote declined'); }
+    } else {
+      a.health = clamp(a.health + f.delta);
+      remember(s, a, `Result of day-${f.from} ${f.kind}: health ${sgn(f.delta)}`);
+      log(s, 'outcome', a, `Outcome observed from day ${f.from} ${f.kind}`, `health ${sgn(f.delta)} → ${Math.round(a.health)}`);
+    }
+  }
+  s.fx = s.fx.filter(f => f.day !== d);
+  for (const a of s.accts) if (a.status === 'active' && a.renew === d){
+    a.status = a.health >= 50 ? 'renewed' : 'churned';
+    remember(s, a, a.status === 'renewed' ? `Renewed at ${money(a.arr)}` : `Churned. Lost ${money(a.arr)}.`);
+    log(s, 'renew', a, a.status === 'renewed' ? `Renewed at ${money(a.arr)} ARR` : `Churned: ${money(a.arr)} ARR lost`, `final health ${Math.round(a.health)} (needs 50)`);
+  }
+  if (agent) for (const a of s.accts) if (a.status === 'active' && !a.pending){ const p = plan(s, a); if (p) route(s, a, p); }
+  if (agent && d === HORIZON) log(s, 'renew', null, 'Horizon complete', `retained ${money(retained(s))} of ${money(startARR)} · do-nothing baseline ${money(BASE)}`);
+}
+
+// ---------- human decisions ----------
+function approve(id){
+  const s = S, q = s.queue.find(x => x.id === id); if (!q) return;
+  s.queue = s.queue.filter(x => x !== q);
+  const a = acct(s, q.aid); a.pending = null;
+  const age = s.day - q.day, drift = Math.round(a.health - q.snap), extra = [`approved by you on day ${s.day}`];
+  if (a.status !== 'active'){
+    s.st.stale++;
+    log(s, 'stale', a, `Stale approval dropped: ${label(a, q.p)}`, `account already ${a.status} on day ${a.renew}`);
+    return render();
+  }
+  if (age > P.staleAfter || Math.abs(drift) >= 8){
+    const f = plan(s, a, true);
+    const same = f && f.kind === q.p.kind && f.pct === q.p.pct && f.amount === q.p.amount;
+    if (!same){
+      s.st.stale++;
+      log(s, 'stale', a, `Stale approval caught: ${label(a, q.p)}`,
+        `proposed day ${q.day} at health ${Math.round(q.snap)}, now ${Math.round(a.health)} after ${age}d · re-planned: ${f ? label(a, f) : 'no action needed'}`);
+      remember(s, a, `Approval for "${label(a, q.p)}" went stale after ${age}d. Re-planned.`);
+      if (f) route(s, a, f);
+      return render();
+    }
+    extra.push(`re-checked after ${age}d (health ${sgn(drift)}): still the right move`);
+  }
+  const v = evaluate(s, a, q.p);
+  if (v.verdict === 'block'){
+    s.st.block++; a.cool = s.day + 2;
+    log(s, 'block', a, `Approved but blocked at run time: ${label(a, q.p)}`, v.reasons.join(' · '));
+    remember(s, a, `Your approval was overridden at run time (${v.reasons[0]}).`);
+    return render();
+  }
+  execute(s, a, q.p, 'appr', extra);
+  render();
+}
+function deny(id){
+  const s = S, q = s.queue.find(x => x.id === id); if (!q) return;
+  s.queue = s.queue.filter(x => x !== q);
+  const a = acct(s, q.aid), p = q.p; a.pending = null; a.cool = s.day + 3; s.st.deny++;
+  if (p.kind === 'discount'){ a.cap = p.pct - 5; remember(s, a, `You denied ${p.pct}% off. Discount cap here is now ${a.cap}%.`); }
+  else if (p.kind === 'exec'){ a.execUntil = s.day + 14; remember(s, a, 'You denied exec outreach. Champion-level touches only for 14 days.'); }
+  else if (p.kind === 'expand'){ a.noExp = true; remember(s, a, 'You denied the expansion quote. No upsell before renewal.'); }
+  else { if (p.sig) a.sigs = a.sigs.filter(x => x !== p.sig); remember(s, a, `You denied: ${label(a, p)}`); }
+  log(s, 'deny', a, `Denied by you: ${label(a, p)}`, 'lesson written to account memory');
+  render();
+}
+
+// ---------- metrics ----------
+const startARR = ACCTS.reduce((t, a) => t + a.arr, 0);
+function retained(s){ return s.accts.reduce((t, a) => t + (a.status === 'renewed' || (a.status === 'active' && a.health >= 50) ? a.arr : 0), 0); }
+// do-nothing baseline: same events, no agent; projected retained ARR on each day
+const BASE_DAYS = (() => { const b = fresh(), out = [retained(b)]; for (let i = 0; i < HORIZON; i++){ tick(b, false); out.push(retained(b)); } return out; })();
+const BASE = BASE_DAYS[HORIZON];
+
+// ---------- UI ----------
+let S = fresh(), sel = 'kes', timer = null;
+const $ = id => document.getElementById(id);
+
+function render(){
+  const s = S, r = retained(s), gap = r - BASE_DAYS[s.day];
+  $('stats').innerHTML = [
+    ['Day', `${s.day}<em> / ${HORIZON}</em>`],
+    ['Projected retained ARR', `${money(r)}<em> of ${money(startARR)}</em>`],
+    ['vs no agent, same day', `<span class="${gap >= 0 ? 'c-ok' : 'c-bad'}">${gap < 0 ? '-' : '+'}${money(Math.abs(gap))}</span><em> (ends at ${money(BASE)})</em>`],
+    ['Auto-executed', s.st.auto],
+    ['Your calls', `${s.st.appr}<em> approved · ${s.st.deny} denied</em>`],
+    ['Guardrail catches', `${s.st.block}<em> blocked · ${s.st.stale} stale</em>`],
+  ].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+
+  $('track').innerHTML = `<div class="line"></div><div class="done" style="width:${s.day/HORIZON*100}%"></div>` +
+    s.accts.map(a => `<div class="mk ${a.status}" style="left:${a.renew/HORIZON*100}%"><span>${a.name.split(' ')[0]} d${a.renew}</span></div>`).join('') +
+    `<div class="now" style="left:${s.day/HORIZON*100}%"></div>`;
+
+  $('accts').innerHTML = s.accts.map(a => {
+    const h = Math.round(a.health), dtr = a.renew - s.day;
+    const [cls, txt] = a.status === 'renewed' ? ['c-ok', 'renewed'] : a.status === 'churned' ? ['c-bad', 'churned']
+      : a.pending ? ['c-warn', 'waiting on you'] : h < 50 ? ['c-bad', 'at risk'] : h < 65 ? ['c-warn', 'watch'] : ['c-ok', 'healthy'];
+    const col = h < 50 ? 'var(--bad)' : h < 65 ? 'var(--warn)' : 'var(--ok)';
+    const arr = a.arr !== a.arr0 ? `${money(a.arr)} <s style="opacity:.5">${money(a.arr0)}</s>` : money(a.arr);
+    return `<div class="acct ${a.id === sel ? 'sel' : ''}" data-sel="${a.id}">
+      <div class="row"><b>${a.name}</b><span class="chip ${cls}">${txt}</span></div>
+      <div class="sub">${arr} ARR · renews day ${a.renew}${a.status === 'active' ? ` (in ${dtr}d)` : ''} · health ${h}</div>
+      <div class="bar"><i style="width:${h}%;background:${col}"></i><em></em></div></div>`;
+  }).join('');
+
+  $('logcount').textContent = s.log.length ? `${s.log.length} events, newest first` : '';
+  $('log').innerHTML = s.log.length ? s.log.map(e => `<div class="ev k-${e.kind}"><span class="d">d${String(e.day).padStart(2, '0')}</span>` +
+    (e.who ? `<span class="w">${e.who}</span> · ` : '') + `${e.t}${e.sub ? `<div class="s">${e.sub}</div>` : ''}</div>`).join('')
+    : '<div class="empty">Press "+1 day" or "Run". The agent acts on its own when your rules allow it, and stops to ask when they do not.</div>';
+
+  $('qcount').innerHTML = s.queue.length ? `<span class="chip c-warn">${s.queue.length} pending</span>` : '';
+  $('queue').innerHTML = s.queue.length ? s.queue.map(q => {
+    const a = acct(s, q.aid), age = s.day - q.day, stale = age > P.staleAfter;
+    return `<div class="q"><div class="t">${label(a, q.p)}</div>
+      <div class="r">${a.name} · ${q.reasons.join(' · ')}</div>
+      <div class="age ${stale ? 'c-bad' : 'c-mut'}">proposed day ${q.day} at health ${Math.round(q.snap)} · waiting ${age}d${stale ? ' · will be re-checked before it runs' : ''}</div>
+      <div class="btns"><button class="sm ok" data-ap="${q.id}">Approve</button><button class="sm no" data-dn="${q.id}">Deny</button></div></div>`;
+  }).join('') : '<div class="empty">Nothing needs you right now.</div>';
+
+  const a = acct(s, sel);
+  $('memh').innerHTML = `Memory · ${a.name}`;
+  const open = a.sigs.map(x => `${x.type.replace('_', ' ')} (d${x.day})`).join(', ') || 'none';
+  $('mem').innerHTML = `<div class="kv">Open signals: <b>${open}</b><br>Discount cap: <b>${a.cap === null ? 'policy default' : a.cap + '%'}</b> · Touches last 7d: <b>${a.touches.filter(t => s.day - t < 7).length}</b></div>` +
+    `<div class="mem">${a.mem.length ? a.mem.map(m => `<div><b>d${String(m.day).padStart(2, '0')}</b>${m.t}</div>`).join('') : '<div class="empty">No memories yet.</div>'}</div>`;
+
+  $('step').disabled = $('next').disabled = s.day >= HORIZON;
+  $('run').textContent = timer ? 'Pause' : 'Run';
+  if (s.day >= HORIZON) stop();
+}
+
+function buildPolicy(){
+  const rows = [
+    ['autoDisc', 'Auto-approve discounts up to', 0, 20, 1, v => v + '%'],
+    ['hardCap', 'Hard cap on any discount', 5, 30, 1, v => v + '%'],
+    ['expandOver', 'Expansion quotes need sign-off over', 0, 20000, 1000, v => money(v)],
+    ['maxTouches', 'Max customer touches per 7 days', 1, 5, 1, v => v],
+    ['staleAfter', 'Re-check approvals older than', 1, 10, 1, v => v + 'd'],
+  ];
+  $('policy').innerHTML = rows.map(([k, t, mn, mx, st, f]) =>
+    `<label for="p-${k}">${t}</label><span><input type="range" id="p-${k}" min="${mn}" max="${mx}" step="${st}" value="${P[k]}"> <output id="o-${k}">${f(P[k])}</output></span>`).join('') +
+    `<label for="p-exec">Exec outreach needs sign-off</label><span><input type="checkbox" id="p-exec" ${P.execApproval ? 'checked' : ''}></span>`;
+  rows.forEach(([k, , , , , f]) => $('p-' + k).addEventListener('input', e => { P[k] = +e.target.value; $('o-' + k).textContent = f(P[k]); render(); }));
+  $('p-exec').addEventListener('change', e => { P.execApproval = e.target.checked; render(); });
+}
+
+function step(){ tick(S, true); render(); }
+function stop(){ if (timer){ clearInterval(timer); timer = null; $('run').textContent = 'Run'; } }
+$('step').onclick = () => { stop(); step(); };
+$('run').onclick = () => { if (timer) return stop(); timer = setInterval(() => { if (S.day >= HORIZON) return stop(); step(); }, 320); render(); };
+$('next').onclick = () => { stop(); const n = S.queue.length; do tick(S, true); while (S.day < HORIZON && S.queue.length <= n); render(); };
+$('reset').onclick = () => { stop(); S = fresh(); render(); };
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-sel],[data-ap],[data-dn]'); if (!t) return;
+  if (t.dataset.sel){ sel = t.dataset.sel; render(); }
+  else if (t.dataset.ap) approve(+t.dataset.ap);
+  else deny(+t.dataset.dn);
+});
+document.addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|BUTTON/.test(e.target.tagName)){ e.preventDefault(); stop(); step(); } });
+buildPolicy(); render();
+</script>
+</body>
+</html>
