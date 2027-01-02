@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credit Desk - a toy underwriting agent with a compounding context layer</title>
+<style>
+  :root {
+    --paper: #f6f3ec; --card: #fffdf8; --ink: #1d1f24; --muted: #6b6f78; --line: #ddd6c8;
+    --chip: #ece6d9; --good: #2f6f4f; --goodbg: #e3efe7; --warn: #a86a12; --warnbg: #f7ecd6;
+    --bad: #a83a3a; --badbg: #f5e1df; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { font: 600 20px Georgia, "Times New Roman", serif; margin: 0; letter-spacing: .2px; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .sp { flex: 1; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 6px; padding: 6px 11px; }
+  button:hover { border-color: #b9ae98; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button.primary:disabled { opacity: .5; cursor: wait; }
+  button.link { border: 0; background: none; padding: 0; color: var(--good); text-decoration: underline; font-size: 12px; }
+  .hint { margin: 12px 22px 0; padding: 9px 13px; border: 1px dashed #c8bda6; border-radius: 8px; color: #4e4a40; font-size: 13px; background: #faf7f0; }
+  main { display: grid; grid-template-columns: 250px 1fr 300px; gap: 16px; padding: 14px 22px 24px; align-items: start; }
+  @media (max-width: 1080px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .panel + .panel { margin-top: 14px; }
+  h3 { font: 600 13px/1 -apple-system, sans-serif; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 10px; }
+  .deal { padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; margin-bottom: 4px; }
+  .deal:hover { background: #f4efe4; }
+  .deal.on { border-color: var(--ink); background: #f4efe4; }
+  .deal b { display: block; font-size: 13.5px; }
+  .deal small { color: var(--muted); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--chip); color: #4e4a40; margin-left: 4px; }
+  .tag.good { background: var(--goodbg); color: var(--good); } .tag.warn { background: var(--warnbg); color: var(--warn); } .tag.bad { background: var(--badbg); color: var(--bad); }
+  .pol { display: flex; align-items: center; justify-content: space-between; margin: 7px 0; font-size: 13px; }
+  .pol input { width: 70px; font: 13px var(--mono); padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: #fff; text-align: right; }
+  .dhead { display: flex; align-items: flex-start; gap: 12px; }
+  .dhead h2 { font: 600 22px Georgia, serif; margin: 0 0 2px; }
+  .docs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .doc { font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 5px; background: #faf8f2; font-family: var(--mono); }
+  #trace { font: 12.5px/1.7 var(--mono); color: #3c3f46; margin-top: 12px; }
+  #trace div { opacity: 0; animation: in .25s forwards; }
+  #trace .ok::before { content: "\2713  "; color: var(--good); } #trace .q::before { content: "?  "; color: var(--warn); font-weight: 700; } #trace .ctx::before { content: "\21BA  "; color: var(--good); }
+  @keyframes in { to { opacity: 1; } }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .kpi .v { font: 600 22px var(--mono); }
+  .kpi .l { font-size: 12px; color: var(--muted); }
+  .kpi.pass { border-color: #b9d5c3; background: #f3f8f4; } .kpi.fail { border-color: #e2bcb7; background: #fbf2f1; }
+  .rec { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-weight: 600; }
+  .rec.good { background: var(--goodbg); color: var(--good); } .rec.warn { background: var(--warnbg); color: var(--warn); } .rec.bad { background: var(--badbg); color: var(--bad); }
+  .find { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .find.pending { border-color: #dcc08f; background: #fdf8ee; }
+  .find .src { font: 11.5px var(--mono); color: var(--muted); }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .opts select { font: inherit; font-size: 12px; padding: 4px; border-radius: 5px; border: 1px solid var(--line); background: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 5px 4px; border-bottom: 1px solid #eee8dc; }
+  td.n { text-align: right; font-family: var(--mono); white-space: nowrap; }
+  tr.tot td { font-weight: 600; border-top: 1px solid #cfc6b4; }
+  tr.adj td { color: var(--good); } tr.adj td:first-child { padding-left: 16px; }
+  .memo { font: 14.5px/1.6 Georgia, serif; white-space: pre-wrap; }
+  .memo .cite { font: 11px var(--mono); color: var(--muted); }
+  .rule { border-left: 3px solid var(--good); padding: 6px 9px; margin-bottom: 8px; background: #f7faf7; border-radius: 0 6px 6px 0; font-size: 12.5px; }
+  .rule .meta { color: var(--muted); font-size: 11.5px; }
+  .stat { display: flex; gap: 10px; margin-bottom: 12px; }
+  .stat div { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; }
+  .stat b { display: block; font: 600 20px var(--mono); }
+  .stat span { font-size: 11px; color: var(--muted); }
+  .bar { display: flex; align-items: center; gap: 6px; font-size: 11.5px; margin: 4px 0; }
+  .bar .nm { width: 86px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+  .bar .tr { flex: 1; display: flex; height: 12px; }
+  .bar .a { background: var(--warn); } .bar .c { background: var(--good); }
+  .empty { color: var(--muted); font-size: 13px; }
+  .legend { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; margin: 0 4px 0 8px; vertical-align: -1px; }
+  footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 16px 22px 26px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Credit Desk <span class="tag">toy</span></h1>
+    <div class="sub">An underwriting agent that learns your bank's judgment calls and stops asking.</div>
+  </div>
+  <div class="sp"></div>
+  <button id="reset" title="Forget all rules and decisions">Reset memory</button>
+</header>
+<div class="hint"><b>Try this:</b> run <b>Harbor Dental</b> and answer its questions (keep "remember" on). Then run <b>Blue Finch Veterinary</b>: the agent resolves the same calls from the context layer and asks you nothing. All companies and numbers are synthetic; amounts in $ thousands.</div>
+<main>
+  <aside>
+    <div class="panel"><h3>Deal queue</h3><div id="queue"></div></div>
+    <div class="panel"><h3>Credit policy</h3>
+      <div class="pol">Min DSCR <input id="p-dscr" type="number" step="0.05" value="1.25"></div>
+      <div class="pol">Max Debt / EBITDA <input id="p-lev" type="number" step="0.25" value="4.00"></div>
+      <div class="pol">Max LTV % <input id="p-ltv" type="number" step="1" value="80"></div>
+    </div>
+  </aside>
+  <section>
+    <div class="panel" id="head"></div>
+    <div id="results"></div>
+  </section>
+  <aside>
+    <div class="panel"><h3>Context layer</h3><div id="stats"></div><div id="rules"></div></div>
+    <div class="panel"><h3>Banker touches per run</h3><div id="chart"></div>
+      <div class="legend"><i style="background:var(--warn)"></i>asked banker<i style="background:var(--good)"></i>resolved from context</div>
+    </div>
+  </aside>
+</main>
+<footer>Independent demo built by Aarush Kandukoori, inspired by August. Not affiliated with August.</footer>
+
+<script>
+// ---------- Synthetic sample deals ($ thousands) ----------
+const DEALS = [
+  { id: "hd", name: "Harbor Dental Group", industry: "healthcare", sector: "multi-site dental practice", request: 2600, rate: 7.25, term: 10,
+    collateral: 3400, collDesc: "owner-occupied clinic building",
+    fin: { rev: 4200, cogs: 1350, opex: 2050, other: 160, taxes: 110, capex: 90, existingDebt: 600, existingDS: 140 },
+    docs: ["FY25_PnL.pdf", "2025_1120S.pdf", "Appraisal_Clinic.pdf", "Debt_Schedule.xlsx"],
+    items: [
+      { type: "ownercomp", amount: 520, src: "FY25_PnL.pdf p.2, 'Officer compensation'" },
+      { type: "ppp", amount: 140, src: "FY25_PnL.pdf p.3, 'Other income - grant forgiveness'" } ] },
+  { id: "rp", name: "Ridgeline Precision Machining", industry: "manufacturing", sector: "CNC contract manufacturer", request: 1500, rate: 7.75, term: 7,
+    collateral: 2100, collDesc: "machinery and equipment",
+    fin: { rev: 9800, cogs: 6900, opex: 1950, other: 20, taxes: 140, capex: 260, existingDebt: 1400, existingDS: 310 },
+    docs: ["FY25_Audited_FS.pdf", "AR_Aging_Dec25.xlsx", "Equipment_Appraisal.pdf"],
+    items: [
+      { type: "legal", amount: 210, src: "FY25_Audited_FS.pdf note 9, 'Litigation settlement'" },
+      { type: "concentration", amount: 42, src: "AR_Aging_Dec25.xlsx, top customer share of sales" } ] },
+  { id: "bf", name: "Blue Finch Veterinary Partners", industry: "healthcare", sector: "veterinary hospital group", request: 2000, rate: 7.5, term: 10,
+    collateral: 2700, collDesc: "hospital real estate",
+    fin: { rev: 3100, cogs: 1050, opex: 1520, other: 95, taxes: 70, capex: 60, existingDebt: 300, existingDS: 75 },
+    docs: ["FY25_Compiled_FS.pdf", "2025_1065.pdf", "Appraisal_Hospital.pdf"],
+    items: [
+      { type: "ownercomp", amount: 410, src: "2025_1065.pdf, 'Guaranteed payments to partners'" },
+      { type: "ppp", amount: 85, src: "FY25_Compiled_FS.pdf p.4, 'Other income - grant forgiveness'" } ] },
+  { id: "kf", name: "Kestrel Freight Co.", industry: "logistics", sector: "regional trucking fleet", request: 1200, rate: 8.0, term: 5,
+    collateral: 1650, collDesc: "titled tractors and trailers",
+    fin: { rev: 12400, cogs: 9800, opex: 1720, other: 0, taxes: 130, capex: 180, existingDebt: 900, existingDS: 240 },
+    docs: ["FY25_PnL.pdf", "Yard_Lease.pdf", "Fleet_List.xlsx", "AR_Aging_Dec25.xlsx"],
+    items: [
+      { type: "related_rent", amount: 120, src: "Yard_Lease.pdf, lessor owned by guarantor" },
+      { type: "legal", amount: 60, src: "FY25_PnL.pdf p.2, 'Legal - settlement'" },
+      { type: "concentration", amount: 35, src: "AR_Aging_Dec25.xlsx, top customer share of sales" } ] },
+  { id: "mr", name: "Maple Row Pediatrics", industry: "healthcare", sector: "pediatric clinic", request: 1500, rate: 7.25, term: 10,
+    collateral: 2000, collDesc: "medical office condo",
+    fin: { rev: 2600, cogs: 820, opex: 1390, other: 15, taxes: 60, capex: 40, existingDebt: 250, existingDS: 60 },
+    docs: ["FY25_PnL.pdf", "2025_1120S.pdf", "Office_Lease.pdf"],
+    items: [
+      { type: "ownercomp", amount: 360, src: "FY25_PnL.pdf p.2, 'Officer compensation'" },
+      { type: "related_rent", amount: 70, src: "Office_Lease.pdf, lessor owned by guarantor" } ] }
+];
+
+// ---------- Judgment calls the agent can't make alone ----------
+// Each option returns an EBITDA adjustment. "cons" is the conservative default used while a call is pending.
+const TYPES = {
+  ownercomp: { label: "Owner compensation above market", cons: "none",
+    q: a => `Owner pay is ${k(a)}. Add back the excess over a market salary?`,
+    opts: { x250: ["Add back excess over $250k", a => Math.max(0, a - 250)], x350: ["Add back excess over $350k", a => Math.max(0, a - 350)], none: ["No add-back", () => 0] } },
+  ppp: { label: "One-time grant income", cons: "exclude",
+    q: a => `Other income includes ${k(a)} of grant forgiveness. Recurring or not?`,
+    opts: { exclude: ["Exclude as non-recurring", a => -a], keep: ["Keep in cash flow", () => 0] } },
+  legal: { label: "Litigation settlement expense", cons: "none",
+    q: a => `Expenses include a ${k(a)} legal settlement. Add it back as one-time?`,
+    opts: { addback: ["Add back as one-time", a => a], none: ["Treat as recurring", () => 0] } },
+  related_rent: { label: "Above-market rent to related party", cons: "none",
+    q: a => `Rent to the guarantor's entity runs ${k(a)} above market. Normalize it?`,
+    opts: { normalize: ["Normalize to market rent", a => a], none: ["Leave as reported", () => 0] } },
+  concentration: { label: "Customer concentration", cons: "covenant",
+    q: a => `Top customer is ${a}% of sales. Add a condition or accept?`,
+    opts: { covenant: ["Add concentration covenant", () => 0], accept: ["Accept, no condition", () => 0] } }
+};
+
+// ---------- State ----------
+const S = { active: "hd", rules: [], dec: {}, ran: {}, runs: [], nextRule: 1, busy: false };
+const $ = id => document.getElementById(id);
+const k = v => (v < 0 ? "-" : "") + "$" + (Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(2) + "M" : Math.round(Math.abs(v)) + "k");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const policy = () => ({ dscr: +$("p-dscr").value || 1.25, lev: +$("p-lev").value || 4, ltv: (+$("p-ltv").value || 80) / 100 });
+const deal = id => DEALS.find(d => d.id === id);
+const annualDS = (p, rate, yrs) => { const r = rate / 1200, n = yrs * 12; return 12 * p * r / (1 - Math.pow(1 + r, -n)); };
+const principalFor = (ds, rate, yrs) => { const r = rate / 1200, n = yrs * 12; return ds / 12 * (1 - Math.pow(1 + r, -n)) / r; };
+const findRule = (d, item) => S.rules.find(r => r.type === item.type && r.scope === "industry" && r.industry === d.industry)
+  || S.rules.find(r => r.type === item.type && r.scope === "all");
+
+// ---------- Underwriting math ----------
+function underwrite(d) {
+  const f = d.fin, P = policy(), decs = S.dec[d.id] || [];
+  const ebitda = f.rev - f.cogs - f.opex + f.other;
+  const adjs = [], conditions = [];
+  let pending = 0;
+  d.items.forEach((it, i) => {
+    const T = TYPES[it.type], dc = decs[i];
+    const key = dc ? dc.opt : T.cons;
+    if (!dc) pending++;
+    const amt = T.opts[key][1](it.amount);
+    if (amt) adjs.push({ label: T.opts[key][0] + " (" + T.label.toLowerCase() + ")", amt, src: it.src });
+    if (it.type === "concentration" && key === "covenant") conditions.push(`quarterly customer-concentration test, top customer under ${Math.max(25, it.amount - 5)}% of sales`);
+  });
+  const adj = ebitda + adjs.reduce((s, a) => s + a.amt, 0);
+  const cfads = adj - f.taxes - f.capex;
+  const newDS = annualDS(d.request, d.rate, d.term), totDS = f.existingDS + newDS;
+  const dscr = cfads / totDS, lev = (f.existingDebt + d.request) / adj, ltv = d.request / d.collateral;
+  const maxByDscr = Math.max(0, principalFor(cfads / P.dscr - f.existingDS, d.rate, d.term));
+  const maxLoan = Math.min(maxByDscr, Math.max(0, P.lev * adj - f.existingDebt), P.ltv * d.collateral);
+  const tests = [
+    { n: "DSCR", v: dscr.toFixed(2) + "x", pass: dscr >= P.dscr, lim: "min " + P.dscr.toFixed(2) + "x" },
+    { n: "Debt / EBITDA", v: lev.toFixed(2) + "x", pass: lev <= P.lev, lim: "max " + P.lev.toFixed(2) + "x" },
+    { n: "LTV", v: (ltv * 100).toFixed(0) + "%", pass: ltv <= P.ltv, lim: "max " + (P.ltv * 100).toFixed(0) + "%" } ];
+  const allPass = tests.every(t => t.pass);
+  const rec = pending ? ["warn", `Awaiting banker input on ${pending} item${pending > 1 ? "s" : ""}. Figures use conservative treatment until then.`]
+    : allPass ? ["good", "Recommend approval as structured."]
+    : ["bad", `Fails policy as requested. Supportable at policy: about ${k(Math.floor(maxLoan / 25) * 25)}.`];
+  return { ebitda, adjs, adj, cfads, newDS, totDS, tests, pending, rec, conditions, maxLoan, allPass };
+}
+
+// ---------- Agent run: resolve what context can, ask about the rest ----------
+function runAgent() {
+  if (S.busy) return;
+  const d = deal(S.active);
+  const rerun = !!S.ran[d.id];
+  S.busy = true; S.dec[d.id] = [];
+  let asked = 0, auto = 0;
+  const lines = [["ok", `Read ${d.docs.length} documents: ${d.docs.join(", ")}`],
+                 ["ok", `Spread FY2025 income statement: revenue ${k(d.fin.rev)}, reported EBITDA ${k(d.fin.rev - d.fin.cogs - d.fin.opex + d.fin.other)}`],
+                 ["ok", `Detected ${d.items.length} judgment call${d.items.length > 1 ? "s" : ""} in the statements`]];
+  d.items.forEach((it, i) => {
+    const r = findRule(d, it);
+    if (r) { S.dec[d.id][i] = { opt: r.opt, src: "ctx", rule: r.id }; if (!rerun) r.uses++; auto++;
+      lines.push(["ctx", `${TYPES[it.type].label}: applied rule R${r.id} (taught on ${r.taught})`]); }
+    else { asked++; lines.push(["q", `${TYPES[it.type].label}: no precedent in context, asking banker`]); }
+  });
+  lines.push(["ok", `Sized proposed debt service: ${k(d.request)} at ${d.rate}% over ${d.term}y = ${k(annualDS(d.request, d.rate, d.term))}/yr`]);
+  lines.push(["ok", "Ran 3 policy tests and drafted credit memo"]);
+  if (!rerun) S.runs.push({ name: d.name, asked, auto }); // re-runs don't inflate the stats
+  $("run").disabled = true;
+  const tr = $("trace"); tr.innerHTML = ""; $("results").innerHTML = "";
+  lines.forEach((l, i) => setTimeout(() => {
+    const el = document.createElement("div"); el.className = l[0]; el.textContent = l[1]; tr.appendChild(el);
+    if (i === lines.length - 1) { S.busy = false; S.ran[d.id] = true; $("run").disabled = false; $("run").textContent = "Re-run agent"; renderResults(); renderSide(); renderQueue(); }
+  }, 180 * (i + 1)));
+}
+
+function decide(i) {
+  const d = deal(S.active), it = d.items[i];
+  const opt = $("o" + i).value, scope = $("s" + i).value;
+  let rule = null;
+  if (scope !== "once") {
+    rule = { id: S.nextRule++, type: it.type, opt, scope, industry: d.industry, taught: d.name, uses: 0 };
+    S.rules = S.rules.filter(r => !(r.type === it.type && r.scope === scope && (scope === "all" || r.industry === d.industry)));
+    S.rules.push(rule);
+  }
+  S.dec[d.id][i] = { opt, src: "banker", rule: rule && rule.id };
+  rerender();
+}
+// Re-render results but keep choices the banker has set on other still-pending calls
+function rerender() {
+  const keep = {};
+  document.querySelectorAll(".opts select").forEach(s => keep[s.id] = s.value);
+  renderResults(); renderSide(); renderQueue();
+  Object.entries(keep).forEach(([id, v]) => { const s = $(id); if (s) s.value = v; });
+}
+function reopen(i) { S.dec[S.active][i] = undefined; rerender(); }
+function forget(id) {
+  S.rules = S.rules.filter(r => r.id !== id);
+  Object.values(S.dec).forEach(arr => arr.forEach(dc => { if (dc && dc.rule === id) { dc.rule = null; dc.gone = true; } }));
+  if (S.ran[S.active]) rerender(); else renderSide();
+}
+
+// ---------- Rendering ----------
+function renderQueue() {
+  $("queue").innerHTML = DEALS.map(d => {
+    let tag = "";
+    if (S.ran[d.id]) { const u = underwrite(d); tag = u.pending ? '<span class="tag warn">needs input</span>' : u.allPass ? '<span class="tag good">approve</span>' : '<span class="tag bad">restructure</span>'; }
+    return `<div class="deal ${d.id === S.active ? "on" : ""}" data-id="${d.id}"><b>${esc(d.name)}</b><small>${k(d.request)} · ${d.industry}</small>${tag}</div>`;
+  }).join("");
+}
+
+function renderHead() {
+  const d = deal(S.active);
+  $("head").innerHTML = `<div class="dhead"><div style="flex:1"><h2>${esc(d.name)}</h2>
+    <div class="sub" style="color:var(--muted)">${esc(d.sector)} · requests ${k(d.request)} term loan, ${d.term}y at ${d.rate}%, secured by ${esc(d.collDesc)} (${k(d.collateral)})</div></div>
+    <button class="primary" id="run">${S.ran[d.id] ? "Re-run agent" : "Run agent"}</button></div>
+    <div class="docs">${d.docs.map(x => `<span class="doc">${esc(x)}</span>`).join("")}</div><div id="trace"></div>`;
+  $("run").onclick = runAgent;
+}
+
+function renderResults() {
+  const d = deal(S.active), box = $("results");
+  if (!S.ran[d.id]) { box.innerHTML = `<div class="panel empty">Run the agent to spread this deal, apply what the context layer already knows, and draft a memo.</div>`; return; }
+  const u = underwrite(d), P = policy(), decs = S.dec[d.id];
+  const kpis = `<div class="kpis"><div class="kpi"><div class="l">Adjusted EBITDA</div><div class="v">${k(u.adj)}</div><div class="l">reported ${k(u.ebitda)}</div></div>` +
+    u.tests.map(t => `<div class="kpi ${t.pass ? "pass" : "fail"}"><div class="l">${t.n}</div><div class="v">${t.v}</div><div class="l">${t.pass ? "pass" : "fail"} · ${t.lim}</div></div>`).join("") + `</div>
+    <div class="rec ${u.rec[0]}">${u.rec[1]}</div>`;
+  const finds = d.items.map((it, i) => {
+    const T = TYPES[it.type], dc = decs[i];
+    if (dc) {
+      const how = dc.src === "ctx" ? `<span class="tag good">from context ${dc.gone ? "(rule since forgotten)" : "R" + dc.rule}</span>`
+        : `<span class="tag">banker${dc.rule ? ", saved as R" + dc.rule : dc.gone ? ", rule since forgotten" : ", this deal only"}</span>`;
+      return `<div class="find"><b>${T.label}</b> ${how}<div>${T.opts[dc.opt][0]}. <button class="link" data-reopen="${i}">change</button></div><div class="src">${esc(it.src)}</div></div>`;
+    }
+    const opts = Object.entries(T.opts).map(([key, o]) => `<option value="${key}">${o[0]}</option>`).join("");
+    return `<div class="find pending"><b>${T.label}</b> <span class="tag warn">needs banker</span><div>${T.q(it.amount)}</div><div class="src">${esc(it.src)}</div>
+      <div class="opts"><select id="o${i}">${opts}</select><select id="s${i}"><option value="industry">Remember for ${d.industry} deals</option><option value="all">Remember for all deals</option><option value="once">This deal only</option></select>
+      <button class="primary" data-decide="${i}">Decide</button></div></div>`;
+  }).join("");
+  const f = d.fin, row = (l, v, c = "") => `<tr class="${c}"><td>${l}</td><td class="n">${k(v)}</td></tr>`;
+  const spread = `<table>${row("Revenue", f.rev)}${row("Cost of goods sold", -f.cogs)}${row("Operating expenses", -f.opex)}${row("Other income", f.other)}
+    ${row("Reported EBITDA", u.ebitda, "tot")}${u.adjs.map(a => row(a.label, a.amt, "adj")).join("")}${row("Adjusted EBITDA", u.adj, "tot")}
+    ${row("Cash taxes", -f.taxes)}${row("Maintenance capex", -f.capex)}${row("Cash flow available for debt service", u.cfads, "tot")}
+    ${row("Existing debt service", f.existingDS)}${row("Proposed debt service", u.newDS)}${row("Total debt service", u.totDS, "tot")}</table>`;
+  const adjTxt = u.adjs.length ? u.adjs.map(a => `${a.label.toLowerCase()} of ${k(Math.abs(a.amt))} <span class="cite">[${esc(a.src)}]</span>`).join("; ") : "no adjustments";
+  const t = u.tests;
+  const memo = `<b>${u.pending ? "DRAFT, pending banker input" : u.allPass ? "Recommendation: approve" : "Recommendation: restructure"}</b>
+${esc(d.name)}, a ${esc(d.sector)}, requests a ${k(d.request)} term loan over ${d.term} years at ${d.rate}%, secured by ${esc(d.collDesc)} appraised at ${k(d.collateral)} (LTV ${t[2].v}).
+
+FY2025 reported EBITDA of ${k(u.ebitda)} normalizes to ${k(u.adj)} after ${adjTxt}. Cash flow available for debt service of ${k(u.cfads)} covers pro forma debt service of ${k(u.totDS)} at ${t[0].v} against a ${P.dscr.toFixed(2)}x minimum. Total leverage is ${t[1].v} against a ${P.lev.toFixed(2)}x maximum.
+${u.conditions.length ? "\nConditions: " + u.conditions.join("; ") + "." : ""}${!u.allPass ? `\nAt current policy the cash flow and collateral support a loan of about ${k(Math.floor(u.maxLoan / 25) * 25)}.` : ""}`;
+  box.innerHTML = `<div class="panel">${kpis}</div><div class="panel"><h3>Judgment calls</h3>${finds}</div>
+    <div class="panel"><h3>Cash flow spread (FY2025)</h3>${spread}</div><div class="panel"><h3>Credit memo</h3><div class="memo">${memo}</div></div>`;
+}
+
+function renderSide() {
+  const asked = S.runs.reduce((s, r) => s + r.asked, 0), auto = S.runs.reduce((s, r) => s + r.auto, 0);
+  $("stats").innerHTML = `<div class="stat"><div><b>${S.rules.length}</b><span>rules learned</span></div><div><b>${auto}</b><span>calls auto-resolved</span></div><div><b>${asked + auto ? Math.round(100 * auto / (asked + auto)) : 0}%</b><span>automation</span></div></div>`;
+  $("rules").innerHTML = S.rules.length ? S.rules.map(r => `<div class="rule"><b>R${r.id}</b> ${r.scope === "all" ? "All deals" : r.industry[0].toUpperCase() + r.industry.slice(1)} · ${TYPES[r.type].label}: <b>${TYPES[r.type].opts[r.opt][0]}</b>
+    <div class="meta">taught on ${esc(r.taught)} · applied ${r.uses}x · <button class="link" data-forget="${r.id}">forget</button></div></div>`).join("")
+    : `<div class="empty">Empty. Every decision you save here becomes precedent the agent applies to matching future deals.</div>`;
+  const max = Math.max(1, ...S.runs.map(r => r.asked + r.auto));
+  $("chart").innerHTML = S.runs.length ? S.runs.slice(-10).map((r, i) => `<div class="bar"><span class="nm">${S.runs.length > 10 ? S.runs.length - 10 + i + 1 : i + 1}. ${esc(r.name)}</span><span class="tr">
+    <span class="a" style="width:${100 * r.asked / max}%"></span><span class="c" style="width:${100 * r.auto / max}%"></span></span><span>${r.asked}/${r.auto}</span></div>`).join("")
+    : `<div class="empty">No runs yet.</div>`;
+}
+
+// ---------- Events ----------
+document.addEventListener("click", e => {
+  const t = e.target;
+  const dl = t.closest(".deal");
+  if (dl && !S.busy) { S.active = dl.dataset.id; renderQueue(); renderHead(); renderResults(); return; }
+  if (t.dataset.decide) decide(+t.dataset.decide);
+  if (t.dataset.reopen) reopen(+t.dataset.reopen);
+  if (t.dataset.forget) forget(+t.dataset.forget);
+});
+["p-dscr", "p-lev", "p-ltv"].forEach(id => $(id).addEventListener("input", () => { if (S.busy) return; renderQueue(); if (S.ran[S.active]) renderResults(); }));
+$("reset").onclick = () => { if (S.busy) return; Object.assign(S, { rules: [], dec: {}, ran: {}, runs: [], nextRule: 1 }); renderQueue(); renderHead(); renderResults(); renderSide(); };
+
+renderQueue(); renderHead(); renderResults(); renderSide();
+</script>
+</body>
+</html>

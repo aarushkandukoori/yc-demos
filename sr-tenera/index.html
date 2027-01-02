@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dryrun - a toy behavior simulator for product bets</title>
+<style>
+:root{--paper:#f5f2ea;--card:#fffdf8;--ink:#1c2621;--mute:#6b746e;--line:#e2ddd1;--acc:#cf4f1c;--gain:#2e7a4c;--loss:#b0322a;--soft:#efe9dc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
+header{padding:22px 28px 6px;max-width:1300px;margin:auto}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+h1 b{color:var(--acc)}
+h1 small{font-size:12px;font-weight:500;color:var(--mute);border:1px solid var(--line);border-radius:20px;padding:2px 8px;margin-left:8px;vertical-align:3px}
+header p{margin:6px 0 0;color:var(--mute);max-width:820px}
+main{max-width:1300px;margin:auto;padding:12px 28px 24px;display:grid;grid-template-columns:390px 1fr;gap:18px}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:18px}
+.card h2{margin:0 0 2px;font-size:12.5px;text-transform:uppercase;letter-spacing:.09em}
+.card h2 span{color:var(--acc);margin-right:6px}
+.sub{color:var(--mute);font-size:12.5px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:4px 4px;border-bottom:1px solid var(--line)}
+td{padding:4px 4px;border-bottom:1px dashed var(--line)}
+td.r,th.r{text-align:right}
+.hit{color:var(--gain);font-weight:700}.miss{color:var(--loss);font-weight:700}
+button{font:inherit;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:7px;padding:7px 12px;font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.ghost:hover{border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.score{display:flex;gap:16px;margin:10px 0}
+.score div{flex:1;background:var(--soft);border-radius:8px;padding:8px 10px}
+.score b{display:block;font-size:20px}
+.score small{color:var(--mute);font-size:11px}
+.lever{display:grid;grid-template-columns:120px 1fr 70px;align-items:center;gap:8px;margin:8px 0}
+.lever label{font-size:13px}
+.lever output{text-align:right;font-weight:600}
+.lever .ctl{grid-column:2/4;font-size:11px;color:var(--mute);margin-top:-6px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+select{font:inherit;padding:3px;border-radius:6px;border:1px solid var(--line);background:#fff}
+.toggles{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+.tog{border:1px solid var(--line);border-radius:20px;padding:5px 11px;font-size:12.5px;font-weight:500;cursor:pointer;user-select:none;background:#fff;color:var(--ink)}
+.tog.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.presets button{font-size:12px;padding:5px 9px;font-weight:500}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:700px){.kpis{grid-template-columns:1fr}}
+.kpi{background:var(--soft);border-radius:9px;padding:11px 13px}
+.kpi small{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.kpi .big{font-size:22px;font-weight:700;margin:2px 0}
+.kpi .ci{font-size:12px;color:var(--mute)}
+.verdict{border-radius:9px;padding:11px 13px;color:#fff}
+.verdict .big{font-size:20px;font-weight:700}
+.v-ship{background:var(--gain)}.v-kill{background:var(--loss)}.v-unsure{background:#8a6d1f}
+.warn{margin-top:12px;border-left:3px solid var(--acc);background:#fbeee6;padding:8px 11px;border-radius:0 7px 7px 0;font-size:12.5px;display:none}
+.unc{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--soft);margin:6px 0 3px}
+.unc i{display:block}
+.legend{font-size:11.5px;color:var(--mute)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}
+.split{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+@media(max-width:820px){.split{grid-template-columns:1fr}}
+.fun{margin:6px 0}
+.fun .lab{display:flex;justify-content:space-between;font-size:12px}
+.fun .bars{position:relative;height:18px;background:var(--soft);border-radius:4px;margin-top:2px}
+.fun .c{position:absolute;left:0;top:0;height:100%;background:repeating-linear-gradient(45deg,#c9c2b3 0 4px,#ddd7ca 4px 8px);border-radius:4px}
+.fun .v{position:absolute;left:0;top:5px;height:8px;background:var(--ink);border-radius:3px}
+canvas{display:block;max-width:100%;height:auto;border-radius:6px}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:6px 8px;border-radius:6px;display:none;max-width:260px;z-index:9}
+.trace{font-size:12.5px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.trace b.g{color:var(--gain)}.trace b.l{color:var(--loss)}
+.pos{color:var(--gain)}.neg{color:var(--loss)}
+footer{text-align:center;color:var(--mute);font-size:12.5px;padding:10px 20px 30px}
+.note{font-size:12px;color:var(--mute);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>Dryrun</b> / predict the A/B test before you run it <small>toy model, synthetic data</small></h1>
+  <p>A population of thousands of simulated visitors, fit to a log of past experiments, walks a sign-up funnel under your control and your proposed change. You get the predicted lift, how sure the model can honestly be, and which simulated users changed their minds and why.</p>
+</header>
+
+<main>
+<div>
+  <section class="card">
+    <h2><span>1</span>Calibrate on history</h2>
+    <p class="sub">Eight past A/B tests (synthetic). The model predicts each one blind; the fit step tunes one global effect scale <i>k</i> so simulated reactions match real ones.</p>
+    <table id="bt"></table>
+    <div class="score">
+      <div><small>Alignment score</small><b class="num" id="align">-</b></div>
+      <div><small>Direction right</small><b class="num" id="dir">-</b></div>
+      <div><small>Effect scale k</small><b class="num" id="kval">-</b></div>
+    </div>
+    <svg id="scatter" viewBox="0 0 354 190" style="width:100%;height:auto" role="img" aria-label="predicted versus observed lift"></svg>
+    <div class="row" style="margin-top:10px">
+      <button id="fit">Fit k to history</button>
+      <button class="ghost" id="unfit">Reset to prior (k = 1.00)</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span>2</span>Design the variant</h2>
+    <p class="sub">Control: $49/mo, 5 sign-up fields, 4 onboarding steps, 14-day trial, no SSO, no logos, monthly plan pre-selected.</p>
+    <div class="lever"><label for="price">Monthly price</label><input type="range" id="price" min="19" max="149" step="5"><output class="num" id="o-price"></output><div class="ctl" id="r-price"></div></div>
+    <div class="lever"><label for="fields">Sign-up fields</label><input type="range" id="fields" min="1" max="8" step="1"><output class="num" id="o-fields"></output><div class="ctl" id="r-fields"></div></div>
+    <div class="lever"><label for="steps">Onboarding steps</label><input type="range" id="steps" min="0" max="7" step="1"><output class="num" id="o-steps"></output><div class="ctl" id="r-steps"></div></div>
+    <div class="lever"><label for="trial">Trial length</label><select id="trial"><option value="0">none</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select><output></output><div class="ctl" id="r-trial"></div></div>
+    <div class="toggles">
+      <button class="tog" data-k="sso">SSO on sign-up</button>
+      <button class="tog" data-k="proof">Customer logos</button>
+      <button class="tog" data-k="annual">Annual plan pre-selected</button>
+    </div>
+    <div class="presets" id="presets"></div>
+    <div class="row" style="margin-top:12px;font-size:12.5px">
+      Simulated visitors
+      <select id="n"><option>1000</option><option>3000</option><option selected>10000</option></select>
+      <button class="ghost" id="reseed" title="draw a fresh simulated population">New population</button>
+      <span class="num" id="seedlab" style="color:var(--mute)"></span>
+    </div>
+  </section>
+</div>
+
+<div>
+  <section class="card">
+    <h2><span>3</span>Compare: control vs variant</h2>
+    <p class="sub">Both arms run on the <b>same</b> simulated visitors with the same random draws, so any difference comes from the change itself, not from luck of the sample.</p>
+    <div class="kpis">
+      <div class="kpi"><small>Paid conversion</small><div class="big num" id="k-conv"></div><div class="ci num" id="k-conv-ci"></div></div>
+      <div class="kpi"><small>12-month revenue / visitor</small><div class="big num" id="k-rev"></div><div class="ci num" id="k-rev-ci"></div></div>
+      <div class="verdict" id="verdict"><small style="opacity:.8;font-size:11px;text-transform:uppercase;letter-spacing:.06em">Call</small><div class="big" id="v-big"></div><div style="font-size:12px" id="v-why"></div></div>
+    </div>
+    <div style="margin-top:14px">
+      <div class="legend">Where the revenue uncertainty comes from <i style="background:#9aa59f"></i>sampling noise (shrinks with more visitors) <i style="background:var(--acc)"></i>model error from backtests (does not)</div>
+      <div class="unc" id="unc"><i id="u-s" style="background:#9aa59f"></i><i id="u-m" style="background:var(--acc)"></i></div>
+      <div class="note num" id="paired"></div>
+    </div>
+    <div class="warn" id="warn"></div>
+  </section>
+
+  <div class="split">
+    <section class="card">
+      <h2><span>4</span>Explain: funnel and segments</h2>
+      <p class="sub">Share of all visitors reaching each stage. Striped = control, dark = variant.</p>
+      <div id="funnel"></div>
+      <table id="segs" style="margin-top:14px"></table>
+    </section>
+    <section class="card">
+      <h2><span>5</span>Who changed their mind</h2>
+      <p class="sub">First 400 simulated visitors, colored by how far they got in the variant. Ring = outcome flipped vs control. Hover one.</p>
+      <canvas id="grid" width="400" height="256"></canvas>
+      <div class="legend" style="margin-top:6px"><i style="background:#e6e1d5"></i>bounced <i style="background:#b9c2bc"></i>signed up <i style="background:#7d8a83"></i>activated <i style="background:#3f4c45"></i>chose plan <i style="background:var(--acc)"></i>paid</div>
+      <div id="traces" style="margin-top:10px"></div>
+    </section>
+  </div>
+</div>
+</main>
+<div class="tip" id="tip"></div>
+<footer>Independent demo built by Aarush Kandukoori, inspired by Tenera. Not affiliated with Tenera. All visitors, segments and experiments are synthetic.</footer>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const sig = x => 1 / (1 + Math.exp(-x));
+function rng(seed){ let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function normal(r){ let u = 0; while (u === 0) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+
+// ---------- the behavior model ----------
+// Each segment: base logits for 4 funnel transitions at control, plus sensitivities to each lever.
+const STAGES = ["Visited", "Signed up", "Activated", "Chose plan", "Paid"];
+const SEGMENTS = [
+  {id:"smb", name:"Price-sensitive SMB", share:.34, base:[-1.0,0.5,-0.5,0.7], fields:-.20, sso:.05, proof:.35, steps:-.22, price:-2.2, price2:-1.0, trial:.25, trialPay:-.10, annual:-.6, value:.02, months:7.5},
+  {id:"ent", name:"Enterprise evaluator", share:.16, base:[-1.5,0.2,-0.1,1.1], fields:-.08, sso:1.2, proof:.15, steps:-.05, price:-.5, price2:-.3, trial:.05, trialPay:0, annual:.5, value:.12, months:10},
+  {id:"mob", name:"Mobile first-timer", share:.22, base:[-1.4,0.1,-0.7,0.5], fields:-.38, sso:.2, proof:.2, steps:-.35, price:-1.4, price2:-.8, trial:.2, trialPay:-.05, annual:-.4, value:0, months:6},
+  {id:"tnk", name:"Trial tinkerer", share:.18, base:[-0.7,0.8,-0.3,0.2], fields:-.12, sso:.1, proof:.05, steps:-.15, price:-1.2, price2:-.9, trial:.35, trialPay:-.3, annual:-.5, value:.05, months:5},
+  {id:"ret", name:"Returning power user", share:.10, base:[0.2,1.2,0.3,1.3], fields:-.05, sso:.3, proof:0, steps:-.08, price:-.8, price2:-.4, trial:0, trialPay:0, annual:.2, value:.08, months:10.5}
+];
+const C0 = {price:49, fields:5, steps:4, trial:14, sso:0, proof:0, annual:0};
+const INTENT = 0.7; // how strongly a visitor's latent intent shifts every step
+
+// Logit terms (relative to control) that act on funnel transition j. Returns [label, logit] pairs.
+function terms(s, c, j){
+  const lp = Math.log(c.price / C0.price), tr = Math.sqrt(c.trial) - Math.sqrt(C0.trial);
+  if (j === 0) return [["Sign-up fields", s.fields * (c.fields - C0.fields)], ["SSO on sign-up", s.sso * (c.sso - C0.sso)], ["Customer logos", s.proof * (c.proof - C0.proof)]];
+  if (j === 1) return [["Onboarding steps", s.steps * (c.steps - C0.steps)]];
+  if (j === 2) return [["Price", s.price * lp], ["Trial length", s.trial * tr]];
+  return [["Price", s.price2 * lp], ["Trial length", s.trialPay * tr], ["Annual pre-selected", s.annual * (c.annual - C0.annual)], ["Onboarding steps", s.value * (c.steps - C0.steps)]];
+}
+function value12(s, c){ return c.annual ? c.price * 10.2 : c.price * s.months; } // 12-month revenue from one payer
+
+function population(n, seed){
+  const r = rng(seed), P = new Array(n);
+  for (let i = 0; i < n; i++){
+    let x = r(), s = SEGMENTS[SEGMENTS.length - 1], acc = 0;
+    for (const g of SEGMENTS){ acc += g.share; if (x < acc){ s = g; break; } }
+    P[i] = {id: i + 1, s, z: normal(r), u: [r(), r(), r(), r()]};
+  }
+  return P;
+}
+const popCache = new Map();
+function getPop(n, seed){ const key = n + ":" + seed; if (!popCache.has(key)) popCache.set(key, population(n, seed)); return popCache.get(key); }
+
+// One visitor walks the funnel. Common random numbers: the same u[j] decides both arms.
+function walk(a, c, k){
+  let st = 0;
+  for (let j = 0; j < 4; j++){
+    let x = a.s.base[j] + INTENT * a.z;
+    for (const t of terms(a.s, c, j)) x += k * t[1];
+    if (a.u[j] < sig(x)) st++; else break;
+  }
+  return st;
+}
+function convRate(pop, c, k){ let p = 0; for (const a of pop) if (walk(a, c, k) === 4) p++; return p / pop.length; }
+
+// ---------- history: synthetic past experiments ----------
+const BACKTESTS = [
+  {name:"Shorter form, 5 to 2 fields", d:{fields:2}},
+  {name:"Price $49 to $59", d:{price:59}},
+  {name:"Add SSO on sign-up", d:{sso:1}},
+  {name:"7-day trial instead of 14", d:{trial:7}},
+  {name:"Customer logos on sign-up", d:{proof:1}},
+  {name:"Onboarding 4 to 2 steps", d:{steps:2}},
+  {name:"Annual plan pre-selected", d:{annual:1}},
+  {name:"30-day trial at $69", d:{trial:30, price:69}}
+];
+const NOISE = [0.9, -1.4, 2.1, -0.6, 1.2, -1.8, 0.4, -0.9]; // pp of relative lift: real tests are noisy
+const TRUE_K = 0.72; // the "world" reacts less strongly than the untuned prior assumes
+const RANGE = {};
+for (const key of ["price", "fields", "steps", "trial"]){
+  const vals = [C0[key], ...BACKTESTS.filter(b => key in b.d).map(b => b.d[key])];
+  RANGE[key] = [Math.min(...vals), Math.max(...vals)];
+}
+(function observe(){
+  const world = getPop(30000, 99), base = convRate(world, C0, TRUE_K);
+  BACKTESTS.forEach((b, i) => { b.obs = (convRate(world, {...C0, ...b.d}, TRUE_K) / base - 1) * 100 + NOISE[i]; });
+})();
+
+let K = 1.0, RMSE = 0, SEED = 20270102;
+function backtest(k){
+  const pop = getPop(6000, 7), base = convRate(pop, C0, k);
+  return BACKTESTS.map(b => (convRate(pop, {...C0, ...b.d}, k) / base - 1) * 100);
+}
+function scoreOf(pred){
+  let ae = 0, ao = 0, se = 0, hits = 0;
+  pred.forEach((p, i) => { const o = BACKTESTS[i].obs; ae += Math.abs(p - o); ao += Math.abs(o); se += (p - o) ** 2; if (Math.sign(p) === Math.sign(o)) hits++; });
+  return {align: Math.max(0, 100 * (1 - ae / ao)), hits, rmse: Math.sqrt(se / pred.length)};
+}
+function renderBacktest(){
+  const pred = backtest(K), sc = scoreOf(pred);
+  RMSE = sc.rmse;
+  let h = '<tr><th>Past test</th><th class="r">Observed</th><th class="r">Predicted</th><th></th></tr>';
+  BACKTESTS.forEach((b, i) => {
+    const ok = Math.sign(pred[i]) === Math.sign(b.obs);
+    h += `<tr><td>${b.name}</td><td class="r num">${fmtPct(b.obs)}</td><td class="r num">${fmtPct(pred[i])}</td><td class="${ok ? "hit" : "miss"}">${ok ? "&#10003;" : "&#10007;"}</td></tr>`;
+  });
+  $("#bt").innerHTML = h;
+  $("#align").textContent = sc.align.toFixed(0) + " / 100";
+  $("#dir").textContent = sc.hits + " / " + pred.length;
+  $("#kval").textContent = K.toFixed(2);
+  drawScatter(pred);
+}
+function drawScatter(pred){
+  const W = 354, H = 190, m = 30, all = pred.concat(BACKTESTS.map(b => b.obs));
+  const lo = Math.floor(Math.min(...all, 0) / 5) * 5 - 5, hi = Math.ceil(Math.max(...all, 0) / 5) * 5 + 5;
+  const X = v => m + (v - lo) / (hi - lo) * (W - m - 10), Y = v => H - m + 8 - (v - lo) / (hi - lo) * (H - m - 8);
+  let s = `<rect x="${m}" y="0" width="${W - m - 10}" height="${H - m + 8}" fill="#faf7f0" stroke="#e2ddd1"/>`;
+  s += `<line x1="${X(lo)}" y1="${Y(lo)}" x2="${X(hi)}" y2="${Y(hi)}" stroke="#cf4f1c" stroke-dasharray="4 3"/>`;
+  s += `<line x1="${X(0)}" y1="0" x2="${X(0)}" y2="${H - m + 8}" stroke="#ddd"/><line x1="${m}" y1="${Y(0)}" x2="${W - 10}" y2="${Y(0)}" stroke="#ddd"/>`;
+  pred.forEach((p, i) => { s += `<circle cx="${X(BACKTESTS[i].obs)}" cy="${Y(p)}" r="5" fill="#1c2621" opacity=".85"><title>${BACKTESTS[i].name}: observed ${fmtPct(BACKTESTS[i].obs)}, predicted ${fmtPct(p)}</title></circle>`; });
+  s += `<text x="${W / 2 + 10}" y="${H - 4}" font-size="11" fill="#6b746e" text-anchor="middle">observed lift in paid conversion</text>`;
+  s += `<text x="10" y="${(H - m) / 2}" font-size="11" fill="#6b746e" text-anchor="middle" transform="rotate(-90 10 ${(H - m) / 2})">predicted</text>`;
+  s += `<text x="${m + 4}" y="12" font-size="10" fill="#cf4f1c">perfect = on the line</text>`;
+  $("#scatter").innerHTML = s;
+}
+$("#fit").onclick = () => {
+  const btn = $("#fit"); btn.disabled = true; btn.textContent = "Fitting...";
+  setTimeout(() => {
+    let best = 1, bestE = Infinity;
+    for (let k = 0.3; k <= 1.6001; k += 0.05){ const e = scoreOf(backtest(k)).rmse; if (e < bestE){ bestE = e; best = k; } }
+    K = Math.round(best * 100) / 100; renderBacktest(); run();
+    btn.disabled = false; btn.textContent = "Fit k to history";
+  }, 30);
+};
+$("#unfit").onclick = () => { K = 1.0; renderBacktest(); run(); };
+
+// ---------- the variant ----------
+const cfg = {...C0};
+const PRESETS = [
+  ["Shorter form", {fields:2}], ["Enterprise-ready", {sso:1, proof:1}], ["Price to $59", {price:59}],
+  ["Annual by default", {annual:1}], ["Bold: $99 + 7-step setup", {price:99, steps:7}], ["Reset to control", {}]
+];
+$("#presets").innerHTML = PRESETS.map((p, i) => `<button class="ghost" data-i="${i}">${p[0]}</button>`).join("");
+$("#presets").onclick = e => { const i = e.target.dataset.i; if (i == null) return; Object.assign(cfg, C0, PRESETS[i][1]); syncUI(); run(); };
+for (const key of ["price", "fields", "steps", "trial"]){
+  $("#" + key).addEventListener("input", e => { cfg[key] = +e.target.value; syncUI(); schedule(); });
+  const [a, b] = RANGE[key], unit = key === "price" ? "$" : "";
+  $("#r-" + key).textContent = `tested in history: ${unit}${a} to ${unit}${b}${key === "trial" ? " days" : ""}`;
+}
+document.querySelectorAll(".tog").forEach(t => t.onclick = () => { cfg[t.dataset.k] ^= 1; syncUI(); run(); });
+$("#n").onchange = run;
+$("#reseed").onclick = () => { SEED = (SEED * 1103515245 + 12345) >>> 0; run(); };
+function syncUI(){
+  for (const key of ["price", "fields", "steps", "trial"]) $("#" + key).value = cfg[key];
+  $("#o-price").textContent = "$" + cfg.price; $("#o-fields").textContent = cfg.fields; $("#o-steps").textContent = cfg.steps;
+  document.querySelectorAll(".tog").forEach(t => t.classList.toggle("on", !!cfg[t.dataset.k]));
+}
+let timer = 0; function schedule(){ clearTimeout(timer); timer = setTimeout(run, 60); }
+
+// ---------- compare ----------
+const fmtPct = v => (v >= 0 ? "+" : "") + v.toFixed(1) + "%";
+const sgn = v => (v >= 0 ? "+" : "-");
+let last = null;
+function run(){
+  const n = +$("#n").value, pop = getPop(n, SEED);
+  $("#seedlab").textContent = "seed " + SEED;
+  const reachC = [0, 0, 0, 0, 0], reachV = [0, 0, 0, 0, 0], seg = {};
+  SEGMENTS.forEach(s => seg[s.id] = {n:0, c:0, v:0});
+  const stC = new Uint8Array(n), stV = new Uint8Array(n);
+  let sC = 0, sV = 0, sD = 0, sDD = 0, sCC = 0, sVV = 0, gained = 0, lost = 0, pc = 0, pv = 0;
+  for (let i = 0; i < n; i++){
+    const a = pop[i], c = walk(a, C0, K), v = walk(a, cfg, K);
+    stC[i] = c; stV[i] = v;
+    for (let j = 0; j <= c; j++) reachC[j]++;
+    for (let j = 0; j <= v; j++) reachV[j]++;
+    const rc = c === 4 ? value12(a.s, C0) : 0, rv = v === 4 ? value12(a.s, cfg) : 0, d = rv - rc;
+    sC += rc; sV += rv; sCC += rc * rc; sVV += rv * rv; sD += d; sDD += d * d;
+    const g = seg[a.s.id]; g.n++; if (c === 4){ g.c++; pc++; } if (v === 4){ g.v++; pv++; }
+    if (c !== 4 && v === 4) gained++; if (c === 4 && v !== 4) lost++;
+  }
+  const mC = sC / n, mV = sV / n, mD = sD / n;
+  const varOf = (s, ss) => Math.max(0, ss / n - (s / n) ** 2);
+  const sePaired = Math.sqrt(varOf(sD, sDD) / n), seIndep = Math.sqrt((varOf(sC, sCC) + varOf(sV, sVV)) / n);
+  // model (structural) error: backtest RMSE of relative lift, inflated when levers leave the tested range
+  const out = [];
+  let stretch = 0;
+  for (const key of ["price", "fields", "steps", "trial"]){
+    const [a, b] = RANGE[key], x = cfg[key];
+    if (x < a || x > b){ const over = x < a ? a - x : x - b; const frac = over / Math.max(1, b - a); stretch += frac; out.push({key, x, a, b}); }
+  }
+  const touched = JSON.stringify(cfg) !== JSON.stringify(C0);
+  const seModel = touched ? (RMSE / 100) * mC * (1 + 2 * stretch) : 0;
+  const seTot = Math.sqrt(sePaired ** 2 + seModel ** 2);
+  const convC = pc / n * 100, convV = pv / n * 100, dConv = convV - convC;
+  const seConv = Math.sqrt(Math.max(0, (gained + lost) / n - ((gained - lost) / n) ** 2) / n) * 100;
+  const seConvTot = Math.sqrt(seConv ** 2 + (touched ? ((RMSE / 100) * convC * (1 + 2 * stretch)) ** 2 : 0));
+
+  $("#k-conv").innerHTML = `${convC.toFixed(2)}% <span style="color:var(--mute)">&rarr;</span> ${convV.toFixed(2)}%`;
+  $("#k-conv-ci").innerHTML = `<span class="${dConv >= 0 ? "pos" : "neg"}">${sgn(dConv)}${Math.abs(dConv).toFixed(2)} pp</span> (${convC > 0 ? fmtPct((convV / convC - 1) * 100) : "n/a"}) &plusmn; ${(1.96 * seConvTot).toFixed(2)} pp`;
+  $("#k-rev").innerHTML = `$${mC.toFixed(2)} <span style="color:var(--mute)">&rarr;</span> $${mV.toFixed(2)}`;
+  const lo = mD - 1.96 * seTot, hi = mD + 1.96 * seTot;
+  $("#k-rev-ci").innerHTML = `<span class="${mD >= 0 ? "pos" : "neg"}">${sgn(mD)}$${Math.abs(mD).toFixed(2)}</span>, 95% range ${sgn(lo)}$${Math.abs(lo).toFixed(2)} to ${sgn(hi)}$${Math.abs(hi).toFixed(2)}`;
+
+  const V = $("#verdict");
+  let big, why, cls;
+  if (!touched){ big = "Nothing to test"; why = "Variant equals control. Move a lever or pick a preset."; cls = "v-unsure"; }
+  else if (lo > 0){ big = out.length ? "Promising, verify live" : "Ship it"; why = out.length ? "Positive even at the low end, but the change is outside anything in history." : "Revenue per visitor is up even at the low end of the range."; cls = "v-ship"; }
+  else if (hi < 0){ big = "Don't ship"; why = "Revenue per visitor drops even at the high end of the range."; cls = "v-kill"; }
+  else { big = "Too close to call"; why = "The range straddles zero. Worth a real, small A/B test."; cls = "v-unsure"; }
+  V.className = "verdict " + cls; $("#v-big").textContent = big; $("#v-why").textContent = why;
+
+  const tot = sePaired ** 2 + seModel ** 2 || 1;
+  $("#u-s").style.width = (100 * sePaired ** 2 / tot) + "%"; $("#u-m").style.width = (100 * seModel ** 2 / tot) + "%";
+  $("#paired").innerHTML = touched
+    ? `Sampling error: paired &plusmn;$${(1.96 * sePaired).toFixed(3)} vs &plusmn;$${(1.96 * seIndep).toFixed(3)} if the arms used different visitors (${(seIndep / Math.max(sePaired, 1e-9)).toFixed(1)}&times; tighter). Model error from backtest RMSE ${RMSE.toFixed(1)} pp${stretch ? `, stretched &times;${(1 + 2 * stretch).toFixed(2)} for extrapolation` : ""}: &plusmn;$${(1.96 * seModel).toFixed(3)}. Net: ${gained} visitors start paying, ${lost} stop.`
+    : "Change something to see the uncertainty breakdown.";
+  const W = $("#warn");
+  if (out.length){
+    W.style.display = "block";
+    W.innerHTML = "<b>Extrapolating.</b> " + out.map(o => `${o.key} = ${o.key === "price" ? "$" : ""}${o.x} but history only tested ${o.a} to ${o.b}`).join("; ") + ". The backtest score says nothing about this region, so the model error band is widened.";
+  } else W.style.display = "none";
+
+  // funnel
+  $("#funnel").innerHTML = STAGES.map((s, j) => {
+    const c = reachC[j] / n * 100, v = reachV[j] / n * 100, d = v - c;
+    return `<div class="fun"><div class="lab"><span>${s}</span><span class="num">${c.toFixed(1)}% &rarr; <b>${v.toFixed(1)}%</b> <span class="${d >= 0 ? "pos" : "neg"}">${j ? (d >= 0 ? "+" : "") + d.toFixed(2) : ""}</span></span></div>
+      <div class="bars"><div class="c" style="width:${c}%"></div><div class="v" style="width:${v}%"></div></div></div>`;
+  }).join("");
+  // segments: contribution of each to the overall change in paid conversion
+  let h = '<tr><th>Segment</th><th class="r">Share</th><th class="r">Paid conv.</th><th class="r">Drives</th></tr>';
+  for (const s of SEGMENTS){
+    const g = seg[s.id], c = g.n ? g.c / g.n * 100 : 0, v = g.n ? g.v / g.n * 100 : 0, contrib = (g.v - g.c) / n * 100;
+    h += `<tr><td>${s.name}</td><td class="r num">${(g.n / n * 100).toFixed(0)}%</td><td class="r num">${c.toFixed(1)} &rarr; ${v.toFixed(1)}</td><td class="r num ${contrib >= 0 ? "pos" : "neg"}">${(contrib >= 0 ? "+" : "") + contrib.toFixed(2)} pp</td></tr>`;
+  }
+  $("#segs").innerHTML = h;
+
+  last = {pop, stC, stV};
+  drawGrid(); renderTraces(pop, stC, stV);
+}
+
+// why did one visitor flip? find the first transition where the arms split, rank the lever terms there
+function explain(a, c, v){
+  const j = Math.min(c, v), tc = terms(a.s, C0, j), tv = terms(a.s, cfg, j);
+  let best = null;
+  tv.forEach((t, i) => { const d = K * (t[1] - tc[i][1]); if (!best || Math.abs(d) > Math.abs(best[1])) best = [t[0], d]; });
+  return {at: STAGES[j + 1], lever: best[0], d: best[1]};
+}
+function renderTraces(pop, stC, stV){
+  const rows = [];
+  for (let i = 0; i < pop.length && rows.length < 6; i++){
+    const flipG = stC[i] !== 4 && stV[i] === 4, flipL = stC[i] === 4 && stV[i] !== 4;
+    if (!flipG && !flipL) continue;
+    if (rows.filter(r => r.g === flipG).length >= 3) continue;
+    const e = explain(pop[i], stC[i], stV[i]);
+    rows.push({g: flipG, html: `<div class="trace"><span class="num">#${pop[i].id}</span> ${pop[i].s.name}: <b class="${flipG ? "g" : "l"}">${flipG ? "now pays" : "no longer pays"}</b>. Split at <i>${e.at}</i>, biggest push: ${e.lever} (${e.d >= 0 ? "+" : ""}${e.d.toFixed(2)} logit).</div>`});
+  }
+  $("#traces").innerHTML = rows.length ? rows.map(r => r.html).join("") : '<div class="trace" style="color:var(--mute)">No simulated visitor changed outcome.</div>';
+}
+const COLORS = ["#e6e1d5", "#b9c2bc", "#7d8a83", "#3f4c45", "#cf4f1c"];
+const GC = 25, CELL = 16;
+function drawGrid(){
+  const cv = $("#grid"), x = cv.getContext("2d"), {stC, stV} = last;
+  x.clearRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < Math.min(400, stV.length); i++){
+    const cx = (i % GC) * CELL + CELL / 2, cy = Math.floor(i / GC) * CELL + CELL / 2;
+    x.fillStyle = COLORS[stV[i]]; x.beginPath(); x.arc(cx, cy, 5, 0, 7); x.fill();
+    const flip = (stC[i] === 4) !== (stV[i] === 4);
+    if (flip){ x.strokeStyle = stV[i] === 4 ? "#2e7a4c" : "#b0322a"; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, 7, 0, 7); x.stroke(); }
+  }
+}
+$("#grid").addEventListener("mousemove", e => {
+  const cv = e.target, r = cv.getBoundingClientRect(), sx = cv.width / r.width;
+  const col = Math.floor((e.clientX - r.left) * sx / CELL), row = Math.floor((e.clientY - r.top) * sx / CELL), i = row * GC + col, tip = $("#tip");
+  if (!last || col < 0 || col >= GC || i < 0 || i >= Math.min(400, last.stV.length)){ tip.style.display = "none"; return; }
+  const a = last.pop[i], c = last.stC[i], v = last.stV[i];
+  let t = `<b>#${a.id}</b> ${a.s.name}<br>intent ${a.z >= 0 ? "+" : ""}${a.z.toFixed(2)} sd<br>control: ${STAGES[c]}<br>variant: ${STAGES[v]}`;
+  if (c !== v){ const ex = explain(a, c, v); t += `<br>split at ${ex.at}: ${ex.lever} ${ex.d >= 0 ? "+" : ""}${ex.d.toFixed(2)} logit`; }
+  tip.innerHTML = t; tip.style.display = "block"; tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY + 10) + "px";
+});
+$("#grid").addEventListener("mouseleave", () => $("#tip").style.display = "none");
+
+// boot: start on an interesting bet
+Object.assign(cfg, C0, {fields:2, sso:1});
+syncUI(); renderBacktest(); run();
+</script>
+</body>
+</html>

@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tandem - a toy AI patient advocate</title>
+<style>
+:root{--bg:#f4f1ea;--ink:#1d2321;--mut:#6b716d;--line:#ddd7cb;--card:#fffdf8;--acc:#c2552d;--acc2:#2f5d50;--read:#fff0b8;--write:#cdebd9;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{width:30px;height:30px;border-radius:9px;background:var(--acc2);position:relative;flex:none}
+.logo:after{content:"";position:absolute;left:13px;top:9px;width:12px;height:12px;border-radius:50%;background:var(--bg);box-shadow:-7px 0 0 0 #e9b89f}
+h1{font-size:17px;margin:0}
+header p{margin:0;color:var(--mut);font-size:13px}
+.ctl{margin-left:auto;display:flex;gap:8px;align-items:center}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 11px;color:var(--ink)}
+button:hover:not(:disabled){border-color:var(--ink)}
+button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+.clock{font:12px var(--mono);padding:7px 10px;border-radius:8px;background:#e9e3d6}
+main{display:grid;grid-template-columns:330px 1fr 370px;gap:14px;padding:14px 22px;height:calc(100vh - 100px);min-height:580px}
+.col{display:flex;flex-direction:column;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.col h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0;padding:11px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
+.col h2 em{font-style:normal;text-transform:none;letter-spacing:0}
+.thread{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px;background:#f8f6f1}
+.msg{max-width:86%;padding:8px 11px;border-radius:14px;white-space:pre-wrap;animation:pop .18s ease-out}
+.msg.fam{align-self:flex-end;background:var(--acc2);color:#fff;border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.sys{align-self:center;color:var(--mut);font-size:11px;text-align:center;padding:2px 8px}
+.msg.typing{color:var(--mut);letter-spacing:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-top:1px solid var(--line);min-height:20px}
+.chip{font-size:12px;border-radius:999px;padding:5px 10px;background:#fff;text-align:left}
+.chip.ans{border-color:var(--acc);color:var(--acc);font-weight:600}
+form{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}
+input{flex:1;font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;min-width:0}
+.feed{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.empty{color:var(--mut);text-align:center;margin:auto;max-width:360px}
+.run{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;animation:pop .2s ease-out}
+.run h3{margin:0 0 4px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tag{font:11px var(--mono);padding:2px 7px;border-radius:6px;background:#eee8dc;color:var(--mut)}
+.tag.conf{background:#e3efe9;color:var(--acc2)}
+.ents{font:12px var(--mono);color:var(--mut);margin:2px 0 8px;word-break:break-word}
+.steps{list-style:none;padding:0;margin:0 0 4px}
+.steps li{padding:2px 0 2px 22px;position:relative;color:#a3a7a3}
+.steps li:before{content:"";position:absolute;left:4px;top:7px;width:9px;height:9px;border-radius:50%;border:1.5px solid #c4c4c0}
+.steps li.active{color:var(--ink);font-weight:600}
+.steps li.active:before{border-color:var(--acc);background:var(--acc);animation:pulse 1s infinite}
+.steps li.done{color:var(--ink)}
+.steps li.done:before{background:var(--acc2);border-color:var(--acc2)}
+.steps li.skip{text-decoration:line-through}
+.call{margin-top:8px;border-radius:10px;background:#1f2624;color:#e8e6df;padding:10px 12px;font:12px/1.55 var(--mono)}
+.call .hd{display:flex;justify-content:space-between;color:#9fb5ab;margin-bottom:6px;gap:8px}
+.call .ln b{color:#f0a37f}
+.call .ln.them b{color:#9fd0bc}
+.call .ln.ivr b{color:#b7b2a6}
+.call .ln.meta{color:#7f8a86;font-style:italic}
+.dtmf{display:inline-block;background:#3a4542;border-radius:4px;padding:0 6px}
+.phi,.note{font-size:12px;margin:8px 0 0;padding:6px 9px;border-left:3px solid var(--acc);background:#fbf0ea;border-radius:0 6px 6px 0}
+.note{border-color:var(--acc2);background:#eef5f1}
+.chart{flex:1;overflow-y:auto;padding:2px 14px 14px}
+.sec{padding:10px 0;border-bottom:1px dashed var(--line)}
+.sec h4{margin:0 0 5px;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:2px 5px;border-radius:5px;transition:background .8s}
+.kv>span:first-child{color:var(--mut)}
+.kv>span:last-child{text-align:right}
+small{color:var(--mut);font-size:11px}
+.read{background:var(--read)!important;transition:none}
+.write{background:var(--write)!important;transition:none}
+.task{padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;display:flex;flex-direction:column;transition:background .8s}
+.task.waiting{border-left:3px solid #c9a227}
+.task.done{opacity:.6;border-left:3px solid var(--acc2)}
+.log{font:11px/1.5 var(--mono);color:var(--mut);max-height:170px;overflow-y:auto}
+.log .w{color:var(--acc2)}
+.log .r{color:#8a6d00}
+.legend{font-size:11px;color:var(--mut);display:flex;gap:10px;align-items:center}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:3px;vertical-align:-1px}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:6px 10px 10px}
+@keyframes pop{from{transform:translateY(4px);opacity:0}}
+@keyframes pulse{50%{opacity:.35}}
+@media(max-width:1100px){main{grid-template-columns:1fr;height:auto}.col{height:560px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true"></div>
+  <div>
+    <h1>Tandem <span style="font-weight:400;color:var(--mut)">· a toy patient advocate</span></h1>
+    <p>Text it a family errand. It reads the chart, asks before sharing anything, makes the call, writes the result back, and follows up on its own.</p>
+  </div>
+  <div class="ctl">
+    <span class="clock" id="clock" title="Simulated clock"></span>
+    <button class="pri" id="skip" title="Advance the simulated clock and run any follow-ups that are due">Skip to tomorrow 9 AM</button>
+    <button id="speed">Speed 1x</button>
+    <button id="reset">Reset</button>
+  </div>
+</header>
+
+<main>
+  <section class="col" aria-label="Family text thread">
+    <h2>Text thread <em>Elena Reyes (mother)</em></h2>
+    <div class="thread" id="thread" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form id="form"><input id="in" placeholder="Text the advocate..." autocomplete="off" aria-label="Message"><button class="pri">Send</button></form>
+  </section>
+
+  <section class="col" aria-label="Agent console">
+    <h2>Advocate console <em>intent → chart → consent → act → write back → follow up</em></h2>
+    <div class="feed" id="feed"><div class="empty" id="empty">Pick a suggested text on the left (or type your own). Every errand shows up here as a run: parsed intent, chart fields used, the consent check, and the live call transcript.</div></div>
+  </section>
+
+  <section class="col" aria-label="Patient chart">
+    <h2>Chart · agent-readable <span class="legend"><span><i style="background:var(--read)"></i>read</span><span><i style="background:var(--write)"></i>written</span></span></h2>
+    <div class="chart" id="chart"></div>
+  </section>
+</main>
+
+<footer>Independent demo built by Aarush Kandukoori, inspired by Vene Health. Not affiliated with Vene Health. All people, practices, plans and phone numbers are synthetic; no calls are placed and nothing leaves this page.</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+let FAST = false;
+const sleep = ms => new Promise(r => setTimeout(r, FAST ? ms * 0.3 : ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- synthetic chart (the "agent-native EHR") ---------- */
+function freshChart(){ return {
+  patient:{name:'Daniel Reyes', age:17, dob:'04/17/2009', mrn:'TDM-00418'},
+  rep:{name:'Elena Reyes', rel:'Mother', form:'Personal representative form on file, signed Sep 3, 2026'},
+  pharmacy:{name:'Brightwater Pharmacy', phone:'(412) 555-0142'},
+  plan:{name:'Keystone Family PPO', member:'KFP-203-9917', phone:'(412) 555-0178'},
+  meds:[
+    {id:'sertraline', name:'Sertraline', dose:'50 mg daily', rx:'55120', refills:0, left:3, status:'Active'},
+    {id:'hydroxyzine', name:'Hydroxyzine', dose:'25 mg as needed', rx:'55121', refills:2, left:9, status:'Active'}],
+  appts:[
+    {id:'lin', who:'Priya Lin, PMHNP', kind:'Med follow-up', inhouse:true, slot:{d:1,h:10,m:30},
+      open:[{d:1,h:16,m:0},{d:2,h:9,m:0},{d:3,h:15,m:30},{d:4,h:11,m:0},{d:7,h:17,m:0}]},
+    {id:'haddad', who:'Dr. Omar Haddad', kind:'Sports physical', inhouse:false, office:'Haddad Pediatrics', phone:'(412) 555-0131', slot:{d:4,h:9,m:15},
+      open:[{d:3,h:8,m:45},{d:7,h:15,m:45},{d:8,h:8,m:30},{d:9,h:16,m:15}]}],
+  claims:[{id:'CLM-7781', svc:'Therapy intake (90791)', status:'Denied', detail:'CO-197 · $210.00 · Dec 14 · Northside Counseling'}],
+  referrals:[{id:'REF-312', to:'Harbor Therapy Group', phone:'(412) 555-0166', why:'Weekly CBT', status:'Sent Dec 10, no response'}],
+  tasks:[], log:[] }; }
+let C = freshChart(), tid = 0;
+
+/* ---------- simulated clock ---------- */
+const clock = {d:0, m:9*60+12};
+const dayDate = d => new Date(2027, 0, 4 + d);
+const fmtDay = d => dayDate(d).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'});
+const fmtHM = (h, m) => `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+const fmtSlot = s => `${fmtDay(s.d)}, ${fmtHM(s.h, s.m)}`;
+const now = () => `${fmtDay(clock.d)} ${fmtHM(Math.floor(clock.m / 60) % 24, clock.m % 60)}`;
+function tick(min){ clock.m += min; $('#clock').textContent = now(); }
+
+/* ---------- chart rendering + read/write tracing ---------- */
+const kv = (k, a, b) => `<div class="kv" data-k="${k}"><span>${esc(a)}</span><span>${b}</span></div>`;
+const sec = (t, body) => `<div class="sec"><h4>${t}</h4>${body}</div>`;
+function renderChart(){
+  const p = C.patient;
+  let h = sec('Patient', kv('patient', 'Name', `${esc(p.name)} (${p.age})`) + kv('patient', 'DOB', p.dob) + kv('mrn', 'MRN', p.mrn)
+    + kv('rep', 'Texting as', esc(`${C.rep.name} (${C.rep.rel})`)) + kv('rep', 'Authority', `<small>${esc(C.rep.form)}</small>`));
+  h += sec('Medications', C.meds.map(m => kv('med.' + m.id, `${m.name} ${m.dose}`,
+      `Rx ${m.rx} · ${m.refills} refills · ${m.left}d left${m.status !== 'Active' ? `<br><small>${esc(m.status)}</small>` : ''}`)).join('')
+    + kv('pharmacy', 'Pharmacy', esc(C.pharmacy.name)));
+  h += sec('Appointments', C.appts.map(a => kv('appt.' + a.id, `${a.kind} · ${a.who}`,
+      fmtSlot(a.slot) + (a.note ? `<br><small>${esc(a.note)}</small>` : ''))).join(''));
+  h += sec('Coverage &amp; claims', kv('plan', 'Plan', esc(C.plan.name)) + kv('plan', 'Member ID', C.plan.member)
+    + C.claims.map(x => kv('claim.' + x.id, `${x.id} · ${x.svc}`, `${esc(x.status)}<br><small>${esc(x.detail)}</small>`)).join(''));
+  h += sec('Referrals', C.referrals.map(r => kv('ref.' + r.id, `${r.to} · ${r.why}`, esc(r.status))).join(''));
+  h += sec('Open tasks (owned by the agent)', C.tasks.length ? C.tasks.map(t => `<div class="task ${t.state}" data-k="task.${t.id}">
+      <b>#${t.id} ${esc(t.title)}</b><small>${t.state === 'waiting' ? `Waiting on ${esc(t.on)} · next check ${fmtDay(t.next)}, 9:00 AM`
+      : `Closed ${esc(t.closed)}`}</small><small>Consent: granted ${esc(t.consent)}, scoped to this task</small></div>`).join('') : '<small>None yet.</small>');
+  h += sec('Audit log', `<div class="log">${C.log.length ? C.log.slice(0, 60).map(l =>
+      `<div class="${l.mode}">${esc(l.t)} ${l.mode === 'w' ? 'WRITE' : 'READ '} ${esc(l.note)}</div>`).join('') : 'Empty.'}</div>`);
+  $('#chart').innerHTML = h;
+}
+function touch(keys, mode, note){
+  keys = [].concat(keys);
+  C.log.unshift({t: now(), mode, note: note || keys.join(', ')});
+  renderChart();
+  let first = true;
+  keys.forEach(k => document.querySelectorAll(`[data-k="${k}"]`).forEach(el => {
+    el.classList.add(mode === 'w' ? 'write' : 'read');
+    if (first) { el.scrollIntoView({block:'nearest', behavior:'smooth'}); first = false; }
+    setTimeout(() => el.classList.remove('write', 'read'), 1800);
+  }));
+}
+function addTask(key, title, on, inDays, consent, run){
+  const t = {id: ++tid, key, title, on, next: clock.d + inDays, state:'waiting', consent, run};
+  C.tasks.push(t); return t;
+}
+function closeTask(t, note){ t.state = 'done'; t.closed = now() + (note ? ' · ' + note : ''); }
+
+/* ---------- text thread ---------- */
+function msg(who, text){
+  const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text;
+  $('#thread').append(d); $('#thread').scrollTop = 1e9;
+}
+async function say(text){
+  const t = document.createElement('div'); t.className = 'msg bot typing'; t.textContent = '•••';
+  $('#thread').append(t); $('#thread').scrollTop = 1e9;
+  await sleep(450 + Math.min(text.length * 7, 1100)); t.remove(); msg('bot', text);
+}
+function chips(list, ans){
+  $('#chips').innerHTML = '';
+  list.forEach(c => { const b = document.createElement('button'); b.className = 'chip' + (ans ? ' ans' : '');
+    b.textContent = c; b.onclick = () => send(c); $('#chips').append(b); });
+}
+const SUGGEST = ["Daniel's sertraline is almost out, can you refill it?", "His meds are running low",
+  "Can you move his physical to after school?", "Insurance denied his therapy intake claim. Why?",
+  "Did his therapy referral ever go through?"];
+const idleChips = () => chips(SUGGEST);
+
+let pending = null, busy = false; const queue = [];
+function ask(text, options){
+  return new Promise(async res => { await say(text); pending = {options, res}; chips(options, true); });
+}
+function matchOption(t, opts){
+  const s = t.toLowerCase().trim();
+  if (opts.includes('YES') && /^(y|yes|yeah|yep|ok|okay|sure|go|do it)\b/.test(s)) return 'YES';
+  if (opts.includes('NO') && /^(n|no|nope|stop|don'?t|wait)\b/.test(s)) return 'NO';
+  const exact = opts.find(o => s === o.toLowerCase()) || opts.find(o => s.includes(o.toLowerCase()));
+  if (exact) return exact;
+  const words = s.split(/[\s,]+/);  // otherwise pick the option sharing the most words with the reply
+  const scored = opts.map(o => [o, o.toLowerCase().split(/[\s,]+/).filter(w => w.length > 1 && words.includes(w)).length]).sort((a, b) => b[1] - a[1]);
+  return scored[0][1] && (scored.length < 2 || scored[0][1] > scored[1][1]) ? scored[0][0] : undefined;
+}
+async function send(text){
+  text = text.trim(); if (!text) return;
+  msg('fam', text); $('#in').value = '';
+  if (pending) {
+    const o = matchOption(text, pending.options);
+    if (o) { const p = pending; pending = null; chips([]); p.res(o); }
+    else await say('Sorry, I need one of: ' + pending.options.join(' / '));
+    return;
+  }
+  if (busy) { queue.push(text); return say("Got it. I'll pick that up as soon as the current errand wraps."); }
+  work(() => handle(text));
+}
+async function work(fn){
+  busy = true; $('#skip').disabled = true; chips([]);
+  const safe = async f => { try { await f(); } catch (e) { console.error(e); await say('Something broke on my side. A human on the care team has been flagged.'); } };
+  await safe(fn);
+  while (queue.length) { const q = queue.shift(); await safe(() => handle(q)); }
+  busy = false; $('#skip').disabled = false; idleChips();
+}
+
+/* ---------- intent classification ---------- */
+const INTENTS = {
+  refill:  {label:'Medication refill', re:[/refill/, /run(ning)? (out|low)|ran out|low on|almost out/, /\bpills?\b/, /prescription/, /pharmacy/, /\bmeds?\b|medication/, /sertraline|hydroxyzine/]},
+  appt:    {label:'Appointment change', re:[/appointment|\bappt\b/, /reschedul/, /\bmove\b/, /\bbook\b/, /physical|check-?up|follow-?up/, /\bvisit\b/, /after school|morning|afternoon|evening/]},
+  claim:   {label:'Insurance claim', re:[/insurance/, /claim/, /denied|denial|rejected/, /\bbill(ed|ing)?\b/, /charged|\bowe\b/, /\bcover(ed|age)?\b/]},
+  referral:{label:'Referral follow-up', re:[/referr?al/, /therap(y|ist)|counsel/, /never heard|go through|hear back/]},
+};
+function classify(t){
+  const s = t.toLowerCase();
+  const sc = Object.entries(INTENTS).map(([k, v]) => [k, v.re.filter(r => r.test(s)).length]).sort((a, b) => b[1] - a[1]);
+  const tot = sc.reduce((a, x) => a + x[1], 0);
+  if (!sc[0][1]) return {intent:null};
+  if (sc[1][1] === sc[0][1]) return {intent:null, tie:[sc[0][0], sc[1][0]]};
+  return {intent: sc[0][0], conf: Math.min(0.99, sc[0][1] / (tot + 0.35)), score: sc[0][1]};
+}
+async function handle(text){
+  let {intent, conf, tie} = classify(text);
+  if (!intent) {
+    const keys = tie || Object.keys(INTENTS);
+    const o = await ask(tie ? `Just to be sure, is this about ${INTENTS[tie[0]].label.toLowerCase()} or ${INTENTS[tie[1]].label.toLowerCase()}?`
+      : 'I can chase refills, appointments, insurance claims and referrals. Which one is this?', keys.map(k => INTENTS[k].label));
+    intent = keys.find(k => INTENTS[k].label === o); conf = 1;
+  }
+  const c = card(intent, conf);
+  return ({refill: doRefill, appt: doAppt, claim: doClaim, referral: doReferral})[intent](c, text.toLowerCase());
+}
+
+/* ---------- console run cards ---------- */
+const feedDown = () => { const f = $('#feed'); f.scrollTop = f.scrollHeight; };
+function card(intent, conf){
+  $('#empty')?.remove();
+  const el = document.createElement('div'); el.className = 'run';
+  el.innerHTML = `<h3>${esc(INTENTS[intent].label)} <span class="tag conf">${conf == null ? 'scheduled follow-up' : 'intent ' + Math.round(conf * 100) + '%'}</span><span class="tag">${now()}</span></h3><div class="ents"></div><ol class="steps"></ol><div class="body"></div>`;
+  $('#feed').append(el); feedDown();
+  const li = () => [...el.querySelectorAll('.steps li')];
+  const c = {body: el.querySelector('.body'), e:{},
+    ents(o){ Object.assign(c.e, o); el.querySelector('.ents').textContent = Object.entries(c.e).map(([k, v]) => `${k}=${v}`).join('   '); },
+    steps(a){ el.querySelector('.steps').innerHTML = a.map(s => `<li>${esc(s)}</li>`).join(''); },
+    go(i){ li().forEach((x, j) => x.className = j < i ? 'done' : j === i ? 'active' : ''); feedDown(); },
+    done(){ li().forEach(x => x.className = 'done'); },
+    stop(){ li().forEach(x => { if (x.className !== 'done') x.className = 'skip'; }); },
+    note(h, cls = 'note'){ const d = document.createElement('div'); d.className = cls; d.innerHTML = h; c.body.append(d); feedDown(); }};
+  return c;
+}
+async function call(c, who, phone, lines){
+  const box = document.createElement('div'); box.className = 'call';
+  box.innerHTML = `<div class="hd"><span>Outbound call · ${esc(who)} ${esc(phone)}</span><span class="tm">00:00</span></div>`;
+  c.body.append(box); feedDown();
+  let sec = 0; const tm = box.querySelector('.tm');
+  const show = () => tm.textContent = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  const iv = setInterval(() => { sec += 1; show(); }, 120);
+  const line = (cls, html) => { const d = document.createElement('div'); d.className = 'ln ' + cls; d.innerHTML = html; box.append(d); feedDown(); return d; };
+  line('meta', 'ringing...'); await sleep(700);
+  for (const [sp, tx] of lines) {
+    if (sp === 'HOLD') { line('meta', `on hold (${Math.round(tx / 60)} min of hold music skipped)`); sec += tx; await sleep(900); continue; }
+    if (sp === 'DTMF') { line('', `<b>Agent:</b> presses <span class="dtmf">${esc(tx)}</span>`); sec += 2; await sleep(450); continue; }
+    const d = line(sp === 'AGENT' ? '' : sp === 'IVR' ? 'ivr' : 'them', `<b>${sp === 'AGENT' ? 'Agent' : esc(sp)}:</b> `);
+    const span = document.createElement('span'); d.append(span);
+    for (let i = 0; i < tx.length; i += 3) { span.textContent = tx.slice(0, i + 3); await sleep(13); }
+    sec += Math.round(tx.length / 14); await sleep(280);
+  }
+  clearInterval(iv); show(); line('meta', `call ended · ${tm.textContent}`);
+  tick(Math.max(1, Math.round(sec / 60)));
+}
+async function consent(c, who, items){
+  c.note(`Minimum-necessary disclosure to <b>${esc(who)}</b>: ${items.map(esc).join(', ')}. Nothing else from the chart is shared.`, 'phi');
+  touch('rep', 'r', 'checked personal-representative authority');
+  const a = await ask(`To do this I'll call ${who} for Daniel on your authority and share only: ${items.join(', ')}. OK to go ahead?`, ['YES', 'NO']);
+  if (a === 'NO') { await say("No problem. I won't call, and nothing was shared."); c.stop(); return null; }
+  return now();
+}
+async function dedupe(key, c){
+  const t = C.tasks.find(t => t.key === key && t.state === 'waiting');
+  if (!t) return false;
+  touch('task.' + t.id, 'r', `dedupe: matched open task #${t.id}`);
+  c.note(`Matched open task #${t.id}. Not starting a duplicate call.`); c.done();
+  await say(`I'm already on that one: ${t.title}, waiting on ${t.on}. Next check ${fmtDay(t.next)} at 9 AM. (Tap "Skip to tomorrow" to fast-forward.)`);
+  return true;
+}
+const ID_LINE = 'calling for Daniel Reyes, date of birth 04/17/2009, on behalf of his mother, who is his authorized representative';
+
+/* ---------- errand: refill ---------- */
+async function doRefill(c, s){
+  let med = C.meds.find(m => s.includes(m.name.toLowerCase()));
+  c.steps(['Resolve medication from chart', 'Consent + minimum PHI', 'Call pharmacy refill line', 'Write outcome to chart', 'Report back by text']);
+  c.ents({patient:'Daniel Reyes', med: med ? med.name : '?'}); c.go(0);
+  touch(C.meds.map(m => 'med.' + m.id), 'r', 'read active medications'); await sleep(600);
+  if (!med) {
+    const o = await ask(`Daniel has two active prescriptions: ${C.meds.map(m => `${m.name} (${m.left} days left)`).join(' and ')}. Which one?`, C.meds.map(m => m.name));
+    med = C.meds.find(m => m.name === o); c.ents({med: med.name + ' (clarified)'});
+  }
+  if (await dedupe('refill:' + med.id, c)) return;
+  c.go(1); const ok = await consent(c, C.pharmacy.name, ['name', 'DOB', 'Rx #' + med.rx]); if (!ok) return;
+  c.go(2); touch('pharmacy', 'r', 'read preferred pharmacy');
+  const ivr = [['IVR', 'Thanks for calling Brightwater Pharmacy. For refills, press 1.'], ['DTMF', '1'],
+    ['IVR', 'Enter the prescription number, followed by pound.'], ['DTMF', med.rx + '#']];
+  if (med.refills > 0) {
+    await call(c, C.pharmacy.name, C.pharmacy.phone, [...ivr, ['IVR', `${med.name}. Your refill is submitted and will be ready ${fmtDay(clock.d + 1)} after 2 PM. Press 1 to confirm.`], ['DTMF', '1'], ['IVR', 'Confirmed. Goodbye.']]);
+    med.refills--; med.status = `Refill ready ${fmtDay(clock.d + 1)} after 2 PM`;
+    c.go(3); touch('med.' + med.id, 'w', `${med.name}: refill submitted, ${med.refills} left`);
+    c.go(4); await say(`Done. ${med.name} is refilled and ready at Brightwater ${fmtDay(clock.d + 1)} after 2 PM. ${med.refills} refill${med.refills === 1 ? '' : 's'} left after this one.`);
+    return c.done();
+  }
+  await call(c, C.pharmacy.name, C.pharmacy.phone, [...ivr, ['IVR', 'This prescription has no refills remaining. To speak with a pharmacist, press 0.'], ['DTMF', '0'], ['HOLD', 190],
+    ['Pharmacist', 'Pharmacy, this is Sam. Are you the patient?'],
+    ['AGENT', `Hi Sam. I'm an automated assistant ${ID_LINE}. Rx ${med.rx} shows zero refills. Is a renewal already pending from the prescriber?`],
+    ['Pharmacist', "Nothing pending. I can fax a renewal request, but those take a couple of days."],
+    ['AGENT', `The prescriber is in our own practice, so I'll request the renewal directly and have it e-prescribed to you. He has ${med.left} days left.`],
+    ['Pharmacist', "Perfect, I'll watch for it."]]);
+  c.go(3);
+  const t = addTask('refill:' + med.id, `${med.name} renewal`, 'Priya Lin (in-house prescriber queue)', 1, ok, renewalCheck(med));
+  med.status = 'Renewal requested from prescriber';
+  touch(['med.' + med.id, 'task.' + t.id], 'w', `renewal request filed, follow-up task #${t.id} created`);
+  c.note(`Task #${t.id} parked: waiting on prescriber. Next check ${fmtDay(t.next)} 9:00 AM.`);
+  c.go(4); await say(`${med.name} has no refills left, so the pharmacy can't fill it yet. I've asked Priya Lin for a renewal (she reviews requests each morning) and told Brightwater to expect it. Daniel has ${med.left} days of pills, so no gap. I'll check tomorrow at 9 and text you.`);
+  c.done();
+}
+const renewalCheck = med => async t => {
+  const c = card('refill', null); c.ents({task: '#' + t.id, consent: 'reused from ' + t.consent});
+  c.steps(['Check prescriber queue', 'Call pharmacy to confirm receipt', 'Close task + update chart', 'Text family']);
+  c.go(0); touch('task.' + t.id, 'r', `follow-up due for task #${t.id}`); await sleep(700);
+  c.note(`Prescriber queue: <b>approved</b> by Priya Lin at 8:41 AM · ${med.name} ${med.dose}, 30 days, 5 refills · e-prescribed to Brightwater.`);
+  c.go(1);
+  await call(c, C.pharmacy.name, C.pharmacy.phone, [['IVR', 'Thanks for calling Brightwater Pharmacy. For a pharmacist, press 0.'], ['DTMF', '0'], ['HOLD', 70],
+    ['Pharmacist', 'Pharmacy, this is Sam.'],
+    ['AGENT', `Hi Sam, following up for Daniel Reyes, DOB 04/17/2009. Priya Lin e-prescribed ${med.name.toLowerCase()} this morning. Did it come through?`],
+    ['Pharmacist', "Got it. Filling now, it'll be ready after 4 PM today."]]);
+  c.go(2); med.refills = 5; med.rx = String(+med.rx + 9000); med.status = 'Ready today after 4 PM'; closeTask(t, 'renewal approved');
+  touch(['med.' + med.id, 'task.' + t.id], 'w', `${med.name}: new Rx ${med.rx}, task #${t.id} closed`);
+  c.go(3); await say(`Update: Priya Lin approved the renewal and Brightwater has it. ${med.name} is ready today after 4 PM, with 5 refills on file now.`);
+  c.done();
+};
+
+/* ---------- errand: appointment ---------- */
+function parsePref(s){
+  const f = []; let label = [];
+  if (/after school|afternoon|after 3|after three|later in the day/.test(s)) { f.push(x => x.h >= 15); label.push('after 3 PM'); }
+  else if (/morning|before school/.test(s)) { f.push(x => x.h < 12); label.push('mornings'); }
+  else if (/evening|after work/.test(s)) { f.push(x => x.h >= 17); label.push('5 PM or later'); }
+  const days = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], full = ['day', 'day', 'sday', 'nesday', 'rsday', 'day', 'urday'];
+  const dn = days.findIndex((d, i) => new RegExp(`\\b${d}(${full[i]})?\\b`).test(s));
+  if (dn >= 0) { f.push(x => dayDate(x.d).getDay() === dn); label.push(days[dn] + full[dn]); }
+  if (/next week/.test(s)) { f.push(x => x.d >= 7); label.push('next week'); }
+  return {label: label.join(', ') || 'any time', ok: x => f.every(g => g(x))};
+}
+async function doAppt(c, s){
+  let ap = /haddad|physical|pediatric|sports|check-?up/.test(s) ? C.appts[1] : /\blin\b|psych|med|follow-?up/.test(s) ? C.appts[0] : null;
+  const pref = parsePref(s);
+  c.steps(['Resolve which appointment', 'Parse timing preference', 'Find open slot']);
+  c.go(0); touch(C.appts.map(a => 'appt.' + a.id), 'r', 'read upcoming appointments'); await sleep(500);
+  if (!ap) { const movable = C.appts.filter(a => a.open.length);
+    const o = await ask(`Which appointment: ${movable.map(a => `${a.kind} with ${a.who} (${fmtSlot(a.slot)})`).join(', or ')}?`, movable.map(a => a.kind)); ap = movable.find(a => a.kind === o); }
+  c.ents({appt: ap.kind, with: ap.who, now: fmtSlot(ap.slot), pref: pref.label, channel: ap.inhouse ? 'in-house schedule' : 'phone'});
+  const cands = ap.open.filter(x => x.d >= clock.d && pref.ok(x)).sort((a, b) => a.d - b.d || a.h - b.h);
+  const book = async slot => {
+    ap.open = ap.open.filter(x => x !== slot).concat([ap.slot]); ap.slot = slot;
+    touch('appt.' + ap.id, 'w', `${ap.kind} moved to ${fmtSlot(slot)}`);
+  };
+  if (ap.inhouse) {
+    c.steps(['Resolve which appointment', `Parse timing preference: ${pref.label}`, 'Query in-house schedule (no call needed)', 'Confirm with family', 'Write to chart']);
+    c.go(2); c.note('Channel router: this clinician is inside the practice, so the agent writes to the schedule directly instead of phoning anyone.'); await sleep(700);
+    const opts = (cands.length ? cands : ap.open.filter(x => x.d >= clock.d)).slice(0, 2);
+    c.go(3);
+    const o = await ask(`${cands.length ? '' : `Nothing ${pref.label} is open. `}Priya Lin has ${opts.map(fmtSlot).join(' or ')}. Which works?`, [...opts.map(fmtSlot), 'Keep current']);
+    if (o === 'Keep current') { await say(`OK, keeping ${fmtSlot(ap.slot)}.`); return c.done(); }
+    c.go(4); await book(opts.find(x => fmtSlot(x) === o));
+    await say(`Moved. Daniel's med follow-up is now ${fmtSlot(ap.slot)}. Priya Lin's calendar is updated, nothing else to do.`);
+    return c.done();
+  }
+  c.steps(['Resolve which appointment', `Parse timing preference: ${pref.label}`, 'Consent + minimum PHI', 'Call office scheduler', 'Write to chart', 'Report back by text']);
+  c.go(2); const ok = await consent(c, ap.office, ['name', 'DOB', 'current appointment time']); if (!ok) return;
+  c.go(3);
+  const lines = [['IVR', `You've reached ${ap.office}. For scheduling, press 2.`], ['DTMF', '2'], ['HOLD', 130], ['Front desk', `${ap.office}, this is Jo.`],
+    ['AGENT', `Hi Jo. I'm an automated assistant ${ID_LINE}. He has a sports physical ${fmtSlot(ap.slot)}. Do you have anything ${pref.label}?`]];
+  if (cands.length) {
+    await call(c, ap.office, ap.phone, [...lines, ['Front desk', `Let me look. I have ${cands.slice(0, 2).map(fmtSlot).join(' or ')}.`],
+      ['AGENT', `${fmtSlot(cands[0])}, please, and release the old slot.`], ['Front desk', "Done, he's booked. Have him bring the school sports form."]]);
+    c.go(4); ap.note = 'Bring school sports form (from call)'; await book(cands[0]);
+    c.go(5); await say(`Booked: Daniel's physical moved to ${fmtSlot(ap.slot)}. The office asked that he bring the school sports form. I've added that to the appointment.`);
+    return c.done();
+  }
+  const alt = ap.open.filter(x => x.d >= clock.d)[0];
+  await call(c, ap.office, ap.phone, [...lines, ['Front desk', `Nothing ${pref.label} this week. Earliest other opening is ${fmtSlot(alt)}.`],
+    ['AGENT', "Please keep the current time for now. I'll check with his mother and call back."], ['Front desk', 'Sure thing.']]);
+  c.go(4); const o = await ask(`No openings ${pref.label}. They offered ${fmtSlot(alt)}. Take it or keep ${fmtSlot(ap.slot)}?`, ['Take it', 'Keep current']);
+  if (o === 'Take it') { await book(alt); await say(`Done, it's ${fmtSlot(alt)} now.`); } else await say('Keeping the current time.');
+  c.done();
+}
+
+/* ---------- errand: insurance claim ---------- */
+async function doClaim(c){
+  const cl = C.claims[0];
+  if (await dedupe('claim:' + cl.id, c)) return;
+  if (cl.status.startsWith('Paid')) { c.done(); return say(`That claim is settled: ${cl.status}. ${cl.detail}.`); }
+  c.steps(['Read claim + denial code', 'Consent + minimum PHI', 'Call health plan member line', 'Record reference + deadline, open task', 'Explain by text']);
+  c.ents({claim: cl.id, code: 'CO-197'}); c.go(0); touch(['claim.' + cl.id, 'plan'], 'r', `read ${cl.id} + coverage`); await sleep(600);
+  c.note('Decoded CO-197: authorization was missing when the provider billed. Usually fixable by the provider, not the family.');
+  c.go(1); const ok = await consent(c, 'Keystone Health Plan', ['member ID', 'name', 'DOB', 'claim #']); if (!ok) return;
+  c.go(2);
+  await call(c, 'Keystone Health Plan', C.plan.phone, [['IVR', 'Welcome to Keystone. Enter the member ID.'], ['DTMF', '2039917#'], ['IVR', 'For claims, press 2.'], ['DTMF', '2'], ['HOLD', 410],
+    ['Member services', 'Keystone member services, this is Marcus.'],
+    ['AGENT', `Hi Marcus. I'm an automated assistant ${ID_LINE}. Claim ${cl.id}, a therapy intake on Dec 14, was denied CO-197. Can you confirm why and how to fix it?`],
+    ['Member services', 'Outpatient behavioral health needs prior authorization on this plan. The provider can request retro-authorization within 30 days of service, then resubmit.'],
+    ['AGENT', 'So the deadline is January 13. Is the member billed in the meantime?'],
+    ['Member services', 'No, member responsibility is $0 while the provider resolves it. Reference number KFP-44810.']]);
+  c.go(3); cl.status = 'Denied · retro-auth due Jan 13'; cl.detail = 'Ref KFP-44810 · member owes $0 for now · Northside Counseling';
+  const t = addTask('claim:' + cl.id, `Retro-auth for ${cl.id}`, 'Northside Counseling billing', 2, ok, claimCheck(cl));
+  touch(['claim.' + cl.id, 'task.' + t.id], 'w', `${cl.id}: reference + deadline saved, task #${t.id}`);
+  c.go(4); await say(`The claim was denied because Northside Counseling didn't get Keystone's approval first. That's on their side, and you owe $0 right now. They can ask for approval after the fact until Jan 13 (reference KFP-44810). I'll call their billing office on ${fmtDay(t.next)} to make sure it happens.`);
+  c.done();
+}
+const claimCheck = cl => async t => {
+  const c = card('claim', null); c.ents({task: '#' + t.id, consent: 'reused from ' + t.consent}); touch('task.' + t.id, 'r', `follow-up due for task #${t.id}`);
+  if (!t.stage) {
+    c.steps(['Call provider billing', 'Reschedule task for plan decision', 'Text family']); c.go(0);
+    await call(c, 'Northside Counseling billing', '(412) 555-0157', [['Billing', 'Northside billing, this is Dana.'],
+      ['AGENT', `Hi Dana. I'm an automated assistant ${ID_LINE}. Keystone denied claim ${cl.id} as CO-197 and says you can request retro-authorization by Jan 13, reference KFP-44810. Has that gone in?`],
+      ['Billing', "Not yet, we hadn't seen the denial. I'll submit it now with that reference and rebill once it's approved. Usually 5 to 7 business days."]]);
+    c.go(1); t.stage = 1; t.on = 'Keystone authorization decision'; t.next = clock.d + 5; cl.status = 'Retro-auth submitted';
+    touch(['claim.' + cl.id, 'task.' + t.id], 'w', `task #${t.id} rescheduled to ${fmtDay(t.next)}`);
+    c.go(2); await say(`Northside hadn't seen the denial. They submitted the retro-authorization today and will rebill. I'll check with Keystone on ${fmtDay(t.next)}.`);
+    return c.done();
+  }
+  c.steps(['Check plan claim status', 'Close task + update chart', 'Text family']); c.go(0); await sleep(800);
+  c.note('Plan portal (simulated browser agent): authorization approved, claim reprocessed, paid $168.00, member copay $42.00.');
+  c.go(1); cl.status = 'Paid · copay $42.00'; cl.detail = 'Reprocessed after retro-auth · ref KFP-44810'; closeTask(t, 'claim paid');
+  touch(['claim.' + cl.id, 'task.' + t.id], 'w', `${cl.id} paid, task #${t.id} closed`);
+  c.go(2); await say(`Closed out: Keystone approved it and paid the claim. You'll only owe the normal $42 copay. Took three touches over a week, nothing needed from you.`);
+  c.done();
+};
+
+/* ---------- errand: referral ---------- */
+async function doReferral(c){
+  const r = C.referrals[0];
+  if (r.status.startsWith('Received')) { c.done(); return say(`Yes, all set: ${r.status}.`); }
+  c.steps(['Read referral from chart', 'Consent + minimum PHI', 'Call receiving practice', 'Resend referral packet', 'Confirm intake time with family', 'Book + write to chart']);
+  c.ents({referral: r.id, to: r.to}); c.go(0); touch('ref.' + r.id, 'r', `read ${r.id}`); await sleep(600);
+  c.go(1); const ok = await consent(c, r.to, ['name', 'DOB', 'reason for referral (CBT)']); if (!ok) return;
+  c.note('Diagnosis and visit notes are withheld unless the receiving practice asks for them.');
+  const a = {d: clock.d + 3, h: 16, m: 0}, b = {d: clock.d + 7, h: 17, m: 30};
+  c.go(2);
+  await call(c, r.to, r.phone, [['Intake', `${r.to}, this is Lee.`],
+    ['AGENT', `Hi Lee. I'm an automated assistant ${ID_LINE}. Priya Lin's office sent a referral for weekly CBT on Dec 10. Did it arrive?`],
+    ['Intake', "I'm not seeing anything for Daniel. December faxes got lost when we switched systems. Can you resend?"],
+    ['AGENT', 'Sending it to your intake inbox now. Do you have intake openings after 3 PM for a teenager?'],
+    ['Intake', `Got it, it's here. I have ${fmtSlot(a)} or ${fmtSlot(b)}. I can hold one for 24 hours.`],
+    ['AGENT', `Please hold ${fmtSlot(a)} while I confirm with his mother.`], ['Intake', 'Held.']]);
+  c.go(3); c.note('Referral packet re-sent (simulated): referral letter, insurance card image. Receipt confirmed on the call.');
+  r.status = 'Resent, receipt confirmed'; touch('ref.' + r.id, 'w', `${r.id}: resent, receipt confirmed`);
+  c.go(4); const o = await ask(`Harbor never got the December referral (lost in their system switch). I resent it and they confirmed. Intake options: ${fmtSlot(a)} (held for you) or ${fmtSlot(b)}. Which?`, [fmtSlot(a), fmtSlot(b)]);
+  const slot = o === fmtSlot(a) ? a : b;
+  c.go(5);
+  await call(c, r.to, r.phone, [['Intake', `${r.to}, Lee speaking.`], ['AGENT', `Confirming Daniel Reyes for intake ${fmtSlot(slot)}.`], ['Intake', 'Booked. Intake forms go out by email today.']]);
+  r.status = `Received · intake ${fmtSlot(slot)}`;
+  C.appts.push({id:'harbor', who: r.to, kind:'Therapy intake', inhouse:false, slot, open:[], note:'Intake forms coming by email'});
+  touch(['ref.' + r.id, 'appt.harbor'], 'w', `intake booked ${fmtSlot(slot)}`);
+  await say(`Booked: therapy intake at Harbor ${fmtSlot(slot)}. Watch for their intake forms by email today.`);
+  c.done();
+}
+
+/* ---------- day advance: follow-ups run by themselves ---------- */
+$('#skip').onclick = () => { if (busy) return; work(async () => {
+  clock.d++; clock.m = 9 * 60; tick(0);
+  C.meds.forEach(m => { if (/^(Refill ready|Ready)/.test(m.status)) { m.left += 30; m.status = 'Active'; } m.left = Math.max(0, m.left - 1); });
+  msg('sys', `${now()}`); renderChart();
+  const due = C.tasks.filter(t => t.state === 'waiting' && t.next <= clock.d);
+  if (!due.length) { msg('sys', 'No follow-ups due today.'); return; }
+  for (const t of due) await t.run(t);
+}); };
+$('#speed').onclick = e => { FAST = !FAST; e.target.textContent = FAST ? 'Speed 3x' : 'Speed 1x'; };
+$('#reset').onclick = () => location.reload();
+$('#form').onsubmit = e => { e.preventDefault(); send($('#in').value); };
+
+tick(0); renderChart();
+msg('sys', 'Synthetic demo. You are texting as Elena Reyes, mother of Daniel (17), a patient at a toy psychiatric practice.');
+say("Hi Elena, I'm Daniel's care advocate. Text me any errand: refills, appointments, insurance, referrals. I'll make the calls and keep you posted.").then(idleChips);
+</script>
+</body>
+</html>
